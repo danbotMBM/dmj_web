@@ -39,6 +39,7 @@
     <script {% if s.module %}type="module" {% endif %}src="{{ s.src }}"></script>
     {%- endfor %}
     {% block scripts %}{% endblock %}
+    <script type="module" src="/analytics.js"></script>
 </body>
 
 </html>

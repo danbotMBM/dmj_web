@@ -95,7 +95,10 @@ func main() {
 	registerVoiceRoutes()
 	initAnalyticsDB()
 	initVoiceProfilesTable()
+	initPageAnalytics()
 	registerAnalyticsRoutes()
+	registerPageAnalyticsRoutes()
+	startDailyReportScheduler()
 	registerScoreRoutes()
 	registerHoldemAnalyticsRoutes()
 
