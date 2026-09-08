@@ -149,8 +149,8 @@ func TestIsBotUA(t *testing.T) {
 func TestDescribeDevice(t *testing.T) {
 	cases := map[string]string{
 		"Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1": "iPhone / Safari",
-		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36":                        "Windows / Chrome",
-		"Mozilla/5.0 (X11; Linux x86_64; rv:126.0) Gecko/20100101 Firefox/126.0":                                                                 "Linux / Firefox",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36":                         "Windows / Chrome",
+		"Mozilla/5.0 (X11; Linux x86_64; rv:126.0) Gecko/20100101 Firefox/126.0":                                                                  "Linux / Firefox",
 	}
 	for ua, want := range cases {
 		if got := describeDevice(ua); got != want {
@@ -172,7 +172,7 @@ func TestBuildVisitMessage(t *testing.T) {
 	ua := "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
 	geo := &geoInfo{City: "Wellington", Region: "Wellington", Country: "New Zealand", ISP: "Spark NZ"}
 
-	msg := buildVisitMessage("/blogs/ddns/", "https://news.ycombinator.com/", ua, geo)
+	msg := buildVisitMessage("/blogs/ddns/", "https://news.ycombinator.com/", ua, "", "", geo)
 	for _, want := range []string{
 		"**New visitor** on `/blogs/ddns/`",
 		"Location: Wellington, Wellington, New Zealand (Spark NZ)",
@@ -184,12 +184,93 @@ func TestBuildVisitMessage(t *testing.T) {
 		}
 	}
 
-	direct := buildVisitMessage("/", "", ua, nil)
+	named := buildVisitMessage("/games/holdem/", "", ua, "Dan", "holdem", geo)
+	if !strings.Contains(named, "**Dan** is on `/games/holdem/`") {
+		t.Errorf("expected the known name in the header:\n%s", named)
+	}
+	if !strings.Contains(named, "Known from: holdem") {
+		t.Errorf("expected the name source:\n%s", named)
+	}
+
+	direct := buildVisitMessage("/", "", ua, "", "", nil)
 	if !strings.Contains(direct, "Came from: direct") {
 		t.Errorf("expected direct-visit wording:\n%s", direct)
 	}
 	if !strings.Contains(direct, "unknown location") {
 		t.Errorf("expected unknown-location fallback:\n%s", direct)
+	}
+}
+
+func TestResolveVisitorName(t *testing.T) {
+	setupPageDB(t)
+
+	// The tables the names live in belong to other features; page analytics
+	// only reads them.
+	mustExec(t, `CREATE TABLE player_names (player_id TEXT PRIMARY KEY, name TEXT NOT NULL, updated_at TEXT NOT NULL)`)
+	mustExec(t, `CREATE TABLE holdem_events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL,
+		player_id TEXT NOT NULL, player_name TEXT NOT NULL, event_type TEXT NOT NULL, word TEXT, score INTEGER)`)
+	mustExec(t, `CREATE TABLE voice_players (token TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL, updated_at TEXT NOT NULL)`)
+
+	triviaID := "aaaaaaaaaaaaaaaa"
+	holdemID := "bbbbbbbbbbbbbbbb"
+	voiceToken := "3f2504e0-4f89-11d3-9a0c-0305e82c3301"
+
+	mustExec(t, `INSERT INTO player_names VALUES (?, 'TriviaDan', '2026-09-06')`, triviaID)
+	mustExec(t, `INSERT INTO holdem_events (ts, player_id, player_name, event_type) VALUES (1, ?, 'OldName', 'join')`, holdemID)
+	mustExec(t, `INSERT INTO holdem_events (ts, player_id, player_name, event_type) VALUES (2, ?, 'PokerDan', 'join')`, holdemID)
+	mustExec(t, `INSERT INTO voice_players VALUES (?, 'VoiceDan', '#fff', '2026-09-06')`, voiceToken)
+
+	cases := []struct {
+		desc              string
+		playerID, token   string
+		wantName, wantSrc string
+	}{
+		{"trivia name wins", triviaID, "", "TriviaDan", "trivia"},
+		{"falls back to most recent holdem name", holdemID, "", "PokerDan", "holdem"},
+		{"falls back to the voice token", "", voiceToken, "VoiceDan", "voice"},
+		{"unknown player", "cccccccccccccccc", "", "", ""},
+		{"no ids at all", "", "", "", ""},
+		{"malformed ids are not queried", "'; DROP TABLE player_names; --", "not-a-uuid", "", ""},
+	}
+	for _, c := range cases {
+		name, src := resolveVisitorName(c.playerID, c.token)
+		if name != c.wantName || src != c.wantSrc {
+			t.Errorf("%s: got (%q, %q), want (%q, %q)", c.desc, name, src, c.wantName, c.wantSrc)
+		}
+	}
+}
+
+// A player-chosen name reaches Discord, so it must not be able to carry
+// formatting or a channel-wide mention out of the game and into the channel.
+func TestResolveVisitorNameStripsFormatting(t *testing.T) {
+	setupPageDB(t)
+	mustExec(t, `CREATE TABLE player_names (player_id TEXT PRIMARY KEY, name TEXT NOT NULL, updated_at TEXT NOT NULL)`)
+
+	id := "dddddddddddddddd"
+	mustExec(t, `INSERT INTO player_names VALUES (?, ?, '2026-09-06')`, id, "ev`il\nname")
+
+	name, _ := resolveVisitorName(id, "")
+	if strings.ContainsAny(name, "`\n") {
+		t.Errorf("name kept formatting characters: %q", name)
+	}
+}
+
+func mustExec(t *testing.T, query string, args ...any) {
+	t.Helper()
+	if _, err := analyticsDB.Exec(query, args...); err != nil {
+		t.Fatalf("exec %q: %v", query, err)
+	}
+}
+
+func TestIsSafeVoiceToken(t *testing.T) {
+	if !isSafeVoiceToken("3f2504e0-4f89-11d3-9a0c-0305e82c3301") {
+		t.Error("valid uuid rejected")
+	}
+	for _, bad := range []string{"", "not-a-uuid", "3f2504e04f8911d39a0c0305e82c3301",
+		"3f2504e0-4f89-11d3-9a0c-0305e82c330", "3f2504e0-4f89-11d3-9a0c-0305e82c330g"} {
+		if isSafeVoiceToken(bad) {
+			t.Errorf("invalid token accepted: %q", bad)
+		}
 	}
 }
 

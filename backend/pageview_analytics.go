@@ -44,7 +44,8 @@ func initPageAnalytics() {
 		user_agent  TEXT,
 		is_bot      INTEGER NOT NULL DEFAULT 0,
 		ts          TEXT NOT NULL,
-		duration_ms INTEGER
+		duration_ms INTEGER,
+		player_id   TEXT
 	);
 	CREATE INDEX IF NOT EXISTS idx_page_events_ts ON page_events(ts);
 	CREATE INDEX IF NOT EXISTS idx_page_events_path ON page_events(path);
@@ -54,6 +55,7 @@ func initPageAnalytics() {
 		fmt.Fprintf(os.Stderr, "Failed to create page_events schema: %v\n", err)
 		return
 	}
+	addColumnIfMissing("page_events", "player_id", "TEXT")
 	fmt.Println("Page analytics initialized")
 }
 
@@ -206,10 +208,12 @@ func handlePageView(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		ViewID    string `json:"view_id"`
-		SessionID string `json:"session_id"`
-		Path      string `json:"path"`
-		Referrer  string `json:"referrer"`
+		ViewID     string `json:"view_id"`
+		SessionID  string `json:"session_id"`
+		Path       string `json:"path"`
+		Referrer   string `json:"referrer"`
+		PlayerID   string `json:"player_id"`
+		VoiceToken string `json:"voice_token"`
 	}
 	// The beacon sends text/plain to stay a CORS-simple request, so the body is
 	// decoded regardless of Content-Type.
@@ -232,15 +236,20 @@ func handlePageView(w http.ResponseWriter, r *http.Request) {
 	bot := isBotUA(ua)
 	ts := time.Now().UTC().Format(time.RFC3339)
 
+	playerID := ""
+	if isValidPlayerID(body.PlayerID) {
+		playerID = body.PlayerID
+	}
+
 	go func() {
 		botVal := 0
 		if bot {
 			botVal = 1
 		}
 		_, err := analyticsDB.Exec(
-			`INSERT OR IGNORE INTO page_events (view_id, session_id, path, referrer, ip_address, user_agent, is_bot, ts)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			body.ViewID, body.SessionID, path, referrer, ip, ua, botVal, ts,
+			`INSERT OR IGNORE INTO page_events (view_id, session_id, path, referrer, ip_address, user_agent, is_bot, ts, player_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			body.ViewID, body.SessionID, path, referrer, ip, ua, botVal, ts, playerID,
 		)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "page_events insert error: %v\n", err)
@@ -249,7 +258,7 @@ func handlePageView(w http.ResponseWriter, r *http.Request) {
 
 	if !bot {
 		warmGeoCache([]string{ip})
-		notifyVisit(body.SessionID, ip, path, referrer, ua)
+		notifyVisit(body.SessionID, ip, path, referrer, ua, playerID, body.VoiceToken)
 	}
 
 	w.WriteHeader(http.StatusOK)
@@ -351,7 +360,7 @@ func visitNotifyAllowed(sessionID, ip string) bool {
 
 // notifyVisit posts a Discord message for the first page view of a session.
 // Fire-and-forget: it never blocks the request.
-func notifyVisit(sessionID, ip, path, referrer, ua string) {
+func notifyVisit(sessionID, ip, path, referrer, ua, playerID, voiceToken string) {
 	if !visitNotifyAllowed(sessionID, ip) {
 		return
 	}
@@ -365,14 +374,72 @@ func notifyVisit(sessionID, ip, path, referrer, ua string) {
 
 		// Cache-only lookup: the resolving call happens in warmGeoCache, off the
 		// request path. A first-ever visitor may show as unknown until then.
-		msg := buildVisitMessage(path, referrer, ua, lookupGeoCached([]string{ip})[ip])
+		name, nameSource := resolveVisitorName(playerID, voiceToken)
+		msg := buildVisitMessage(path, referrer, ua, name, nameSource, lookupGeoCached([]string{ip})[ip])
 		if err := postDiscordAs("Site Visits", msg); err != nil {
 			fmt.Fprintf(os.Stderr, "visit notify error: %v\n", err)
 		}
 	}()
 }
 
-func buildVisitMessage(path, referrer, ua string, geo *geoInfo) string {
+// isSafeVoiceToken reports whether s is the UUID crypto.randomUUID() produces.
+func isSafeVoiceToken(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, c := range s {
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			if c != '-' {
+				return false
+			}
+			continue
+		}
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+// resolveVisitorName finds the display name a visitor last chose in any game,
+// along with which game it came from. Names are read from the database rather
+// than taken from the request: a client-supplied name would let anyone put
+// arbitrary text into the Discord channel.
+func resolveVisitorName(playerID, voiceToken string) (name, source string) {
+	if analyticsDB == nil {
+		return "", ""
+	}
+
+	if isValidPlayerID(playerID) {
+		if n := cleanText(getPlayerName(playerID), 64); n != "" {
+			return n, "trivia"
+		}
+		var holdemName string
+		err := analyticsDB.QueryRow(`
+			SELECT player_name FROM holdem_events
+			WHERE player_id = ? AND player_name != ''
+			ORDER BY ts DESC LIMIT 1`, playerID).Scan(&holdemName)
+		if err == nil {
+			if n := cleanText(holdemName, 64); n != "" {
+				return n, "holdem"
+			}
+		}
+	}
+
+	if isSafeVoiceToken(voiceToken) {
+		var voiceName string
+		err := analyticsDB.QueryRow(`SELECT name FROM voice_players WHERE token = ?`, voiceToken).Scan(&voiceName)
+		if err == nil {
+			if n := cleanText(voiceName, 64); n != "" {
+				return n, "voice"
+			}
+		}
+	}
+
+	return "", ""
+}
+
+func buildVisitMessage(path, referrer, ua, name, nameSource string, geo *geoInfo) string {
 	location := "unknown location"
 	if geo != nil {
 		var parts []string
@@ -390,7 +457,12 @@ func buildVisitMessage(path, referrer, ua string, geo *geoInfo) string {
 	}
 
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "**New visitor** on `%s`\n", path)
+	if name != "" {
+		fmt.Fprintf(&sb, "**%s** is on `%s`\n", name, path)
+		fmt.Fprintf(&sb, "Known from: %s\n", nameSource)
+	} else {
+		fmt.Fprintf(&sb, "**New visitor** on `%s`\n", path)
+	}
 	fmt.Fprintf(&sb, "Location: %s\n", location)
 	fmt.Fprintf(&sb, "Device: %s\n", describeDevice(ua))
 	if referrer != "" {

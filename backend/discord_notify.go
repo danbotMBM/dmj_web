@@ -171,9 +171,13 @@ func postDiscordAs(username, content string) error {
 	if err != nil {
 		return err
 	}
-	body, _ := json.Marshal(map[string]string{
-		"content":  content,
-		"username": username,
+	// allowed_mentions is empty on purpose: message bodies carry player-chosen
+	// names, and without this a player calling themselves "@everyone" would
+	// ping the channel.
+	body, _ := json.Marshal(map[string]any{
+		"content":          content,
+		"username":         username,
+		"allowed_mentions": map[string]any{"parse": []string{}},
 	})
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
