@@ -170,13 +170,11 @@ module.exports = {
     cards.gallery,
   ],
   games: [
-    cards.indiana_bones,
-    cards.voice,
-    cards.holdem,
     cards.trivia,
+    cards.indiana_bones,
+    cards.holdem,
     cards.bingo,
-    cards.raytrace3d,
-    cards.raytrace2d,
+    cards.voice,
     cards.doggone,
   ],
 };
