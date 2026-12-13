@@ -63,7 +63,7 @@
 import * as THREE from 'three';
 import { createPad } from '/games/motion/link.js';
 import { FlickTracker, mapThrow, updateAim, DEFAULTS, MM_PER_PX } from '/games/paper-plane/flick.js';
-import { makePlane, floorTexture, cardboardTexture, addLights } from '/games/paper-plane/craft.js';
+import { makePlane, floorTexture, cardboardTexture, addLights, flapAngles } from '/games/paper-plane/craft.js';
 import { tiltFromOri, shape, TILT } from '/games/paper-plane/flight.js';
 
 const $ = id => document.getElementById(id);
@@ -262,7 +262,7 @@ const lift = e => {
   mode = 'flying'; flyHeading = t.heading; flyBank = t.bank; flySpeed = 0.6 + t.power * 1.6;
   FL.has = false; FL.landed = false;
   neutral = phoneOri ? tiltFromOri(phoneOri[1], phoneOri[2]) : null;     // level = how it is held now
-  $('hint').textContent = phoneOri ? 'Tilt to steer: sideways to bank · top down to dive · top up to climb' : 'Tap Start for tilt steering (arrow keys on the computer work too)';
+  $('hint').textContent = phoneOri ? 'Tilt bends the flaps: sideways leans it into a turn · top up slows it (careful) · top down speeds it up' : 'Tap Start for tilt steering (arrow keys on the computer work too)';
   navigator.vibrate?.(25);
   clearTimeout(readyTimer); readyTimer = setTimeout(backToRest, 6000);   // fallback if the computer never says ready
 };
@@ -272,23 +272,29 @@ cv.addEventListener('pointercancel', lift);
 let flyHeading = 0, flyBank = 0, flySpeed = 1, readyTimer = 0;
 
 // ---------------------------------------------------------------- flight HUD (bubble level + numbers)
+// The phone's own tilt, relative to how it was held at the throw, shaped like the computer does.
+function localSticks() {
+  if (!phoneOri || !neutral) return { roll: 0, pitch: 0, ok: false };
+  const t = tiltFromOri(phoneOri[1], phoneOri[2]);
+  return { roll: shape(t.roll - neutral.roll, flTilt), pitch: shape(t.pitch - neutral.pitch, flTilt) * (flTilt.invertPitch ? -1 : 1), ok: true };
+}
 function drawFlightHud() {
-  const W = innerWidth, H = innerHeight, R = 46, cx = W / 2, cy = H - R - Math.max(28, 12 + (parseFloat(getComputedStyle(document.body).paddingBottom) || 0)) - 40;
+  const W = innerWidth, H = innerHeight, R = 46, cx = W / 2, cy = H - R - Math.max(28, 12 + (parseFloat(getComputedStyle(document.body).paddingBottom) || 0)) - 58;
   oc.fillStyle = 'rgba(246,241,228,0.85)'; oc.beginPath(); oc.arc(cx, cy, R + 6, 0, 7); oc.fill();
   oc.strokeStyle = '#3b2a1c'; oc.lineWidth = 2; oc.beginPath(); oc.arc(cx, cy, R, 0, 7); oc.stroke();
   oc.globalAlpha = 0.35; oc.beginPath(); oc.arc(cx, cy, R * flTilt.dead / flTilt.full, 0, 7); oc.stroke();
   oc.beginPath(); oc.moveTo(cx - R, cy); oc.lineTo(cx + R, cy); oc.moveTo(cx, cy - R); oc.lineTo(cx, cy + R); oc.stroke(); oc.globalAlpha = 1;
-  if (phoneOri && neutral) {
-    const t = tiltFromOri(phoneOri[1], phoneOri[2]);
-    const rx = shape(t.roll - neutral.roll, flTilt), py = shape(t.pitch - neutral.pitch, flTilt) * (flTilt.invertPitch ? -1 : 1);
-    oc.fillStyle = '#c8402e'; oc.beginPath(); oc.arc(cx + rx * R, cy - py * R, 8, 0, 7); oc.fill();
-  }
+  const ls = localSticks();
+  if (ls.ok) { oc.fillStyle = '#c8402e'; oc.beginPath(); oc.arc(cx + ls.roll * R, cy - ls.pitch * R, 8, 0, 7); oc.fill(); }
+  oc.fillStyle = '#3b2a1c'; oc.font = '500 12px ui-rounded, system-ui, sans-serif'; oc.textAlign = 'center';
+  oc.fillText(FL.inf === false ? 'stick' : 'flaps', cx, cy + R + 18);
   oc.fillStyle = '#3b2a1c'; oc.font = '700 17px ui-rounded, system-ui, sans-serif'; oc.textAlign = 'right';
   oc.fillText(`${FL.y.toFixed(1)} m`, cx - R - 16, cy - 4);
   oc.font = '500 13px ui-rounded, system-ui, sans-serif'; oc.fillText('altitude', cx - R - 16, cy + 14);
   oc.textAlign = 'left'; oc.font = '700 17px ui-rounded, system-ui, sans-serif';
   oc.fillText(`${FL.rings}/${FL.of}`, cx + R + 16, cy - 4);
   oc.font = '500 13px ui-rounded, system-ui, sans-serif'; oc.fillText('rings', cx + R + 16, cy + 14);
+  if (FL.stalled && !FL.landed) { oc.textAlign = 'center'; oc.fillStyle = '#c8402e'; oc.font = '700 26px ui-rounded, system-ui, sans-serif'; oc.fillText('Stall!', W / 2, H * 0.3); oc.fillStyle = '#3b2a1c'; }
   if (FL.landed) { oc.textAlign = 'center'; oc.font = '700 24px ui-rounded, system-ui, sans-serif'; oc.fillText('Landed', W / 2, H * 0.3); }
 }
 
@@ -405,6 +411,8 @@ function frame(now) {
   plane.position.set(P.x, P.h, P.z);
   P.roll += ((mode === 'flying' ? (FL.has ? FL.phi : flyBank) : 0) - P.roll) * (1 - Math.exp(-dt / 0.08));
   const pitchVis = mode === 'flying' && FL.has ? FL.gamma : 0;
+  const ls = localSticks();
+  plane.userData.setFlaps(...(mode === 'flying' && FL.has ? flapAngles(ls.roll, ls.pitch) : [0, 0]));
   plane.rotation.set(pitchVis * DEG, -P.yaw * DEG, -P.roll * DEG, 'YXZ');
   plane.scale.setScalar(1 + (P.h - 0.03) * 1.5);
   plane.visible = P.alpha > 0.02;

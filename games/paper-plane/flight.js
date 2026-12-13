@@ -84,6 +84,96 @@ export class Glider {
   }
 }
 
+// ---------------------------------------------------------------- influence model
+//
+// The phone does not command the plane: it bends the plane's paper flaps (elevons),
+// which is how a real paper plane is trimmed, and the plane's own physics decides what
+// that does.
+//
+// PITCH: the phugoid glider (Lanchester; Barba's numerical-mooc "Phugoid model of
+// glider flight"): lift / weight = (v / vTrim)^2, so a plane faster than its trim speed
+// rises and slows, slower sinks and speeds up: it swoops, and the swoops die out. The
+// pitch stick moves vTrim (flaps up = prefers slower), so it changes what the plane
+// wants, not where it points. Lift collapses below vStall: pull up too hard and the
+// plane mushes, the nose drops, it picks up speed and recovers.
+// ROLL: the stick is an aileron moment; roll damping and dihedral (the wings' slight V,
+// which rolls a paper plane back level) fight it. Holding the stick gives a modest
+// steady bank; letting go, the plane rights itself. Bank turns it (g tan(bank)/v) and
+// tilts its lift, so a bank sinks.
+// AIR: slow, smooth turbulence in roll, heading and up/down air: a wiggle waggle.
+
+export const INFLUENCE = {
+  g: 9.81,
+  vTrim: 6.5,       // m/s, hands-off speed
+  LD: 7,            // glide ratio
+  authority: 1,     // scales everything the phone can do
+  trimUp: 0.52,     // full back stick: trim speed x (1 - this), below vStall: held hard, it stalls
+  trimDown: 0.55,   // full forward stick: trim speed x (1 + this)
+  vStall: 3.4,      // m/s: lift collapses below this
+  swoopDamp: 0.45,  // 1/s: how quickly the swoops die out
+  bankSteady: 24,   // deg of bank held at full roll stick
+  stability: 2.4,   // rad/s: how stiffly the plane rolls itself level (dihedral)
+  rollDamp: 0.85,   // damping ratio of the roll
+  turbulence: 1,    // 0 = still air
+  vMax: 16,
+};
+
+const smooth01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+export class InfluenceGlider {
+  constructor(cfg = INFLUENCE, seed = 1) { this.cfg = cfg; this.seed = seed; }
+
+  launch(pos, v, psi, gamma, bank) {
+    Object.assign(this, { x: pos[0], y: pos[1], z: pos[2], v, psi, gamma, phi: bank, p: 0, t: 0, stalled: false, stallCount: 0 });
+    // turbulence: a few slow sines per axis with seeded phases (smooth, repeatable)
+    let s = this.seed * 7919 + 13; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 * Math.PI;
+    this.ph = Array.from({ length: 9 }, r);
+    return this;
+  }
+
+  _turb(axis, t) {
+    const f = [[0.23, 0.53, 1.13], [0.17, 0.41, 0.89], [0.29, 0.61, 1.37]][axis], ph = this.ph;
+    return (Math.sin(2 * Math.PI * f[0] * t + ph[axis * 3]) + 0.6 * Math.sin(2 * Math.PI * f[1] * t + ph[axis * 3 + 1])
+      + 0.35 * Math.sin(2 * Math.PI * f[2] * t + ph[axis * 3 + 2])) / 1.95;
+  }
+
+  step(dt, roll = 0, pitch = 0) {
+    const c = this.cfg, n = Math.ceil(dt / 0.004), h = dt / n;
+    for (let i = 0; i < n; i++) this._step(h, clamp(roll, -1, 1) * c.authority, clamp(pitch, -1, 1) * c.authority, c);
+    return this;
+  }
+
+  _step(h, roll, pitch, c) {
+    const t = this.t += h, g = c.g, tb = c.turbulence;
+    // roll: aileron moment vs damping and dihedral (second order, in degrees)
+    const wn = c.stability, k = wn * wn;
+    const pd = k * (c.bankSteady * roll - this.phi) - 2 * c.rollDamp * wn * this.p + tb * 30 * this._turb(0, t)
+      + (this.stalled ? tb * 60 * this._turb(2, t * 2.3) : 0);          // a stalled wing drops a little
+    this.p += pd * h; this.phi = clamp(this.phi + this.p * h, -70, 70);
+
+    // pitch: phugoid with a movable trim speed, lift collapsing below vStall
+    const vt = c.vTrim * (pitch >= 0 ? 1 - c.trimUp * pitch : 1 - c.trimDown * pitch);
+    const v = Math.max(this.v, 0.8), gm = this.gamma * D, ph = this.phi * D;
+    const liftF = 0.18 + 0.82 * smooth01(c.vStall - 1.1, c.vStall, v);
+    const lift = (v / vt) ** 2 * liftF;                              // lift / weight
+    const wasStalled = this.stalled;
+    this.stalled = liftF < 0.6;
+    if (this.stalled && !wasStalled) this.stallCount++;
+    const drag = g / c.LD * (0.55 * lift + 0.45 * (v / c.vTrim) ** 2);
+    this.v = clamp(this.v + (-g * Math.sin(gm) - drag) * h, 0.8, c.vMax);
+    const trimG = -Math.atan(1 / c.LD);
+    this.gamma += ((g / v) * (lift * Math.cos(ph) - Math.cos(gm)) - c.swoopDamp * (gm - trimG)) / D * h;
+    this.gamma = clamp(this.gamma, -80, 70);
+
+    // heading: the bank turns it; the air nudges it
+    this.psi += (g * Math.tan(ph) / v / D + tb * 4 * this._turb(1, t)) * h;
+    const cg = Math.cos(this.gamma * D), ps = this.psi * D;
+    this.x += this.v * cg * Math.sin(ps) * h;
+    this.y += (this.v * Math.sin(this.gamma * D) + tb * 0.25 * this._turb(2, t)) * h;
+    this.z -= this.v * cg * Math.cos(ps) * h;
+  }
+}
+
 // ---------------------------------------------------------------- tilt
 
 export const TILT = {

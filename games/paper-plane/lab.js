@@ -8,8 +8,8 @@
 import * as THREE from 'three';
 import { createHost, padUrl, saveRecording } from '/games/motion/link.js';
 import { FlickTracker, mapThrow, updateAim, DEFAULTS } from '/games/paper-plane/flick.js';
-import { Glider, FLIGHT, TiltStick, TILT } from '/games/paper-plane/flight.js';
-import { makePlane, makeRing, floorTexture, cardboardTexture, addLights } from '/games/paper-plane/craft.js';
+import { Glider, FLIGHT, InfluenceGlider, INFLUENCE, TiltStick, TILT } from '/games/paper-plane/flight.js';
+import { makePlane, makeRing, floorTexture, cardboardTexture, addLights, flapAngles } from '/games/paper-plane/craft.js';
 
 const $ = id => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -39,24 +39,37 @@ const SLIDERS = [
 ];
 const FLIGHT_KEY = 'dmj-paper-plane-flight-v1';
 const FLIGHT_SLIDERS = [
+  ['influence', 'Model: 1 = influence (flaps), 0 = direct', 0, 1, 1, '', 'model'],
+  ['authority', 'Influence: authority', 0, 2, 0.05, '×', 'inf'],
+  ['bankSteady', 'Influence: bank held at full tilt', 5, 50, 1, '°', 'inf'],
+  ['stability', 'Influence: rights itself (dihedral)', 0.8, 5, 0.1, '', 'inf'],
+  ['trimUp', 'Influence: flaps up slows it by', 0, 0.7, 0.01, '×', 'inf'],
+  ['trimDown', 'Influence: flaps down speeds it by', 0, 1.2, 0.01, '×', 'inf'],
+  ['vStall', 'Influence: stall speed', 1.5, 5, 0.1, 'm/s', 'inf'],
+  ['swoopDamp', 'Influence: swoops die out', 0, 2, 0.05, '/s', 'inf'],
+  ['turbulence', 'Influence: wiggle waggle', 0, 3, 0.1, '×', 'inf'],
+  ['vTrim', 'Influence: glide speed', 3, 12, 0.1, 'm/s', 'inf'],
   ['dead', 'Tilt dead zone', 0, 10, 0.5, '°', 'tilt'],
   ['full', 'Tilt for full stick', 10, 50, 1, '°', 'tilt'],
   ['expo', 'Tilt expo (finer centre)', 1, 2.5, 0.05, '', 'tilt'],
   ['invertPitch', 'Invert pitch (top down = climb)', 0, 1, 1, '', 'tilt'],
   ['minCutoff', 'Tilt smoothing (lower = smoother)', 0.2, 5, 0.1, 'Hz', 'tilt'],
-  ['bankMax', 'Bank at full stick', 15, 70, 1, '°', 'flight'],
-  ['bankTau', 'Bank response', 0.05, 1, 0.01, 's', 'flight'],
-  ['pitchUp', 'Climb at full stick', 0, 40, 1, '°', 'flight'],
-  ['pitchDown', 'Dive at full stick', 0, 50, 1, '°', 'flight'],
-  ['vTrim', 'Glide speed', 3, 12, 0.1, 'm/s', 'flight'],
-  ['LD', 'Glide ratio', 3, 15, 0.5, ':1', 'flight'],
-  ['speedLift', 'Swoop (lift from speed)', 0, 30, 1, '°', 'flight'],
+  ['bankMax', 'Direct: Bank at full stick', 15, 70, 1, '°', 'flight'],
+  ['bankTau', 'Direct: Bank response', 0.05, 1, 0.01, 's', 'flight'],
+  ['pitchUp', 'Direct: Climb at full stick', 0, 40, 1, '°', 'flight'],
+  ['pitchDown', 'Direct: Dive at full stick', 0, 50, 1, '°', 'flight'],
+  ['vTrim', 'Direct: Glide speed', 3, 12, 0.1, 'm/s', 'flight'],
+  ['LD', 'Direct: Glide ratio', 3, 15, 0.5, ':1', 'flight'],
+  ['speedLift', 'Direct: Swoop (lift from speed)', 0, 30, 1, '°', 'flight'],
 ];
 let cfg = { ...DEFAULTS };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem(TUNE_KEY)) || {}); } catch {}
-const flightCfg = { ...FLIGHT }, tiltCfg = { ...TILT };
-try { const f = JSON.parse(localStorage.getItem(FLIGHT_KEY)) || {}; Object.assign(flightCfg, f.flight || {}); Object.assign(tiltCfg, f.tilt || {}); } catch {}
-const saveFlight = () => { try { localStorage.setItem(FLIGHT_KEY, JSON.stringify({ flight: flightCfg, tilt: tiltCfg })); } catch {} };
+const flightCfg = { ...FLIGHT }, tiltCfg = { ...TILT }, infCfg = { ...INFLUENCE }, modelCfg = { influence: 1 };
+try {
+  const f = JSON.parse(localStorage.getItem(FLIGHT_KEY)) || {};
+  Object.assign(flightCfg, f.flight || {}); Object.assign(tiltCfg, f.tilt || {}); Object.assign(infCfg, f.inf || {}); Object.assign(modelCfg, f.model || {});
+} catch {}
+const saveFlight = () => { try { localStorage.setItem(FLIGHT_KEY, JSON.stringify({ flight: flightCfg, tilt: tiltCfg, inf: infCfg, model: modelCfg })); } catch {} };
 
 function sliderRows(box, list, objOf, onChange) {
   box.innerHTML = '';
@@ -72,7 +85,7 @@ function sliderRows(box, list, objOf, onChange) {
   }
 }
 function buildSliders() {
-  sliderRows($('fsliders'), FLIGHT_SLIDERS, w => (w === 'tilt' ? tiltCfg : flightCfg), saveFlight);
+  sliderRows($('fsliders'), FLIGHT_SLIDERS, w => ({ tilt: tiltCfg, inf: infCfg, model: modelCfg }[w] || flightCfg), saveFlight);
   const box = $('sliders'); box.innerHTML = '';
   for (const [k, label, min, max, step, unit] of SLIDERS) {
     const row = document.createElement('label'); row.className = 'pp-slider';
@@ -90,7 +103,7 @@ function cfgChanged() {
   if (lastThrow) showThrow(lastThrow, mapThrow(lastThrow, lastThrow.aim, cfg));
 }
 $('reset').addEventListener('click', () => { cfg = { ...DEFAULTS }; buildSliders(); cfgChanged(); });
-$('freset').addEventListener('click', () => { Object.assign(flightCfg, FLIGHT); Object.assign(tiltCfg, TILT); saveFlight(); buildSliders(); });
+$('freset').addEventListener('click', () => { Object.assign(flightCfg, FLIGHT); Object.assign(tiltCfg, TILT); Object.assign(infCfg, INFLUENCE); modelCfg.influence = 1; saveFlight(); buildSliders(); });
 buildSliders();
 
 // ---------------------------------------------------------------- scene
@@ -196,7 +209,7 @@ new ResizeObserver(resize).observe(canvas);
 // mode: hand (mirroring the phone), flying, landed
 const S = { mode: 'hand', held: false, hx: 0, hz: 0, aim: 0, shown: new THREE.Vector3().copy(HAND), yaw: 0,
   landedAt: 0, start: new THREE.Vector3(), rings: 0, why: '' };
-const glider = new Glider(flightCfg);
+let glider = new Glider(flightCfg), flightN = 0;
 const stick = new TiltStick(tiltCfg);
 let tiltSeenAt = -1;          // performance.now() of the last orientation sample
 let ignoreBelow = -1;         // touch frames at or below this seq predate the last throw
@@ -231,7 +244,9 @@ function launch(m, t) {
   S.mode = 'flying'; S.held = false; S.rings = 0; S.why = '';
   const p = HAND.clone().add(new THREE.Vector3(m.x, 0, m.z));
   S.start.copy(p);
+  glider = modelCfg.influence ? new InfluenceGlider(infCfg, ++flightN) : new Glider(flightCfg);
   glider.launch([p.x, p.y, p.z], t.launch, t.heading, t.pitch, t.bank);
+  S.wasStalled = false;
   // The pose the phone is in right now is "level" for this flight.
   const now = performance.now() / 1000;
   if (stick.raw) stick.setNeutral(stick.raw.roll, stick.raw.pitch, now); else stick.neutral = null;
@@ -277,6 +292,8 @@ function fly(dt, nowS) {
     }
     r.side = side;
   }
+  if (glider.stalled && !S.wasStalled) { banner('Stall!', 900); host?.sendAll({ k: 'vibe', ms: 90 }); }
+  S.wasStalled = !!glider.stalled;
   if (trailN < TRAIL_N && glider.t * 20 > trailN) { trailPos.set([pos.x, pos.y, pos.z], trailN * 3); trailN++; trailGeo.setDrawRange(0, trailN); trailGeo.attributes.position.needsUpdate = true; }
   if (glider.y <= 0.05) { glider.y = 0.05; S.mode = 'landed'; S.landedAt = performance.now(); }
   else if (glider.t > 90) { S.mode = 'landed'; S.landedAt = performance.now(); }
@@ -322,7 +339,7 @@ function frame(now) {
     const target = HAND.clone().add(new THREE.Vector3(S.hx, S.held ? 0.04 : 0, S.hz));
     S.shown.lerp(target, 1 - Math.exp(-dt / 0.035));            // smooths network jitter
     S.yaw += (S.aim - S.yaw) * (1 - Math.exp(-dt / 0.05));
-    plane.position.copy(S.shown); plane.rotation.set(0, -S.yaw * DEG, 0, 'YXZ');
+    plane.position.copy(S.shown); plane.rotation.set(0, -S.yaw * DEG, 0, 'YXZ'); plane.userData.setFlaps(0, 0);
     handMark.position.set(S.shown.x, HAND.y - 0.25, S.shown.z); handMark.visible = true;
     wantPos = HAND_CAM; wantLook = HAND_LOOK;
   } else {
@@ -330,6 +347,8 @@ function frame(now) {
     handMark.visible = false;
     plane.position.set(glider.x, glider.y, glider.z);
     plane.rotation.set(glider.gamma * DEG, -glider.psi * DEG, -glider.phi * DEG, 'YXZ');
+    const fs = S.mode === 'flying' && S.sticks ? S.sticks : { roll: 0, pitch: 0 };
+    plane.userData.setFlaps(...flapAngles(fs.roll, fs.pitch));
     const hd = glider.psi * DEG, fwd = new THREE.Vector3(Math.sin(hd), 0, -Math.cos(hd));
     wantPos = plane.position.clone().addScaledVector(fwd, -1.25).add(new THREE.Vector3(0, 0.38, 0));
     wantPos.y = Math.max(wantPos.y, 0.3);
@@ -337,7 +356,7 @@ function frame(now) {
     if (now - lastFl > 33 && host) {                              // flight state to the phone, ~30 Hz
       lastFl = now;
       host.sendAll({ k: 'fl', x: +glider.x.toFixed(2), y: +glider.y.toFixed(2), z: +glider.z.toFixed(2), psi: +glider.psi.toFixed(1),
-        phi: +glider.phi.toFixed(1), gamma: +glider.gamma.toFixed(1), v: +glider.v.toFixed(2), rings: S.rings, of: rings.length, landed: S.mode === 'landed' });
+        phi: +glider.phi.toFixed(1), gamma: +glider.gamma.toFixed(1), v: +glider.v.toFixed(2), rings: S.rings, of: rings.length, landed: S.mode === 'landed', stalled: !!glider.stalled, inf: !!modelCfg.influence });
     }
     if (S.mode === 'landed' && now - S.landedAt > 2600) {
       S.mode = 'hand'; S.hx = S.hz = S.aim = 0; S.shown.copy(HAND).add(new THREE.Vector3(0, -0.3, 0.3));
@@ -380,7 +399,9 @@ function hud(now) {
   const t = st.tilt, live = performance.now() - tiltSeenAt < 500;
   $('t-status').textContent = !live ? 'No tilt data. Tap Start on the phone (it asks for motion access).'
     : t.live ? `roll ${t.dRoll.toFixed(1)}° · pitch ${t.dPitch.toFixed(1)}° from level` : stick.raw ? `phone at roll ${stick.raw.roll.toFixed(1)}° · pitch ${stick.raw.pitch.toFixed(1)}° (level is set at the throw)` : '';
-  $('t-sticks').textContent = `bank ${(st.roll * 100).toFixed(0)}% · pitch ${(st.pitch * 100).toFixed(0)}% (${st.src})`;
+  $('t-sticks').textContent = modelCfg.influence
+    ? `flaps: roll ${(st.roll * 100).toFixed(0)}% · ${st.pitch >= 0 ? 'up' : 'down'} ${(Math.abs(st.pitch) * 100).toFixed(0)}% (${st.src})`
+    : `bank ${(st.roll * 100).toFixed(0)}% · pitch ${(st.pitch * 100).toFixed(0)}% (${st.src})`;
 }
 
 // ---------------------------------------------------------------- readouts
