@@ -29,6 +29,7 @@ module.exports = function (eleventyConfig) {
   // Standalone pages that intentionally don't use the shared site layout
   // (their own complete HTML documents). Copied verbatim.
   eleventyConfig.addPassthroughCopy("blogs/webgpu/sandbox.html");
+  eleventyConfig.addPassthroughCopy("games/paper-plane/pad.html");
   eleventyConfig.addPassthroughCopy("googleb013b887decc3e89.html");
 
   return {

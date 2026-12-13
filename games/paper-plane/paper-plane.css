@@ -1,0 +1,50 @@
+/* Paper Plane flick lab: kraft paper and index cards. */
+.pp {
+  display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px;
+  max-width: 1500px; margin: 0 auto; padding: 18px; box-sizing: border-box;
+  color: #3b2a1c; font-family: ui-rounded, "Avenir Next", system-ui, sans-serif;
+}
+@media (max-width: 960px) { .pp { grid-template-columns: 1fr; } }
+
+.pp-stage { position: relative; align-self: start; border-radius: 6px; overflow: hidden;
+  box-shadow: 0 4px 0 rgba(60, 40, 20, .25), 0 0 0 6px #b98a54; background: #e9dcc4; }
+.pp-stage canvas { display: block; width: 100%; aspect-ratio: 16 / 9; touch-action: none; cursor: grab; }
+.pp-stage canvas:active { cursor: grabbing; }
+.pp-banner { position: absolute; top: 18px; left: 50%; transform: translateX(-50%) rotate(-1.5deg);
+  background: #f6f1e4; padding: 8px 20px; font: 700 26px/1.2 ui-rounded, "Avenir Next", system-ui, sans-serif;
+  box-shadow: 0 3px 0 rgba(60, 40, 20, .3); border-radius: 3px; pointer-events: none; }
+.pp-note { position: absolute; left: 10px; bottom: 8px; font-size: 12px; opacity: .7; pointer-events: none; }
+.hidden { display: none !important; }
+
+.pp-side { display: flex; flex-direction: column; gap: 14px; }
+.pp-card { background: #f6f1e4; border-radius: 4px; padding: 12px 14px; box-shadow: 0 3px 0 rgba(60, 40, 20, .22);
+  background-image: repeating-linear-gradient(#f6f1e4 0 23px, #dfe6ef 23px 24px); }
+.pp-card h2, .pp-card summary { margin: 0 0 8px; font-size: 17px; font-weight: 700; color: #c8402e; border: 0; padding: 0; cursor: default; }
+.pp-card summary { cursor: pointer; margin: 0; }
+.pp-card[open] summary { margin-bottom: 8px; }
+.pp-card p { margin: 6px 0; font-size: 13px; }
+
+.pp-qr { width: 170px; margin: 0 auto; background: #fff; padding: 4px; }
+.pp-qr svg { display: block; width: 100%; height: auto; }
+.pp-paired .pp-qr { width: 90px; opacity: .6; }
+.pp-code { font-size: 16px; letter-spacing: .12em; }
+.pp-status { display: flex; align-items: center; gap: 7px; }
+.pp-dot { width: 10px; height: 10px; border-radius: 50%; background: #c8902e; flex: none; }
+.pp-dot.on { background: #4f8a4b; } .pp-dot.bad { background: #c8402e; }
+
+.pp table { width: 100%; border-collapse: collapse; font-size: 13px; display: table; margin: 0; }
+.pp th, .pp td { padding: 2px 4px; border: 0; background: none; text-align: left; font-weight: 500; }
+.pp-read th { color: #6b5440; width: 55%; }
+.pp-read td { font-variant-numeric: tabular-nums; font-weight: 700; }
+.pp-sub { font-size: 11px; padding-left: 12px !important; }
+.pp-log th { color: #6b5440; font-size: 11px; }
+.pp-log td { font-variant-numeric: tabular-nums; }
+.pp-ok { color: #4f8a4b; } .pp-bad { color: #c8402e; }
+.pp-trace { display: block; width: 100%; height: auto; margin-top: 8px; background: #fffaf0; border-radius: 3px; }
+
+.pp-slider { display: grid; grid-template-columns: 1fr 64px; gap: 0 8px; font-size: 12px; margin: 4px 0 8px; align-items: center; }
+.pp-slider span { grid-column: 1 / -1; color: #6b5440; }
+.pp-slider input { width: 100%; accent-color: #c8402e; }
+.pp-slider output { font-variant-numeric: tabular-nums; text-align: right; font-weight: 700; }
+.pp-check { display: block; font-size: 13px; margin: 10px 0; }
+.pp button { font: inherit; background: #c8402e; color: #fff8ec; border: 0; border-radius: 4px; padding: 6px 12px; box-shadow: 0 2px 0 #8a2a1e; cursor: pointer; }

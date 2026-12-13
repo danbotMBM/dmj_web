@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#c49a68">
+<meta name="robots" content="noindex">
+<title>Paper Plane · phone</title>
+<link rel="icon" href="/favicon.ico">
+<script type="importmap">
+{ "imports": { "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js" } }
+</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #c49a68; }
+  body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none;
+         font: 600 15px/1.35 ui-rounded, "Avenir Next", system-ui, sans-serif; color: #3b2a1c; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  .tag { position: fixed; left: 50%; transform: translateX(-50%) rotate(-1deg); top: max(12px, env(safe-area-inset-top));
+         background: #f6f1e4; padding: 6px 14px; border-radius: 3px; box-shadow: 0 2px 0 rgba(60,40,20,.25);
+         white-space: nowrap; pointer-events: none; }
+  .tag .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #c8902e; margin-right: 7px; vertical-align: 1px; }
+  .tag .dot.on { background: #4f8a4b; } .tag .dot.bad { background: #c8402e; }
+  .hint { position: fixed; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); text-align: center;
+          color: #4a3423; opacity: .85; pointer-events: none; font-weight: 500; }
+  .cover { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(196,154,104,.94); z-index: 5; padding: 24px; text-align: center; }
+  .cover.hidden { display: none; }
+  .card { background: #f6f1e4; padding: 22px 22px 18px; border-radius: 4px; box-shadow: 0 3px 0 rgba(60,40,20,.3); max-width: 340px; transform: rotate(.6deg); }
+  .card h1 { margin: 0 0 6px; font-size: 26px; }
+  .card p { margin: 0 0 14px; font-weight: 500; }
+  button, input { font: inherit; }
+  .btn { background: #c8402e; color: #fff8ec; border: 0; border-radius: 4px; padding: 14px 22px; font-size: 19px; font-weight: 700; width: 100%; box-shadow: 0 3px 0 #8a2a1e; }
+  .join { display: flex; gap: 8px; }
+  .join input { flex: 1; min-width: 0; font-size: 24px; letter-spacing: .15em; text-transform: uppercase; padding: 8px 10px; border: 2px solid #3b2a1c; border-radius: 4px; background: #fffaf0; }
+  .join .btn { width: auto; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="tag"><span class="dot" id="dot"></span><span id="status">Connecting…</span></div>
+<div class="hint" id="hint">Hold anywhere to grab the plane · pull back to aim · flick forward to throw</div>
+
+<div class="cover hidden" id="nojoin">
+  <div class="card">
+    <h1>Paper Plane</h1>
+    <p>Scan the QR code on the computer, or type the code shown there.</p>
+    <form class="join" id="joinform">
+      <input id="codein" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code" placeholder="CODE">
+      <button class="btn">Join</button>
+    </form>
+  </div>
+</div>
+<div class="cover hidden" id="startcover">
+  <div class="card">
+    <h1>Paper Plane</h1>
+    <p>Hold your phone flat, screen up, with the top pointing at the computer.</p>
+    <button class="btn" id="start">Start</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { createPad } from '/games/motion/link.js';
+import { FlickTracker, mapThrow, updateAim, DEFAULTS, MM_PER_PX } from '/games/paper-plane/flick.js';
+import { makePlane, floorTexture, addLights } from '/games/paper-plane/craft.js';
+
+const $ = id => document.getElementById(id);
+const DEG = Math.PI / 180;
+const room = location.hash.slice(1).toUpperCase().replace(/[^A-Z0-9]/g, '');
+const setS = (t, cls) => { $('status').textContent = t; $('dot').className = 'dot ' + (cls || ''); };
+
+if (room.length < 4) {
+  $('nojoin').classList.remove('hidden');
+  setS('No room', 'bad');
+  $('joinform').addEventListener('submit', e => {
+    e.preventDefault();
+    const c = $('codein').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (c.length >= 4) { location.hash = c; location.reload(); }
+  });
+}
+
+// ---------------------------------------------------------------- scene
+// Top-down orthographic view of a patch of desk. Screen up = world -Z = forward.
+const VIEW_W = 0.6;                    // metres of desk across the screen width
+const REST = { x: 0, z: 0 };           // set in resize(): the plane's resting spot
+const GRIP = 0.07;                     // the plane sits this far ahead of the finger (finger on the tail)
+const renderer = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+cam.position.set(0, 3, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
+const sun = addLights(scene, { shadowSize: 1 });
+sun.position.set(-0.6, 3, 0.9);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshStandardMaterial({ map: floorTexture(12), roughness: 1 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+// a pencil arrow on the desk pointing forward (toward the computer)
+const arrow = new THREE.Line(new THREE.BufferGeometry().setFromPoints(
+  [[-0.03, -0.16], [0, -0.2], [0.03, -0.16], [0, -0.2], [0, -0.05]].map(([x, z]) => new THREE.Vector3(x, 0.001, z))),
+  new THREE.LineBasicMaterial({ color: 0x5a4030, transparent: true, opacity: 0.45 }));
+scene.add(arrow);
+
+const plane = makePlane(0.28); scene.add(plane);
+const P = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, h: 0.03, alpha: 1 };   // shown plane state
+
+function resize() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false);
+  const vh = VIEW_W * h / w;
+  cam.left = -VIEW_W / 2; cam.right = VIEW_W / 2; cam.top = vh / 2; cam.bottom = -vh / 2; cam.updateProjectionMatrix();
+  REST.x = 0; REST.z = vh * 0.18;
+  arrow.position.z = REST.z - 0.02;
+  if (mode === 'rest') { P.x = REST.x; P.z = REST.z; }
+}
+const toWorld = (cx, cy) => {
+  const vh = VIEW_W * innerHeight / innerWidth;
+  return { x: (cx / innerWidth - 0.5) * VIEW_W, z: (cy / innerHeight - 0.5) * vh };
+};
+
+// ---------------------------------------------------------------- link
+let cfg = { ...DEFAULTS };
+let link = null;
+if (room.length >= 4) {
+  const ua = navigator.userAgent;
+  const os = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iOS' : /Android/.test(ua) ? 'Android' : 'other';
+  link = createPad(room, {
+    info: { os, ua: ua.slice(0, 160), w: screen.width, h: screen.height, dpr: devicePixelRatio, page: 'paper-plane' },
+    onStatus(s, d) {
+      if (s === 'connecting') setS('Connecting…', '');
+      else if (s === 'waiting-host') setS('Waiting for the computer (' + room + ')', '');
+      else if (s === 'linked') { setS('Linked · ' + room, 'on'); $('startcover').classList.toggle('hidden', started); }
+      else if (s === 'error') setS(d === 'no-room' ? 'No screen with code ' + room : 'Error: ' + d, 'bad');
+    },
+    onMessage(m) {
+      if (m.k === 'cfg' && m.cfg) cfg = { ...DEFAULTS, ...m.cfg };
+      else if (m.k === 'ack' && pending && m.n === pending.n) pending = null;
+      else if (m.k === 'ready' && mode === 'flying') backToRest();
+      else if (m.k === 'vibe') navigator.vibrate?.(m.ms || 30);
+    },
+  });
+}
+
+// ---------------------------------------------------------------- start (iOS motion permission + wake lock)
+let started = false, motionOn = false, mseq = 0;
+$('start').addEventListener('click', async () => {
+  try {
+    const reqs = [];
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') reqs.push(DeviceMotionEvent.requestPermission());
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') reqs.push(DeviceOrientationEvent.requestPermission());
+    const res = await Promise.all(reqs);
+    motionOn = isSecureContext && 'DeviceMotionEvent' in window && !res.some(r => r !== 'granted');
+  } catch { motionOn = false; }
+  try { await navigator.wakeLock?.request('screen'); } catch {}
+  started = true; $('startcover').classList.add('hidden');
+  if (motionOn) {
+    let ori = [0, 0, 0];
+    addEventListener('deviceorientation', e => { ori = [e.alpha ?? 0, e.beta ?? 0, e.gamma ?? 0]; });
+    // Motion stream (motionlab packet format) for tilt steering later. Rates are sent as the
+    // browser reports them (remap flag 0); flight will steer from gravity, which needs no remap.
+    addEventListener('devicemotion', e => {
+      if (document.visibilityState !== 'visible' || !link) return;
+      const a = e.accelerationIncludingGravity || {}, l = e.acceleration || {}, r = e.rotationRate || {};
+      const r3 = v => Math.round((v ?? 0) * 1000) / 1000;
+      link.sendFrame([mseq++, Math.round(performance.now()), r3(e.interval), r3(a.x), r3(a.y), r3(a.z), r3(l.x), r3(l.y), r3(l.z),
+        r3(r.alpha), r3(r.beta), r3(r.gamma), r3(ori[0]), r3(ori[1]), r3(ori[2]), 0, screen.orientation?.angle ?? 0, 0]);
+    });
+  }
+  link?.sendCtl({ k: 'state', started: true, motion: motionOn });
+});
+
+// ---------------------------------------------------------------- the grab, the aim, the flick
+let mode = 'rest';                 // rest | held | flying | returning
+let grab = null;                   // { id, ax, ay (anchor, metres of finger), tx, tz (target world) }
+let aim = 0;                       // degrees, + = nose right
+let tseq = 0, throwN = 0, pending = null;
+const tracker = new FlickTracker(cfg);
+const physical = e => ({ x: e.clientX * MM_PER_PX / 1000, y: e.clientY * MM_PER_PX / 1000 });
+
+const cv = $('cv');
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (grab || mode === 'flying') return;
+  cv.setPointerCapture?.(e.pointerId);
+  const p = physical(e), w = toWorld(e.clientX, e.clientY);
+  tracker.cfg = cfg; tracker.reset(); tracker.add(e.timeStamp, p.x, p.y);
+  grab = { id: e.pointerId, ax: p.x, ay: p.y, tx: w.x, tz: w.z - GRIP }; aim = 0;
+  mode = 'held'; navigator.vibrate?.(8);
+});
+cv.addEventListener('pointermove', e => {
+  if (!grab || e.pointerId !== grab.id) return;
+  const evs = e.getCoalescedEvents?.() || [];
+  for (const ce of (evs.length ? evs : [e])) { const p = physical(ce); tracker.add(ce.timeStamp, p.x, p.y); }
+  const p = physical(e), w = toWorld(e.clientX, e.clientY);
+  grab.tx = w.x; grab.tz = w.z - GRIP;
+  aim = updateAim(aim, tracker, p.x - grab.ax, p.y - grab.ay, cfg);
+});
+const lift = e => {
+  if (!grab || e.pointerId !== grab.id) return;
+  const g = grab; grab = null;
+  if (e.type === 'pointercancel') return drop('cancelled');
+  const r = tracker.release(e.timeStamp);
+  const t = mapThrow(r, aim, cfg);
+  if (!t.ok) return drop(t.reason);
+  // Thrown. Tell the computer reliably (relay, resent until acked); fly off the top of the phone.
+  pending = {
+    k: 'throw', n: ++throwN, s: tseq, at: Date.now(),
+    vx: +r.vx.toFixed(4), vy: +r.vy.toFixed(4), speed: +r.speed.toFixed(4), look: +r.look.toFixed(4), lift: +r.lift.toFixed(4),
+    peak: +r.peak.toFixed(4), stoppedMs: +r.stoppedMs.toFixed(1), nS: r.n, aim: +aim.toFixed(2),
+    x: +(P.x - REST.x).toFixed(4), z: +(P.z - REST.z).toFixed(4), samples: tracker.recent(500),
+    grab: [+(g.ax * 1000).toFixed(1), +(g.ay * 1000).toFixed(1)],
+  };
+  sendPending(0);
+  mode = 'flying'; flyHeading = t.heading; flySpeed = 0.6 + t.power * 1.6;
+  navigator.vibrate?.(25);
+  clearTimeout(readyTimer); readyTimer = setTimeout(backToRest, 6000);   // fallback if the computer never says ready
+};
+cv.addEventListener('pointerup', lift);
+cv.addEventListener('pointercancel', lift);
+
+let flyHeading = 0, flySpeed = 1, readyTimer = 0;
+function sendPending(tries) {
+  if (!pending || !link) return;
+  link.sendCtl(pending);
+  const n = pending.n;
+  if (tries < 8) setTimeout(() => { if (pending && pending.n === n) sendPending(tries + 1); }, 400);
+}
+function drop(reason) {
+  mode = 'returning'; aim = 0;
+  link?.sendCtl({ k: 'drop', s: tseq, reason });
+  $('hint').textContent = reason === 'cancelled' ? 'Hold anywhere to grab the plane · pull back to aim · flick forward to throw'
+    : 'Dropped (' + reason + '). Flick forward and let go while moving.';
+}
+function backToRest() {
+  clearTimeout(readyTimer);
+  mode = 'returning'; P.x = REST.x; P.z = REST.z + 0.25; P.alpha = 0; aim = 0; P.yaw = 0;
+  $('hint').textContent = 'Hold anywhere to grab the plane · pull back to aim · flick forward to throw';
+}
+
+// ---------------------------------------------------------------- loop
+let last = performance.now(), lastSent = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (mode === 'held' && grab) {
+    // critically damped spring to the finger: catches up in ~60 ms, never teleports
+    const k = 1 - Math.exp(-dt / 0.022);
+    P.x += (grab.tx - P.x) * k; P.z += (grab.tz - P.z) * k;
+    P.h += (0.07 - P.h) * Math.min(1, dt * 14); P.alpha = 1;
+  } else if (mode === 'returning') {
+    const k = 1 - Math.exp(-dt / 0.09);
+    P.x += (REST.x - P.x) * k; P.z += (REST.z - P.z) * k;
+    P.h += (0.03 - P.h) * Math.min(1, dt * 10); P.alpha = Math.min(1, P.alpha + dt * 4);
+    if (Math.hypot(P.x - REST.x, P.z - REST.z) < 0.002 && P.alpha >= 1) mode = 'rest';
+  } else if (mode === 'flying') {
+    P.x += Math.sin(flyHeading * DEG) * flySpeed * dt; P.z -= Math.cos(flyHeading * DEG) * flySpeed * dt;
+    P.h += dt * 0.25; P.alpha = Math.max(0, P.alpha - dt * 0.8);
+  }
+  const wantYaw = mode === 'flying' ? flyHeading : aim;
+  P.yaw += (wantYaw - P.yaw) * (1 - Math.exp(-dt / 0.06));
+  plane.position.set(P.x, P.h, P.z);
+  plane.rotation.set(0, -P.yaw * DEG, 0);
+  plane.scale.setScalar(1 + (P.h - 0.03) * 1.5);
+  plane.visible = P.alpha > 0.02;
+
+  // Mirror to the computer at ~60 Hz (fast path; stale ones are dropped there).
+  if (link && (mode === 'held' || mode === 'returning') && now - lastSent > 15) {
+    lastSent = now;
+    link.sendFrame({ k: 'f', s: ++tseq, x: +(P.x - REST.x).toFixed(4), z: +(P.z - REST.z).toFixed(4), a: +P.yaw.toFixed(2), d: mode === 'held' ? 1 : 0 });
+  }
+  renderer.render(scene, cam);
+  requestAnimationFrame(frame);
+}
+addEventListener('resize', resize);
+resize();
+P.x = REST.x; P.z = REST.z;
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -92,6 +92,7 @@ func main() {
 	registerPhotosRoutes()
 	registerTriviaRoutes()
 	registerHoldemRoutes()
+	registerMotionRoutes()
 	initAnalyticsDB()
 	initPageAnalytics()
 	registerAnalyticsRoutes()

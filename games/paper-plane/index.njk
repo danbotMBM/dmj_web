@@ -1,0 +1,65 @@
+---
+title: Paper Plane · flick lab · danbot lab
+description: "Throw a paper plane with a flick of your phone, then steer it by tilting. Stage one: the flick."
+noindex: true
+extraCss:
+  - /games/paper-plane/paper-plane.css
+---
+{% extends "layouts/base.njk" %}
+
+{% block head %}
+<script type="importmap">
+{ "imports": { "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js" } }
+</script>
+<script src="/games/motion/qrcode.js"></script>
+{% endblock %}
+
+{% block content %}
+<main class="pp">
+  <section class="pp-stage">
+    <canvas id="stage"></canvas>
+    <div class="pp-banner hidden" id="banner"></div>
+    <div class="pp-note">Flick lab · flight is a placeholder glide for now · no phone? drag and flick with the mouse</div>
+  </section>
+
+  <aside class="pp-side">
+    <div class="pp-card pp-pair" id="pair">
+      <h2>Pair your phone</h2>
+      <div class="pp-qr" id="qr"></div>
+      <p>Scan, or open <b>danbotlab.com/games/paper-plane/pad.html</b> and type <b class="pp-code" id="code">····</b></p>
+      <p class="pp-status"><span class="pp-dot" id="dot"></span><span id="status">Connecting…</span></p>
+    </div>
+
+    <div class="pp-card">
+      <h2>Last flick</h2>
+      <table class="pp-read" id="read">
+        <tr><th>Verdict</th><td id="r-verdict">–</td></tr>
+        <tr><th>Finger speed</th><td id="r-speed">–</td></tr>
+        <tr><th class="pp-sub">fit · lift · peak</th><td id="r-parts">–</td></tr>
+        <tr><th>Flick angle</th><td id="r-angle">–</td></tr>
+        <tr><th>Slingshot aim</th><td id="r-aim">–</td></tr>
+        <tr><th>Heading</th><td id="r-heading">–</td></tr>
+        <tr><th>Launch</th><td id="r-launch">–</td></tr>
+        <tr><th class="pp-sub">samples · still before lift</th><td id="r-samples">–</td></tr>
+      </table>
+      <canvas class="pp-trace" id="trace" width="300" height="150"></canvas>
+    </div>
+
+    <div class="pp-card">
+      <h2>Flicks</h2>
+      <table class="pp-log"><thead><tr><th>#</th><th>m/s</th><th>angle</th><th>head</th><th>launch</th><th>result</th></tr></thead><tbody id="log"></tbody></table>
+    </div>
+
+    <details class="pp-card" id="tune">
+      <summary>Tuning</summary>
+      <div id="sliders"></div>
+      <label class="pp-check"><input type="checkbox" id="save"> Save flicks to the server <span id="savestat"></span></label>
+      <button type="button" id="reset">Reset tuning</button>
+    </details>
+  </aside>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="/games/paper-plane/lab.js"></script>
+{% endblock %}
