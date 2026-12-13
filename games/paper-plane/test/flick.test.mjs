@@ -38,7 +38,7 @@ assert.equal(mapThrow(stroke(t => [0, -0.08 * t / 1000], 150), 0).reason, 'too s
 assert.equal(mapThrow(stroke(t => [0, t / 1000], 150), 0).reason, 'flicked backward');
 th = mapThrow(stroke(t => [0.5 * t / 1000, -t / 1000], 150), 0);
 near(th.angle, 26.6, 3, 'diagonal angle');
-near(th.heading, 26.6, 3, 'heading follows the flick');
+near(th.heading, 2.7, 1, 'flick direction only nudges the heading');
 
 // 6. Slingshot: pull back-left aims right; pull back-right aims left; sideways with no pull barely aims.
 assert.ok(slingAim(-0.01, 0.015) > 5, 'back-left aims right');
@@ -121,3 +121,15 @@ console.log('flick: curve tests passed');
   near(mapThrow(r2, 0).angle, 26.6, 1.5, 'short flick: start to lift');
 }
 console.log('flick: ruler tests passed');
+
+// 11. Aim steers, flick direction barely does; bank has a wide dead zone and a hard cap.
+{
+  const thr = (vx, vy, turn, aim) => mapThrow({ speed: Math.hypot(vx, vy), vx, vy, turn, stopped: false }, aim);
+  near(thr(0.5, -1, 0, 0).heading, 2.7, 1, 'a 27 deg flick moves the heading ~3 deg');
+  near(thr(0, -1, 0, 12).heading, 12, 0.01, 'a straight flick goes where the pull-back aimed');
+  assert.equal(thr(0, -1, 24, 0).bank, 0, 'a 24 deg curve is inside the dead zone');
+  assert.ok(thr(0, -1, 40, 0).bank > 3, 'a deliberate curve banks');
+  assert.equal(thr(0, -1, 200, 0).bank, 15, 'bank is capped at +15');
+  assert.equal(thr(0, -1, -200, 0).bank, -15, 'bank is capped at -15');
+}
+console.log('flick: aim/bank limit tests passed');

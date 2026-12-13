@@ -45,13 +45,14 @@ export const DEFAULTS = {
   aimGain: 0.35,    // fraction of the sling angle the nose turns
   aimMax: 18,       // deg
   aimFreeze: 0.12,  // m/s forward: past this the flick has begun and the aim holds
-  // launch heading = aim + flickWeight x flick angle, limited
-  flickWeight: 1,
+  // launch heading = aim + flickWeight x flick angle, limited. The pull-back aim steers;
+  // the flick's own direction only nudges it.
+  flickWeight: 0.1,
   headingMax: 45,   // deg
   // curve -> bank: a flick that turns as it goes leaves the plane banked that way
-  curveDead: 8,     // deg of turn ignored (nobody flicks perfectly straight)
-  curveGain: 0.4,   // deg of bank per deg of turn past the deadzone
-  bankMax: 35,      // deg
+  curveDead: 25,    // deg of turn ignored: only a deliberate curve banks
+  curveGain: 0.3,   // deg of bank per deg of turn past the deadzone
+  bankMax: 15,      // deg, either way: a hard limit
   launchPitch: 6,   // deg nose-up, fixed
 };
 

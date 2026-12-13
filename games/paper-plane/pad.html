@@ -261,18 +261,10 @@ function drawOverlay(now) {
       fast.forEach((p, i) => i ? oc.lineTo(p.x, p.y) : oc.moveTo(p.x, p.y)); oc.stroke();
       if (shown.ok) {
         // throw arrow from the end of the fast part, along the throw angle, curling with the bank
-        // the ruler: backmost point -> a third of the screen along. Its line is the throw angle.
+        // the arrow starts where the angle ruler ended (or the end of the fast part)
         const toScr = ([, x, y]) => ({ x: x * 1000 / MM_PER_PX, y: y * 1000 / MM_PER_PX });
-        let tip = fast[fast.length - 1];
-        if (shown.ruler) {
-          const a = toScr(shown.ruler[0]), b = toScr(shown.ruler[1]);
-          oc.strokeStyle = '#3b2a1c'; oc.lineWidth = 2.5; oc.setLineDash([7, 6]);
-          oc.beginPath(); oc.moveTo(a.x, a.y); oc.lineTo(b.x, b.y); oc.stroke(); oc.setLineDash([]);
-          oc.fillStyle = '#3b2a1c';
-          for (const q of [a, b]) { oc.beginPath(); oc.arc(q.x, q.y, 6, 0, 7); oc.fill(); }
-          tip = b;
-        }
-        const th = shown.t, a0 = th.angle * Math.PI / 180, len = 90;
+        const tip = shown.ruler ? toScr(shown.ruler[1]) : fast[fast.length - 1];
+        const th = shown.t, a0 = th.heading * Math.PI / 180, len = 90;   // the heading: mostly the pull-back aim
         const curl = th.bank * Math.PI / 180 * 0.8;
         oc.strokeStyle = '#3b2a1c'; oc.lineWidth = 4; oc.beginPath(); oc.moveTo(tip.x, tip.y);
         let x = tip.x, y = tip.y, ang = a0;

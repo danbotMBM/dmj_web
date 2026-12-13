@@ -15,7 +15,7 @@ const DEG = Math.PI / 180;
 const PAD_PAGE = '/games/paper-plane/pad.html';
 
 // ---------------------------------------------------------------- tuning
-const TUNE_KEY = 'dmj-paper-plane-cfg-v2';   // bump when DEFAULTS change meaning
+const TUNE_KEY = 'dmj-paper-plane-cfg-v3';   // bump when DEFAULTS change meaning
 const SLIDERS = [
   ['sLo', 'Finger speed for min launch', 0, 1, 0.01, 'm/s'],
   ['sHi', 'Finger speed for max launch', 0.4, 3, 0.05, 'm/s'],
