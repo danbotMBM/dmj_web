@@ -1,0 +1,35 @@
+{
+  "heroPhotosBase": "/about/pics/",
+  "heroPhotos": [
+    {
+      "filename": "dan_gondola.jpg",
+      "posX": 50,
+      "posY": 40
+    },
+    {
+      "filename": "dan_airport.jpg",
+      "posX": 50,
+      "posY": 35
+    },
+    {
+      "filename": "dan_fog.jpg",
+      "posX": 50,
+      "posY": 45
+    },
+    {
+      "filename": "dan_bike.jpg",
+      "posX": 50,
+      "posY": 28
+    },
+    {
+      "filename": "dan_lawn.jpg",
+      "posX": 50,
+      "posY": 22
+    },
+    {
+      "filename": "dan_halfmarathon.jpg",
+      "posX": 50,
+      "posY": 58
+    }
+  ]
+}

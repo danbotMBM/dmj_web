@@ -2,7 +2,7 @@
 layout: layouts/base.njk
 ---
 <main class="page">
-    <figure class="hero-banner" id="jumbodiv">
+    <figure class="hero-banner{% if heroPhotos %} hero-banner--square{% endif %}" id="jumbodiv">
         <img id="jumbo" alt="">
         <div class="hero-overlay"></div>
         <figcaption class="hero-caption" id="hero-caption"></figcaption>
@@ -19,11 +19,25 @@ layout: layouts/base.njk
     <h3 id="full-image-caption"></h3>
 </div>
 
+{% if heroPhotos %}
+{#- A page can supply its own hero set (heroPhotos + heroPhotosBase in its
+    data file) instead of the shared photo list from the API. -#}
+<script type="application/json" id="hero-photos" data-base="{{ heroPhotosBase }}">{{ heroPhotos | dump | safe }}</script>
+{% endif %}
 {% raw %}
 <script type="module">
     import { get_one_random_photo, get_title, focal_position } from "/photos.js";
     var jumbo = document.getElementById("jumbo");
-    get_one_random_photo().then(function (photo) {
+    // Pages with their own hero set embed it as JSON; everything else draws
+    // from the shared photo list.
+    var localSet = document.getElementById("hero-photos");
+    var base = localSet ? localSet.dataset.base : "/photos/pics/";
+    var pick = localSet
+        ? Promise.resolve((function (list) {
+            return list.length ? list[Math.floor(Math.random() * list.length)] : null;
+        })(JSON.parse(localSet.textContent)))
+        : get_one_random_photo();
+    pick.then(function (photo) {
         if (!photo) return;  // API unreachable / no photos — leave hero as-is
         jumbo.title = get_title(photo);
         // Align the crop to the photo's stored focal point.
@@ -31,10 +45,10 @@ layout: layouts/base.njk
         // Progressive load: show low-res immediately, then swap in the
         // full-resolution image once it's ready. Always upgrades to /high/
         // regardless of connection speed.
-        jumbo.src = "/photos/pics/low/" + photo.filename;
+        jumbo.src = base + "low/" + photo.filename;
         var heroFull = new Image();
         heroFull.onload = function () { jumbo.src = heroFull.src; };
-        heroFull.src = "/photos/pics/high/" + photo.filename;
+        heroFull.src = base + "high/" + photo.filename;
         var heroCaption = document.getElementById("hero-caption");
         if (heroCaption && photo.location) {
             heroCaption.textContent = photo.location;

@@ -47,11 +47,13 @@ function focal_position(p){
 }
 
 function get_title(p){
-    if (p.description != '' && p.location != ''){
-        return p.description + " in " + p.location;
-    }else{
-        return p.description + p.location;
+    // Either field may be missing (e.g. the about-page set has neither).
+    const description = p.description || '';
+    const location = p.location || '';
+    if (description && location){
+        return description + " in " + location;
     }
+    return description + location;
 }
 
 export { get_photos, get_one_random_photo, focal_position, get_title };
