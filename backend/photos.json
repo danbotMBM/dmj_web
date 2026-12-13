@@ -1,5 +1,75 @@
 [
   {
+    "filename": "iceskating.jpg",
+    "description": "Ice skating the National Mall",
+    "location": "Washington, D.C.",
+    "posX": 48,
+    "posY": 49
+  },
+  {
+    "filename": "taipeiarch.jpg",
+    "description": "",
+    "location": "Taipei, Taiwan",
+    "posX": 93,
+    "posY": 66
+  },
+  {
+    "filename": "taipeibridge.jpg",
+    "description": "",
+    "location": "Taipei, Taiwan",
+    "posX": 50,
+    "posY": 60
+  },
+  {
+    "filename": "frog.jpg",
+    "description": "",
+    "location": "Sun Moon Lake, Taiwan",
+    "posX": 59,
+    "posY": 61
+  },
+  {
+    "filename": "sunmoonlakeboats.jpg",
+    "description": "",
+    "location": "Sun Moon Lake, Taiwan",
+    "posX": 59,
+    "posY": 71
+  },
+  {
+    "filename": "kappa.jpg",
+    "description": "",
+    "location": "Beitou, Taiwan",
+    "posX": 41,
+    "posY": 51
+  },
+  {
+    "filename": "lantern.jpg",
+    "description": "",
+    "location": "Taipei, Taiwan",
+    "posX": 44,
+    "posY": 57
+  },
+  {
+    "filename": "pebblebeachclock.jpg",
+    "description": "",
+    "location": "Pebble Beach, California",
+    "posX": 48,
+    "posY": 61
+  },
+  {
+    "filename": "sftree.jpg",
+    "description": "",
+    "location": "San Francisco, California",
+    "posX": 46,
+    "posY": 44
+  },
+  {
+    "filename": "yerbamadre.jpg",
+    "description": "",
+    "location": "San Francisco, California",
+    "posX": 50,
+    "posY": 45
+  },
+  {
     "filename": "taipeimetro.jpg",
     "description": "",
     "location": "Taipei, Taiwan",
