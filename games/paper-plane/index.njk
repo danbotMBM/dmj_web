@@ -1,6 +1,6 @@
 ---
-title: Paper Plane · flick lab · danbot lab
-description: "Throw a paper plane with a flick of your phone, then steer it by tilting. Stage one: the flick."
+title: Paper Plane · danbot lab
+description: "Throw a paper plane with a flick of your phone, then steer it by tilting."
 noindex: true
 extraCss:
   - /games/paper-plane/paper-plane.css
@@ -19,7 +19,10 @@ extraCss:
   <section class="pp-stage">
     <canvas id="stage"></canvas>
     <div class="pp-banner hidden" id="banner"></div>
-    <div class="pp-note">Flick lab · flight is a placeholder glide for now · no phone? drag and flick with the mouse</div>
+    <div class="pp-hud hidden" id="hud">
+      <span><b id="h-alt">–</b> altitude</span><span><b id="h-spd">–</b> speed</span><span><b id="h-rings">–</b> rings</span><span class="pp-sub" id="h-src"></span>
+    </div>
+    <div class="pp-note">In development · no phone? drag and flick with the mouse, steer with the arrow keys</div>
   </section>
 
   <aside class="pp-side">
@@ -28,6 +31,15 @@ extraCss:
       <div class="pp-qr" id="qr"></div>
       <p>Scan, or open <b>danbotlab.com/games/paper-plane/pad.html</b> and type <b class="pp-code" id="code">····</b></p>
       <p class="pp-status"><span class="pp-dot" id="dot"></span><span id="status">Connecting…</span></p>
+    </div>
+
+    <div class="pp-card">
+      <h2>Tilt</h2>
+      <div class="pp-tilt">
+        <canvas id="level" width="96" height="96"></canvas>
+        <div><p id="t-status">–</p><p id="t-sticks" class="pp-sub">–</p></div>
+      </div>
+      <p class="pp-sub">Level is however you hold the phone when you throw. Tip the top edge down to dive, up to climb; tilt sideways to bank.</p>
     </div>
 
     <div class="pp-card">
@@ -51,8 +63,14 @@ extraCss:
       <table class="pp-log"><thead><tr><th>#</th><th>m/s</th><th>angle</th><th>bank</th><th>launch</th><th>result</th></tr></thead><tbody id="log"></tbody></table>
     </div>
 
+    <details class="pp-card">
+      <summary>Flight &amp; tilt tuning</summary>
+      <div id="fsliders"></div>
+      <button type="button" id="freset">Reset flight tuning</button>
+    </details>
+
     <details class="pp-card" id="tune">
-      <summary>Tuning</summary>
+      <summary>Flick tuning</summary>
       <div id="sliders"></div>
       <label class="pp-check"><input type="checkbox" id="save"> Save flicks to the server <span id="savestat"></span></label>
       <button type="button" id="reset">Reset tuning</button>

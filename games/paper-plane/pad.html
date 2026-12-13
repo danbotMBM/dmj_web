@@ -63,7 +63,8 @@
 import * as THREE from 'three';
 import { createPad } from '/games/motion/link.js';
 import { FlickTracker, mapThrow, updateAim, DEFAULTS, MM_PER_PX } from '/games/paper-plane/flick.js';
-import { makePlane, floorTexture, addLights } from '/games/paper-plane/craft.js';
+import { makePlane, floorTexture, cardboardTexture, addLights } from '/games/paper-plane/craft.js';
+import { tiltFromOri, shape, TILT } from '/games/paper-plane/flight.js';
 
 const $ = id => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -103,6 +104,40 @@ const arrow = new THREE.Line(new THREE.BufferGeometry().setFromPoints(
   new THREE.LineBasicMaterial({ color: 0x5a4030, transparent: true, opacity: 0.45 }));
 scene.add(arrow);
 
+// ---- flight view: the world seen from above the plane, heading-up, at 1:SCALE.
+// fworld turns with the plane's heading; fground (inside it) slides with its position.
+const SCALE = 0.022;              // phone metres per world metre: ~27 m across the screen
+const fworld = new THREE.Group(), fground = new THREE.Group();
+fworld.add(fground); fground.scale.setScalar(SCALE); fworld.visible = false; scene.add(fworld);
+{
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ map: floorTexture(125), roughness: 1 }));
+  g.rotation.x = -Math.PI / 2; g.receiveShadow = true; fground.add(g);
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(5, 0.2, 5), new THREE.MeshStandardMaterial({ map: cardboardTexture(1), roughness: 1 }));
+  tower.position.set(0, 0.1, 1.2); fground.add(tower);
+}
+const ringMarks = new THREE.Group(); fground.add(ringMarks);
+const sceneryMarks = new THREE.Group(); fground.add(sceneryMarks);
+const treeTop = new THREE.MeshStandardMaterial({ color: 0x6f8f50, roughness: 1 });
+const boxTop = new THREE.MeshStandardMaterial({ map: cardboardTexture(1), roughness: 1 });
+function setScenery(list) {
+  if (sceneryMarks.children.length) return;          // the world does not change between flights
+  for (const [kind, x, z, size] of list) {
+    const m = kind === 't'
+      ? new THREE.Mesh(new THREE.ConeGeometry(size, size * 1.2, 7), treeTop)
+      : new THREE.Mesh(new THREE.BoxGeometry(size, size * 0.6, size), boxTop);
+    m.position.set(x, kind === 't' ? size * 0.6 : size * 0.3, z); m.castShadow = true; sceneryMarks.add(m);
+  }
+}
+function setCourse(list) {
+  ringMarks.clear();
+  for (const [x, , z, r, yaw] of list) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(r * 2, 0.3, 0.5), new THREE.MeshStandardMaterial({ color: 0xc8402e, roughness: 0.9 }));
+    bar.position.set(x, 0.3, z); bar.rotation.y = -yaw * Math.PI / 180; bar.castShadow = true; ringMarks.add(bar);
+  }
+}
+const FL = { has: false, x: 0, y: 0, z: 0, psi: 0, phi: 0, gamma: 0, v: 0, rings: 0, of: 0, landed: false };
+let flTilt = { ...TILT }, neutral = null, phoneOri = null;
+
 const plane = makePlane(0.28); scene.add(plane);
 const P = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, roll: 0, h: 0.03, alpha: 1 };   // shown plane state
 
@@ -137,6 +172,11 @@ if (room.length >= 4) {
       if (m.k === 'cfg' && m.cfg) cfg = { ...DEFAULTS, ...m.cfg };
       else if (m.k === 'ack' && pending && m.n === pending.n) pending = null;
       else if (m.k === 'ready' && mode === 'flying') backToRest();
+      else if (m.k === 'course') { setCourse(m.rings || []); setScenery(m.scenery || []); if (m.tilt) flTilt = { ...TILT, ...m.tilt }; }
+      else if (m.k === 'fl' && mode === 'flying') {
+        Object.assign(FL, m); FL.has = true;
+        clearTimeout(readyTimer); readyTimer = setTimeout(backToRest, 5000);
+      }
       else if (m.k === 'vibe') navigator.vibrate?.(m.ms || 30);
     },
   });
@@ -156,7 +196,7 @@ $('start').addEventListener('click', async () => {
   started = true; $('startcover').classList.add('hidden');
   if (motionOn) {
     let ori = [0, 0, 0];
-    addEventListener('deviceorientation', e => { ori = [e.alpha ?? 0, e.beta ?? 0, e.gamma ?? 0]; });
+    addEventListener('deviceorientation', e => { ori = [e.alpha ?? 0, e.beta ?? 0, e.gamma ?? 0]; phoneOri = ori; });
     // Motion stream (motionlab packet format) for tilt steering later. Rates are sent as the
     // browser reports them (remap flag 0); flight will steer from gravity, which needs no remap.
     addEventListener('devicemotion', e => {
@@ -220,6 +260,9 @@ const lift = e => {
   };
   sendPending(0);
   mode = 'flying'; flyHeading = t.heading; flyBank = t.bank; flySpeed = 0.6 + t.power * 1.6;
+  FL.has = false; FL.landed = false;
+  neutral = phoneOri ? tiltFromOri(phoneOri[1], phoneOri[2]) : null;     // level = how it is held now
+  $('hint').textContent = phoneOri ? 'Tilt to steer: sideways to bank · top down to dive · top up to climb' : 'Tap Start for tilt steering (arrow keys on the computer work too)';
   navigator.vibrate?.(25);
   clearTimeout(readyTimer); readyTimer = setTimeout(backToRest, 6000);   // fallback if the computer never says ready
 };
@@ -227,6 +270,27 @@ cv.addEventListener('pointerup', lift);
 cv.addEventListener('pointercancel', lift);
 
 let flyHeading = 0, flyBank = 0, flySpeed = 1, readyTimer = 0;
+
+// ---------------------------------------------------------------- flight HUD (bubble level + numbers)
+function drawFlightHud() {
+  const W = innerWidth, H = innerHeight, R = 46, cx = W / 2, cy = H - R - Math.max(28, 12 + (parseFloat(getComputedStyle(document.body).paddingBottom) || 0)) - 40;
+  oc.fillStyle = 'rgba(246,241,228,0.85)'; oc.beginPath(); oc.arc(cx, cy, R + 6, 0, 7); oc.fill();
+  oc.strokeStyle = '#3b2a1c'; oc.lineWidth = 2; oc.beginPath(); oc.arc(cx, cy, R, 0, 7); oc.stroke();
+  oc.globalAlpha = 0.35; oc.beginPath(); oc.arc(cx, cy, R * flTilt.dead / flTilt.full, 0, 7); oc.stroke();
+  oc.beginPath(); oc.moveTo(cx - R, cy); oc.lineTo(cx + R, cy); oc.moveTo(cx, cy - R); oc.lineTo(cx, cy + R); oc.stroke(); oc.globalAlpha = 1;
+  if (phoneOri && neutral) {
+    const t = tiltFromOri(phoneOri[1], phoneOri[2]);
+    const rx = shape(t.roll - neutral.roll, flTilt), py = shape(t.pitch - neutral.pitch, flTilt) * (flTilt.invertPitch ? -1 : 1);
+    oc.fillStyle = '#c8402e'; oc.beginPath(); oc.arc(cx + rx * R, cy - py * R, 8, 0, 7); oc.fill();
+  }
+  oc.fillStyle = '#3b2a1c'; oc.font = '700 17px ui-rounded, system-ui, sans-serif'; oc.textAlign = 'right';
+  oc.fillText(`${FL.y.toFixed(1)} m`, cx - R - 16, cy - 4);
+  oc.font = '500 13px ui-rounded, system-ui, sans-serif'; oc.fillText('altitude', cx - R - 16, cy + 14);
+  oc.textAlign = 'left'; oc.font = '700 17px ui-rounded, system-ui, sans-serif';
+  oc.fillText(`${FL.rings}/${FL.of}`, cx + R + 16, cy - 4);
+  oc.font = '500 13px ui-rounded, system-ui, sans-serif'; oc.fillText('rings', cx + R + 16, cy + 14);
+  if (FL.landed) { oc.textAlign = 'center'; oc.font = '700 24px ui-rounded, system-ui, sans-serif'; oc.fillText('Landed', W / 2, H * 0.3); }
+}
 
 // ---------------------------------------------------------------- the finger trail
 // While held: a faint pencil line of the last ~0.3 s. After a release: the whole stroke, with
@@ -247,6 +311,7 @@ function drawOverlay(now) {
     oc.strokeStyle = 'rgba(59,42,28,0.35)'; oc.lineWidth = 3; oc.beginPath();
     trail.filter(p => t1 - p.t < 300).forEach((p, i) => i ? oc.lineTo(p.x, p.y) : oc.moveTo(p.x, p.y)); oc.stroke();
   }
+  if (mode === 'flying' && FL.has) drawFlightHud();
   if (!shown) return;
   const age = (now - shown.at) / 1000, alpha = Math.max(0, Math.min(1, 2.2 - age));
   if (alpha <= 0) { shown = null; return; }
@@ -298,6 +363,7 @@ function drop(reason) {
 }
 function backToRest() {
   clearTimeout(readyTimer);
+  FL.has = false; fworld.visible = false; floor.visible = arrow.visible = true;
   mode = 'returning'; P.x = REST.x; P.z = REST.z + 0.25; P.alpha = 0; aim = 0; P.yaw = 0;
   $('hint').textContent = 'Hold anywhere to grab the plane · pull back to aim · flick forward to throw';
 }
@@ -316,16 +382,30 @@ function frame(now) {
     P.x += (REST.x - P.x) * k; P.z += (REST.z - P.z) * k;
     P.h += (0.03 - P.h) * Math.min(1, dt * 10); P.alpha = Math.min(1, P.alpha + dt * 4);
     if (Math.hypot(P.x - REST.x, P.z - REST.z) < 0.002 && P.alpha >= 1) mode = 'rest';
+  } else if (mode === 'flying' && FL.has) {
+    // Flight view: plane fixed a little below centre, nose up; the world turns and slides under it.
+    floor.visible = arrow.visible = false; fworld.visible = true;
+    const k = 1 - Math.exp(-dt / 0.05);
+    const dpsi = ((FL.psi - (fworld.userData.psi ?? FL.psi)) + 540) % 360 - 180;
+    fworld.userData.psi = (fworld.userData.psi ?? FL.psi) + dpsi * k;
+    fworld.rotation.y = fworld.userData.psi * DEG;
+    fground.position.x += (-FL.x * SCALE - fground.position.x) * k;
+    fground.position.z += (-FL.z * SCALE - fground.position.z) * k;
+    const flyZ = VIEW_W * innerHeight / innerWidth * 0.07;     // plane sits below centre: more of the way ahead shows
+    fworld.position.set(0, 0, flyZ);
+    P.x += (0 - P.x) * k; P.z += (flyZ - P.z) * k;
+    P.h += ((0.04 + Math.min(FL.y, 20) * 0.006) - P.h) * k; P.alpha = Math.min(1, P.alpha + dt * 3);
   } else if (mode === 'flying') {
     flyHeading += 9.81 * Math.tan(flyBank * DEG) / Math.max(flySpeed * 3, 1) / DEG * dt * 0.5;
     P.x += Math.sin(flyHeading * DEG) * flySpeed * dt; P.z -= Math.cos(flyHeading * DEG) * flySpeed * dt;
     P.h += dt * 0.25; P.alpha = Math.max(0, P.alpha - dt * 0.8);
   }
-  const wantYaw = mode === 'flying' ? flyHeading : aim;
+  const wantYaw = mode === 'flying' ? (FL.has ? 0 : flyHeading) : aim;
   P.yaw += (wantYaw - P.yaw) * (1 - Math.exp(-dt / 0.06));
   plane.position.set(P.x, P.h, P.z);
-  P.roll += ((mode === 'flying' ? flyBank : 0) - P.roll) * (1 - Math.exp(-dt / 0.08));
-  plane.rotation.set(0, -P.yaw * DEG, -P.roll * DEG, 'YXZ');
+  P.roll += ((mode === 'flying' ? (FL.has ? FL.phi : flyBank) : 0) - P.roll) * (1 - Math.exp(-dt / 0.08));
+  const pitchVis = mode === 'flying' && FL.has ? FL.gamma : 0;
+  plane.rotation.set(pitchVis * DEG, -P.yaw * DEG, -P.roll * DEG, 'YXZ');
   plane.scale.setScalar(1 + (P.h - 0.03) * 1.5);
   plane.visible = P.alpha > 0.02;
 

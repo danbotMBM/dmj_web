@@ -1,13 +1,14 @@
-// Paper Plane, stage one: the flick lab (desktop side).
+// Paper Plane (desktop side): flick, then fly.
 //
-// The phone (pad.html) does all the flick measuring and sends the result; this
-// page mirrors the held plane, decides throw vs drop with the current tuning,
-// launches it, and shows the numbers. The flight below is a placeholder: the
-// phugoid glider model (Lanchester; see Barba's numerical-mooc "Phugoid model
-// of glider flight") with limits on pitch. Stage two replaces it.
+// The phone (pad.html) measures the flick and sends the result; this page mirrors
+// the held plane, decides throw vs drop with the current tuning and launches it
+// from the top of a cardboard tower. In flight, the phone's tilt (its orientation
+// stream) steers: see flight.js for the glide model and the tilt stick. The flight
+// state is streamed back to the phone, which shows the plane from above.
 import * as THREE from 'three';
 import { createHost, padUrl, saveRecording } from '/games/motion/link.js';
 import { FlickTracker, mapThrow, updateAim, DEFAULTS } from '/games/paper-plane/flick.js';
+import { Glider, FLIGHT, TiltStick, TILT } from '/games/paper-plane/flight.js';
 import { makePlane, makeRing, floorTexture, cardboardTexture, addLights } from '/games/paper-plane/craft.js';
 
 const $ = id => document.getElementById(id);
@@ -36,10 +37,42 @@ const SLIDERS = [
   ['lookbackMs', 'Read velocity before lift', 0, 40, 1, 'ms'],
   ['stopMs', 'Still this long = drop', 20, 120, 5, 'ms'],
 ];
+const FLIGHT_KEY = 'dmj-paper-plane-flight-v1';
+const FLIGHT_SLIDERS = [
+  ['dead', 'Tilt dead zone', 0, 10, 0.5, '°', 'tilt'],
+  ['full', 'Tilt for full stick', 10, 50, 1, '°', 'tilt'],
+  ['expo', 'Tilt expo (finer centre)', 1, 2.5, 0.05, '', 'tilt'],
+  ['invertPitch', 'Invert pitch (top down = climb)', 0, 1, 1, '', 'tilt'],
+  ['minCutoff', 'Tilt smoothing (lower = smoother)', 0.2, 5, 0.1, 'Hz', 'tilt'],
+  ['bankMax', 'Bank at full stick', 15, 70, 1, '°', 'flight'],
+  ['bankTau', 'Bank response', 0.05, 1, 0.01, 's', 'flight'],
+  ['pitchUp', 'Climb at full stick', 0, 40, 1, '°', 'flight'],
+  ['pitchDown', 'Dive at full stick', 0, 50, 1, '°', 'flight'],
+  ['vTrim', 'Glide speed', 3, 12, 0.1, 'm/s', 'flight'],
+  ['LD', 'Glide ratio', 3, 15, 0.5, ':1', 'flight'],
+  ['speedLift', 'Swoop (lift from speed)', 0, 30, 1, '°', 'flight'],
+];
 let cfg = { ...DEFAULTS };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem(TUNE_KEY)) || {}); } catch {}
+const flightCfg = { ...FLIGHT }, tiltCfg = { ...TILT };
+try { const f = JSON.parse(localStorage.getItem(FLIGHT_KEY)) || {}; Object.assign(flightCfg, f.flight || {}); Object.assign(tiltCfg, f.tilt || {}); } catch {}
+const saveFlight = () => { try { localStorage.setItem(FLIGHT_KEY, JSON.stringify({ flight: flightCfg, tilt: tiltCfg })); } catch {} };
 
+function sliderRows(box, list, objOf, onChange) {
+  box.innerHTML = '';
+  for (const [k, label, min, max, step, unit, which] of list) {
+    const obj = objOf(which);
+    const row = document.createElement('label'); row.className = 'pp-slider';
+    row.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}"><output></output>`;
+    const input = row.querySelector('input'), out = row.querySelector('output');
+    const show = () => { out.textContent = (+obj[k]).toFixed(step < 0.01 ? 3 : step < 1 ? 2 : 0) + (unit ? ' ' + unit : ''); };
+    input.value = obj[k]; show();
+    input.addEventListener('input', () => { obj[k] = +input.value; show(); onChange(); });
+    box.appendChild(row);
+  }
+}
 function buildSliders() {
+  sliderRows($('fsliders'), FLIGHT_SLIDERS, w => (w === 'tilt' ? tiltCfg : flightCfg), saveFlight);
   const box = $('sliders'); box.innerHTML = '';
   for (const [k, label, min, max, step, unit] of SLIDERS) {
     const row = document.createElement('label'); row.className = 'pp-slider';
@@ -57,6 +90,7 @@ function cfgChanged() {
   if (lastThrow) showThrow(lastThrow, mapThrow(lastThrow, lastThrow.aim, cfg));
 }
 $('reset').addEventListener('click', () => { cfg = { ...DEFAULTS }; buildSliders(); cfgChanged(); });
+$('freset').addEventListener('click', () => { Object.assign(flightCfg, FLIGHT); Object.assign(tiltCfg, TILT); saveFlight(); buildSliders(); });
 buildSliders();
 
 // ---------------------------------------------------------------- scene
@@ -67,40 +101,89 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9dcc4);
-scene.fog = new THREE.Fog(0xe9dcc4, 28, 70);
-const cam = new THREE.PerspectiveCamera(55, 16 / 9, 0.05, 200);
-const sun = addLights(scene, { shadowSize: 25 });
+scene.fog = new THREE.Fog(0xe9dcc4, 60, 190);
+const cam = new THREE.PerspectiveCamera(58, 16 / 9, 0.05, 400);
+const sun = addLights(scene, { shadowSize: 30 });
 
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ map: floorTexture(60), roughness: 1 }));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ map: floorTexture(125), roughness: 1 }));
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 
-const HAND = new THREE.Vector3(0, 1.4, 0);
-const RING = { pos: new THREE.Vector3(0, 1.6, -16), r: 1.2 };
-const ring = makeRing(RING.r); ring.position.copy(RING.pos); scene.add(ring);
-// a cardboard post under the ring
-const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, RING.pos.y - RING.r, 0.05), new THREE.MeshStandardMaterial({ map: cardboardTexture(1), roughness: 1 }));
-post.position.set(0, (RING.pos.y - RING.r) / 2, RING.pos.z); post.castShadow = true; scene.add(post);
-
-// Cardboard cut-out scenery: flat trees and blocks standing on the paper.
 const cardMat = new THREE.MeshStandardMaterial({ map: cardboardTexture(1), roughness: 1, side: THREE.DoubleSide });
 const greenMat = new THREE.MeshStandardMaterial({ color: 0x7d9a5a, roughness: 1, side: THREE.DoubleSide });
+const darkGreenMat = new THREE.MeshStandardMaterial({ color: 0x5f7d45, roughness: 1, side: THREE.DoubleSide });
+
+// The launch tower: stacked cardboard boxes, the thrower stands on top.
+const TOWER_H = 14;
+const HAND = new THREE.Vector3(0, TOWER_H + 1.2, 0);
+for (const [w, h, y] of [[5, 5, 0], [4.2, 5, 5], [3.4, 4, 10]]) {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), cardMat); b.position.set(0, y + h / 2, 1.2); b.castShadow = b.receiveShadow = true; scene.add(b);
+}
+// a strip of tape across each box, like a packed carton
+for (const [w, y] of [[5.02, 2.5], [4.22, 7.5], [3.42, 12]]) {
+  const t = new THREE.Mesh(new THREE.BoxGeometry(w, 0.35, w), new THREE.MeshStandardMaterial({ color: 0xc9b48a, roughness: 0.6 }));
+  t.position.set(0, y, 1.2); scene.add(t);
+}
+
+// The course: rings along the glide, reachable hands-off or with a little steering.
+// [x, y, z, radius]; each faces the previous ring (the first faces the tower).
+const COURSE = [[0, 12.5, -22, 1.8], [9, 9, -44, 1.8], [2, 6, -66, 1.8], [-10, 3, -86, 2]];
+const rings = [];
+COURSE.forEach(([x, y, z, r], i) => {
+  const from = i ? COURSE[i - 1] : [HAND.x, HAND.y, HAND.z];
+  const g = makeRing(r); g.position.set(x, y, z);
+  const yaw = Math.atan2(x - from[0], -(z - from[2]));
+  g.rotation.y = -yaw;
+  scene.add(g);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, y - r, 0.08), cardMat);
+  post.position.set(x, (y - r) / 2, z); post.rotation.y = -yaw; post.castShadow = true; scene.add(post);
+  const n = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw));            // the way through
+  rings.push({ g, c: new THREE.Vector3(x, y, z), r, n, passed: false, side: 0 });
+});
+
+// Cardboard cut-out scenery, scattered deterministically.
+let rs = 9; const rnd = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
+const SCENERY = [];   // [kind, x, z, size] for the phone's top-down view: 't' tree, 'b' box
 function cutoutTree(x, z, h) {
   const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.PlaneGeometry(0.25, h * 0.4), cardMat); trunk.position.y = h * 0.2;
+  const trunk = new THREE.Mesh(new THREE.PlaneGeometry(0.4, h * 0.4), cardMat); trunk.position.y = h * 0.2;
   const shape = new THREE.Shape(); shape.moveTo(-h * 0.3, 0); shape.lineTo(0, h * 0.75); shape.lineTo(h * 0.3, 0); shape.closePath();
-  const top = new THREE.Mesh(new THREE.ShapeGeometry(shape), greenMat); top.position.y = h * 0.3;
-  for (const m of [trunk, top]) { m.castShadow = true; g.add(m); }
-  g.position.set(x, 0, z); g.rotation.y = (x * 7.3 % 1) * 0.6; scene.add(g);
+  const top = new THREE.Mesh(new THREE.ShapeGeometry(shape), rnd() < 0.5 ? greenMat : darkGreenMat); top.position.y = h * 0.3;
+  const top2 = top.clone(); top2.rotation.y = Math.PI / 2;                      // crossed cut-outs read from any side
+  for (const m of [trunk, top, top2]) { m.castShadow = true; g.add(m); }
+  g.position.set(x, 0, z); g.rotation.y = rnd() * Math.PI; scene.add(g);
+  SCENERY.push(['t', +x.toFixed(1), +z.toFixed(1), +(h * 0.3).toFixed(1)]);
 }
-for (const [x, z, h] of [[-5, -8, 3], [6, -11, 3.6], [-7, -19, 4], [4.5, -22, 3.2], [-3, -28, 4.4], [8, -30, 5], [-10, -12, 3.4], [11, -18, 4.2]]) cutoutTree(x, z, h);
-for (const [x, z, w, h] of [[-3.5, -4, 1.2, 0.8], [3.8, -6, 0.9, 1.3], [-6, -24, 1.6, 1.0]]) {
-  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), cardMat); b.position.set(x, h / 2, z); b.castShadow = b.receiveShadow = true; scene.add(b);
+for (let i = 0; i < 140; i++) {
+  const x = (rnd() - 0.5) * 220, z = -rnd() * 200 + 25;
+  if (Math.abs(x) < 6 && z > -8) continue;                                       // keep the tower clear
+  if (COURSE.some(([cx, , cz]) => Math.hypot(x - cx, z - cz) < 7)) continue;     // and the rings
+  cutoutTree(x, z, 3 + rnd() * 5);
+}
+for (let i = 0; i < 18; i++) {
+  const w = 1.5 + rnd() * 3, h = 1 + rnd() * 3, x = (rnd() - 0.5) * 160, z = -rnd() * 170;
+  if (COURSE.some(([cx, , cz]) => Math.hypot(x - cx, z - cz) < 6) || (Math.abs(x) < 6 && z > -8)) continue;
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * (0.6 + rnd())), cardMat);
+  b.position.set(x, h / 2, z); b.rotation.y = rnd(); b.castShadow = b.receiveShadow = true; scene.add(b);
+  SCENERY.push(['b', +x.toFixed(1), +z.toFixed(1), +w.toFixed(1)]);
+}
+// a blue paper stream winding across the far end
+{
+  const pts = []; for (let i = 0; i <= 40; i++) { const u = i / 40; pts.push(new THREE.Vector2((u - 0.5) * 300, -110 + Math.sin(u * 9) * 12)); }
+  const shape = new THREE.Shape([...pts, ...pts.slice().reverse().map(p => new THREE.Vector2(p.x, p.y + 7))]);
+  const stream = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshStandardMaterial({ color: 0x7fa7c4, roughness: 0.8 }));
+  stream.rotation.x = Math.PI / 2; stream.position.y = 0.02; stream.receiveShadow = true; scene.add(stream);
 }
 
 const plane = makePlane(0.28); scene.add(plane);
-// soft blob under the held plane so its height reads
+// soft ring under the held plane so its height reads
 const handMark = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.2, 32), new THREE.MeshBasicMaterial({ color: 0x5a4030, transparent: true, opacity: 0.25 }));
-handMark.rotation.x = -Math.PI / 2; handMark.position.set(0, 0.002, 0); scene.add(handMark);
+handMark.rotation.x = -Math.PI / 2; scene.add(handMark);
+// the flight trail: a pencil line drawn behind the plane
+const TRAIL_N = 600, trailPos = new Float32Array(TRAIL_N * 3);
+const trailGeo = new THREE.BufferGeometry(); trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3)); trailGeo.setDrawRange(0, 0);
+const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0x5a4030, transparent: true, opacity: 0.45 }));
+trail.frustumCulled = false; scene.add(trail);
+let trailN = 0;
 
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -112,8 +195,11 @@ new ResizeObserver(resize).observe(canvas);
 // ---------------------------------------------------------------- plane state
 // mode: hand (mirroring the phone), flying, landed
 const S = { mode: 'hand', held: false, hx: 0, hz: 0, aim: 0, shown: new THREE.Vector3().copy(HAND), yaw: 0,
-  pos: new THREE.Vector3(), v: 0, theta: 0, heading: 0, t: 0, landedAt: 0, ringDone: false, maxDist: 0 };
-let ignoreBelow = -1;        // touch frames at or below this seq predate the last throw
+  landedAt: 0, start: new THREE.Vector3(), rings: 0, why: '' };
+const glider = new Glider(flightCfg);
+const stick = new TiltStick(tiltCfg);
+let tiltSeenAt = -1;          // performance.now() of the last orientation sample
+let ignoreBelow = -1;         // touch frames at or below this seq predate the last throw
 
 function onTouchFrame(f) {
   if (S.mode !== 'hand' || f.s <= ignoreBelow) return;
@@ -142,37 +228,58 @@ function onThrow(peer, m) {
 }
 
 function launch(m, t) {
-  S.mode = 'flying'; S.held = false; S.ringDone = false;
-  S.pos.copy(HAND).add(new THREE.Vector3(m.x, 0, m.z));
-  S.v = t.launch; S.theta = t.pitch * DEG; S.heading = t.heading; S.bank = t.bank; S.t = 0; S.start = S.pos.clone(); S.maxDist = 0;
+  S.mode = 'flying'; S.held = false; S.rings = 0; S.why = '';
+  const p = HAND.clone().add(new THREE.Vector3(m.x, 0, m.z));
+  S.start.copy(p);
+  glider.launch([p.x, p.y, p.z], t.launch, t.heading, t.pitch, t.bank);
+  // The pose the phone is in right now is "level" for this flight.
+  const now = performance.now() / 1000;
+  if (stick.raw) stick.setNeutral(stick.raw.roll, stick.raw.pitch, now); else stick.neutral = null;
+  for (const r of rings) { r.passed = false; r.side = r.n.dot(p.clone().sub(r.c)); tintRing(r, null); }
+  trailN = 0; trailGeo.setDrawRange(0, 0);
+  host?.sendAll({ k: 'course', tilt: tiltCfg, scenery: SCENERY, rings: rings.map(r => [r.c.x, r.c.y, r.c.z, r.r, Math.atan2(r.n.x, -r.n.z) / DEG]) });
   banner(`${t.launch.toFixed(1)} m/s`, 900);
 }
 
-// Placeholder flight: phugoid glider (Barba, numerical-mooc lesson 1) with pitch limits.
-const G = 9.81, VT = 5.5, CD_CL = 1 / 5;
-function fly(dt) {
-  const steps = Math.ceil(dt / 0.004), h = dt / steps;
-  for (let i = 0; i < steps; i++) {
-    const v = Math.max(S.v, 0.6);
-    S.v += (-G * Math.sin(S.theta) - CD_CL * G / (VT * VT) * v * v) * h;
-    S.theta += (-G / v * Math.cos(S.theta) + G / (VT * VT) * v) * h;
-    S.theta = Math.min(40 * DEG, Math.max(-55 * DEG, S.theta));
-    // bank turns the plane (coordinated turn), and a paper plane slowly rolls itself level
-    S.heading += G * Math.tan(S.bank * DEG) / v / DEG * h;
-    S.bank *= Math.exp(-h / 2.5);
-    const hd = S.heading * DEG, prevZ = S.pos.z, prev = S.pos.clone();
-    S.pos.x += v * Math.cos(S.theta) * Math.sin(hd) * h;
-    S.pos.y += v * Math.sin(S.theta) * h;
-    S.pos.z -= v * Math.cos(S.theta) * Math.cos(hd) * h;
-    if (!S.ringDone && prevZ > RING.pos.z && S.pos.z <= RING.pos.z) {
-      S.ringDone = true;
-      const u = (prevZ - RING.pos.z) / (prevZ - S.pos.z), at = prev.lerp(S.pos, u);
-      const miss = Math.hypot(at.x - RING.pos.x, at.y - RING.pos.y);
-      banner(miss < RING.r - 0.1 ? (miss < 0.35 ? 'Bullseye!' : 'Through the ring!') : `Missed the ring by ${(miss - RING.r + 0.1).toFixed(1)} m`, 1800);
+function tintRing(r, color) {
+  r.g.traverse(o => { if (o.isMesh && o.material.color && !o.material.map) o.material.color.set(color ?? 0xc8402e); });
+}
+
+// Keyboard sticks (no phone, or to override): arrows / WASD.
+const keys = new Set();
+addEventListener('keydown', e => { if (/^(Arrow|Key[WASD])/.test(e.code) && S.mode === 'flying') { keys.add(e.code); e.preventDefault(); } });
+addEventListener('keyup', e => keys.delete(e.code));
+function sticks(nowS) {
+  const kr = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
+  const kp = (keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0) - (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0);
+  const tilt = stick.read(nowS);
+  if (kr || kp) return { roll: kr, pitch: kp, src: 'keys', tilt };
+  return { roll: tilt.roll, pitch: tilt.pitch, src: tilt.live ? 'tilt' : 'none', tilt };
+}
+
+const tmpV = new THREE.Vector3();
+function fly(dt, nowS) {
+  const st = sticks(nowS); S.sticks = st;
+  const prev = tmpV.set(glider.x, glider.y, glider.z).clone();
+  glider.step(dt, st.roll, st.pitch);
+  const pos = new THREE.Vector3(glider.x, glider.y, glider.z);
+  for (const r of rings) {
+    if (r.passed) continue;
+    const side = r.n.dot(tmpV.copy(pos).sub(r.c));
+    if (r.side < 0 && side >= 0) {                                   // crossed the ring's plane, going through
+      const u = -r.side / (side - r.side), at = prev.clone().lerp(pos, u);
+      const miss = at.distanceTo(r.c);
+      if (miss < r.r - 0.08) {
+        r.passed = true; S.rings++; tintRing(r, 0x4f8a4b);
+        banner(miss < r.r * 0.3 ? 'Bullseye!' : 'Through!', 1100);
+        host?.sendAll({ k: 'vibe', ms: 40 });
+      }
     }
-    if (S.pos.y <= 0.03) { S.pos.y = 0.03; S.mode = 'landed'; S.landedAt = performance.now(); S.theta = 0; break; }
+    r.side = side;
   }
-  S.maxDist = Math.max(S.maxDist, Math.hypot(S.pos.x - S.start.x, S.pos.z - S.start.z));
+  if (trailN < TRAIL_N && glider.t * 20 > trailN) { trailPos.set([pos.x, pos.y, pos.z], trailN * 3); trailN++; trailGeo.setDrawRange(0, trailN); trailGeo.attributes.position.needsUpdate = true; }
+  if (glider.y <= 0.05) { glider.y = 0.05; S.mode = 'landed'; S.landedAt = performance.now(); }
+  else if (glider.t > 90) { S.mode = 'landed'; S.landedAt = performance.now(); }
 }
 
 // ---------------------------------------------------------------- mouse fallback (no phone)
@@ -205,8 +312,9 @@ function fly(dt) {
 }
 
 // ---------------------------------------------------------------- loop
-let last = performance.now();
-const camPos = new THREE.Vector3(0, 2.0, 1.7), camLook = new THREE.Vector3(0, 1.1, -8);
+let last = performance.now(), lastFl = 0;
+const HAND_CAM = new THREE.Vector3(0, HAND.y + 0.7, HAND.z + 1.9), HAND_LOOK = new THREE.Vector3(0, HAND.y - 3.5, -20);
+const camPos = HAND_CAM.clone(), camLook = HAND_LOOK.clone();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   let wantPos, wantLook;
@@ -215,31 +323,65 @@ function frame(now) {
     S.shown.lerp(target, 1 - Math.exp(-dt / 0.035));            // smooths network jitter
     S.yaw += (S.aim - S.yaw) * (1 - Math.exp(-dt / 0.05));
     plane.position.copy(S.shown); plane.rotation.set(0, -S.yaw * DEG, 0, 'YXZ');
-    handMark.position.set(S.shown.x, 0.002, S.shown.z); handMark.visible = true;
-    wantPos = new THREE.Vector3(0, 2.0, 1.7); wantLook = new THREE.Vector3(0, 1.1, -8);
+    handMark.position.set(S.shown.x, HAND.y - 0.25, S.shown.z); handMark.visible = true;
+    wantPos = HAND_CAM; wantLook = HAND_LOOK;
   } else {
-    if (S.mode === 'flying') fly(dt);
+    if (S.mode === 'flying') fly(dt, now / 1000);
     handMark.visible = false;
-    plane.position.copy(S.pos);
-    plane.rotation.set(S.theta, -S.heading * DEG, -(S.bank || 0) * DEG, 'YXZ');
-    const hd = S.heading * DEG, back = new THREE.Vector3(Math.sin(hd), 0, -Math.cos(hd));
-    wantPos = S.pos.clone().addScaledVector(back, -2.6).add(new THREE.Vector3(0, 0.8, 0));
-    wantPos.y = Math.max(wantPos.y, 0.6);
-    wantLook = S.pos.clone().addScaledVector(back, 6);
-    if (S.mode === 'landed' && now - S.landedAt > 1400) {
-      banner(`${S.maxDist.toFixed(1)} m`, 1200);
+    plane.position.set(glider.x, glider.y, glider.z);
+    plane.rotation.set(glider.gamma * DEG, -glider.psi * DEG, -glider.phi * DEG, 'YXZ');
+    const hd = glider.psi * DEG, fwd = new THREE.Vector3(Math.sin(hd), 0, -Math.cos(hd));
+    wantPos = plane.position.clone().addScaledVector(fwd, -1.25).add(new THREE.Vector3(0, 0.38, 0));
+    wantPos.y = Math.max(wantPos.y, 0.3);
+    wantLook = plane.position.clone().addScaledVector(fwd, 6).add(new THREE.Vector3(0, -0.5, 0));
+    if (now - lastFl > 33 && host) {                              // flight state to the phone, ~30 Hz
+      lastFl = now;
+      host.sendAll({ k: 'fl', x: +glider.x.toFixed(2), y: +glider.y.toFixed(2), z: +glider.z.toFixed(2), psi: +glider.psi.toFixed(1),
+        phi: +glider.phi.toFixed(1), gamma: +glider.gamma.toFixed(1), v: +glider.v.toFixed(2), rings: S.rings, of: rings.length, landed: S.mode === 'landed' });
+    }
+    if (S.mode === 'landed' && now - S.landedAt > 2600) {
       S.mode = 'hand'; S.hx = S.hz = S.aim = 0; S.shown.copy(HAND).add(new THREE.Vector3(0, -0.3, 0.3));
       host?.sendAll({ k: 'ready' });
+    } else if (S.mode === 'landed' && !S.reported) {
+      S.reported = true;
+      const dist = Math.hypot(glider.x - S.start.x, glider.z - S.start.z);
+      banner(`${dist.toFixed(0)} m · ${glider.t.toFixed(1)} s · ${S.rings}/${rings.length} rings`, 2500);
     }
+    if (S.mode === 'flying') S.reported = false;
   }
-  const k = 1 - Math.exp(-dt / (S.mode === 'hand' ? 0.25 : 0.12));
+  const k = 1 - Math.exp(-dt / (S.mode === 'hand' ? 0.3 : 0.07));
   camPos.lerp(wantPos, k); camLook.lerp(wantLook, k);
   cam.position.copy(camPos); cam.lookAt(camLook);
-  sun.target.position.set(camLook.x, 0, camLook.z - 6); sun.position.set(camLook.x - 6, 14, camLook.z + 2);
+  sun.target.position.set(camLook.x, 0, camLook.z); sun.position.set(camLook.x - 8, 30, camLook.z + 10);
   renderer.render(scene, cam);
+  hud(now);
   requestAnimationFrame(frame);
 }
 resize(); requestAnimationFrame(frame);
+
+// The in-game readout and the tilt bubble, plus the side panel's live tilt numbers.
+let hudAt = 0;
+function hud(now) {
+  if (now - hudAt < 80) return; hudAt = now;
+  const fl = S.mode !== 'hand', st = (fl && S.sticks) || sticks(now / 1000);
+  $('hud').classList.toggle('hidden', !fl);
+  if (fl) {
+    $('h-alt').textContent = glider.y.toFixed(1) + ' m';
+    $('h-spd').textContent = glider.v.toFixed(1) + ' m/s';
+    $('h-rings').textContent = `${S.rings}/${rings.length}`;
+    $('h-src').textContent = st.src === 'tilt' ? (st.tilt.gain < 1 ? 'tilt (settling)' : 'tilt') : st.src === 'keys' ? 'keys' : 'no tilt · arrows/WASD';
+  }
+  const lvl = $('level'), c = lvl.getContext('2d'), W = lvl.width, R = W / 2 - 4;
+  c.clearRect(0, 0, W, W);
+  c.strokeStyle = '#3b2a1c'; c.lineWidth = 1.5; c.beginPath(); c.arc(W / 2, W / 2, R, 0, 7); c.stroke();
+  c.globalAlpha = 0.35; c.beginPath(); c.arc(W / 2, W / 2, R * tiltCfg.dead / tiltCfg.full, 0, 7); c.stroke(); c.globalAlpha = 1;
+  c.fillStyle = st.src === 'none' ? '#b0a090' : '#c8402e';
+  c.beginPath(); c.arc(W / 2 + st.roll * R, W / 2 - st.pitch * R, 6, 0, 7); c.fill();
+  const t = st.tilt, live = performance.now() - tiltSeenAt < 500;
+  $('t-status').textContent = !live ? 'No tilt data. Tap Start on the phone (it asks for motion access).'
+    : t.live ? `roll ${t.dRoll.toFixed(1)}° · pitch ${t.dPitch.toFixed(1)}° from level` : stick.raw ? `phone at roll ${stick.raw.roll.toFixed(1)}° · pitch ${stick.raw.pitch.toFixed(1)}° (level is set at the throw)` : '';
+  $('t-sticks').textContent = `bank ${(st.roll * 100).toFixed(0)}% · pitch ${(st.pitch * 100).toFixed(0)}% (${st.src})`;
+}
 
 // ---------------------------------------------------------------- readouts
 function banner(text, ms) {
@@ -319,7 +461,10 @@ host = createHost({
   onPeer(p) { setS(`Phone connected (${p.info.os || 'phone'})`, 'on'); host.send(p.id, { k: 'cfg', cfg }, true); $('pair').classList.add('pp-paired'); },
   onPeerGone() { if (!host.peers.size) { setS('Phone left · waiting', ''); $('pair').classList.remove('pp-paired'); } },
   onTransport(p) { setS(`Phone connected (${p.info.os || 'phone'}, ${p.transport === 'p2p' ? 'peer-to-peer' : 'relay'})`, 'on'); },
-  onFrame(p, f) { motionBuf.push([f.t, ...f.acc, ...f.rot]); while (motionBuf.length > 150) motionBuf.shift(); },
+  onFrame(p, f) {
+    motionBuf.push([f.t, ...f.acc, ...f.rot]); while (motionBuf.length > 150) motionBuf.shift();
+    if (f.ori[1] || f.ori[2]) { stick.sample(f.ori[1], f.ori[2], f.recv / 1000); tiltSeenAt = performance.now(); }
+  },
   onMessage(p, m) {
     if (m.k === 'f') onTouchFrame(m);
     else if (m.k === 'throw') onThrow(p, m);

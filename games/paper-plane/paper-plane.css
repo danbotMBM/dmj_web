@@ -48,3 +48,11 @@
 .pp-slider output { font-variant-numeric: tabular-nums; text-align: right; font-weight: 700; }
 .pp-check { display: block; font-size: 13px; margin: 10px 0; }
 .pp button { font: inherit; background: #c8402e; color: #fff8ec; border: 0; border-radius: 4px; padding: 6px 12px; box-shadow: 0 2px 0 #8a2a1e; cursor: pointer; }
+
+.pp-hud { position: absolute; left: 12px; top: 12px; display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline;
+  background: rgba(246, 241, 228, .92); padding: 6px 12px; border-radius: 3px; box-shadow: 0 2px 0 rgba(60, 40, 20, .25);
+  font-size: 13px; pointer-events: none; transform: rotate(-.5deg); }
+.pp-hud b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.pp-tilt { display: flex; gap: 12px; align-items: center; }
+.pp-tilt canvas { flex: none; background: #fffaf0; border-radius: 50%; }
+.pp-tilt p { margin: 2px 0; }
