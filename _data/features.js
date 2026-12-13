@@ -7,7 +7,7 @@ const cards = {
     title: "Paper Plane",
     href: "/games/paper-plane/",
     description:
-      "Pair your phone, flick a paper plane off a cardboard tower, then tilt your phone to glide it through the rings. Three levels, no download.",
+      "Use your phone as a controller to guide a paper plane using motion controls. I'm interested in how your cell phone can be a unique controller for all kinds of web games. This is my first crack at it.",
   },
   trivia: {
     title: "The Daily Board",
