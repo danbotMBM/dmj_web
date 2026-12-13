@@ -21,8 +21,18 @@
          white-space: nowrap; pointer-events: none; }
   .tag .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #c8902e; margin-right: 7px; vertical-align: 1px; }
   .tag .dot.on { background: #4f8a4b; } .tag .dot.bad { background: #c8402e; }
-  .hint { position: fixed; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); text-align: center;
-          color: #4a3423; opacity: .85; pointer-events: none; font-weight: 500; }
+  .tag.hidden { display: none; }
+  #confetti { pointer-events: none; z-index: 3; }
+  .result { position: fixed; left: 50%; top: 18%; z-index: 4; transform: translateX(-50%) rotate(-1.5deg); pointer-events: none;
+            background: #f6f1e4; padding: 12px 26px 10px; border-radius: 4px; text-align: center; white-space: nowrap;
+            box-shadow: 0 4px 0 rgba(60,40,20,.25), 0 12px 30px rgba(60,40,20,.2); animation: pop .35s cubic-bezier(.3,1.6,.5,1); }
+  .result.hidden { display: none; }
+  .result p { margin: 0; }
+  .result .head { font-size: 22px; font-weight: 800; color: #c8402e; }
+  .result .head:empty { display: none; }
+  .result .n b { font-size: 40px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .result .n span { font-size: 17px; color: #6b5440; margin-left: 6px; font-weight: 500; }
+  @keyframes pop { from { transform: translateX(-50%) rotate(-1.5deg) scale(.6); opacity: 0; } }
   .cover { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(196,154,104,.94); z-index: 5; padding: 24px; text-align: center; }
   .cover.hidden { display: none; }
   .card { background: #f6f1e4; padding: 22px 22px 18px; border-radius: 4px; box-shadow: 0 3px 0 rgba(60,40,20,.3); max-width: 340px; transform: rotate(.6deg); }
@@ -38,8 +48,9 @@
 <body>
 <canvas id="cv"></canvas>
 <canvas id="ov"></canvas>
-<div class="tag"><span class="dot" id="dot"></span><span id="status">Connecting…</span></div>
-<div class="hint" id="hint">Hold anywhere to grab the plane · pull back to aim · flick forward to throw</div>
+<div class="tag" id="tag"><span class="dot" id="dot"></span><span id="status">Connecting…</span></div>
+<canvas id="confetti"></canvas>
+<div class="result hidden" id="result"><p class="head" id="res-head"></p><p class="n"><b id="res-n"></b><span>rings</span></p></div>
 
 <div class="cover hidden" id="nojoin">
   <div class="card">
@@ -55,6 +66,7 @@
   <div class="card">
     <h1>Paper Plane</h1>
     <p>Hold your phone flat, screen up, with the top pointing at the computer.</p>
+    <p>Grab the plane, pull back to aim, and flick it forward. Then tilt the phone to steer.</p>
     <button class="btn" id="start">Start</button>
   </div>
 </div>
@@ -65,11 +77,23 @@ import { createPad } from '/games/motion/link.js';
 import { FlickTracker, mapThrow, updateAim, DEFAULTS, MM_PER_PX } from '/games/paper-plane/flick.js';
 import { makePlane, floorTexture, cardboardTexture, addLights } from '/games/paper-plane/craft.js';
 import { tiltFromOri, shape, TILT } from '/games/paper-plane/flight.js';
+import { Confetti } from '/games/paper-plane/confetti.js';
 
 const $ = id => document.getElementById(id);
 const DEG = Math.PI / 180;
 const room = location.hash.slice(1).toUpperCase().replace(/[^A-Z0-9]/g, '');
-const setS = (t, cls) => { $('status').textContent = t; $('dot').className = 'dot ' + (cls || ''); };
+// The status tag shows only while not linked; once linked the screen is just the game.
+const setS = (t, cls) => { $('status').textContent = t; $('dot').className = 'dot ' + (cls || ''); $('tag').classList.toggle('hidden', cls === 'on'); };
+let debug = false;                       // the computer's Settings → Show debug info
+const confetti = new Confetti($('confetti'));
+let resultShown = false;
+function showResult(got, of) {
+  resultShown = true;
+  $('res-head').textContent = got === of ? 'All the rings!' : '';
+  $('res-n').textContent = `${got} / ${of}`;
+  $('result').classList.remove('hidden');
+  if (got === of) { confetti.burst(110); navigator.vibrate?.([40, 60, 40, 60, 80]); }
+}
 
 if (room.length < 4) {
   $('nojoin').classList.remove('hidden');
@@ -170,11 +194,13 @@ if (room.length >= 4) {
     },
     onMessage(m) {
       if (m.k === 'cfg' && m.cfg) cfg = { ...DEFAULTS, ...m.cfg };
+      else if (m.k === 'debug') debug = !!m.on;
       else if (m.k === 'ack' && pending && m.n === pending.n) pending = null;
       else if (m.k === 'ready' && mode === 'flying') backToRest();
       else if (m.k === 'course') { setCourse(m.rings || []); setScenery(m.scenery || []); if (m.tilt) flTilt = { ...TILT, ...m.tilt }; }
       else if (m.k === 'fl' && mode === 'flying') {
         Object.assign(FL, m); FL.has = true;
+        if (FL.landed && !resultShown) showResult(FL.rings, FL.of);
         clearTimeout(readyTimer); readyTimer = setTimeout(backToRest, 5000);
       }
       else if (m.k === 'vibe') navigator.vibrate?.(m.ms || 30);
@@ -262,7 +288,6 @@ const lift = e => {
   mode = 'flying'; flyHeading = t.heading; flyBank = t.bank; flySpeed = 0.6 + t.power * 1.6;
   FL.has = false; FL.landed = false;
   neutral = phoneOri ? tiltFromOri(phoneOri[1], phoneOri[2]) : null;     // level = how it is held now
-  $('hint').textContent = phoneOri ? 'Tilt to nudge it: sideways leans it into a turn · top up slows it (careful) · top down speeds it up' : 'Tap Start for tilt steering (arrow keys on the computer work too)';
   navigator.vibrate?.(25);
   clearTimeout(readyTimer); readyTimer = setTimeout(backToRest, 6000);   // fallback if the computer never says ready
 };
@@ -317,6 +342,7 @@ function drawOverlay(now) {
     oc.strokeStyle = 'rgba(59,42,28,0.35)'; oc.lineWidth = 3; oc.beginPath();
     trail.filter(p => t1 - p.t < 300).forEach((p, i) => i ? oc.lineTo(p.x, p.y) : oc.moveTo(p.x, p.y)); oc.stroke();
   }
+  if (!debug) { shown = null; return; }      // the rest is debug info: the tilt bubble, numbers, the flick read-back
   if (mode === 'flying' && FL.has) drawFlightHud();
   if (!shown) return;
   const age = (now - shown.at) / 1000, alpha = Math.max(0, Math.min(1, 2.2 - age));
@@ -364,14 +390,12 @@ function sendPending(tries) {
 function drop(reason) {
   mode = 'returning'; aim = 0;
   link?.sendCtl({ k: 'drop', s: tseq, reason });
-  $('hint').textContent = reason === 'cancelled' ? 'Hold anywhere to grab the plane · pull back to aim · flick forward to throw'
-    : 'Dropped (' + reason + '). Flick forward and let go while moving.';
 }
 function backToRest() {
   clearTimeout(readyTimer);
   FL.has = false; fworld.visible = false; floor.visible = arrow.visible = true;
   mode = 'returning'; P.x = REST.x; P.z = REST.z + 0.25; P.alpha = 0; aim = 0; P.yaw = 0;
-  $('hint').textContent = 'Hold anywhere to grab the plane · pull back to aim · flick forward to throw';
+  $('result').classList.add('hidden'); resultShown = false;
 }
 
 // ---------------------------------------------------------------- loop
@@ -422,6 +446,7 @@ function frame(now) {
   }
   renderer.render(scene, cam);
   drawOverlay(now);
+  confetti.draw(dt);
   requestAnimationFrame(frame);
 }
 addEventListener('resize', resize);

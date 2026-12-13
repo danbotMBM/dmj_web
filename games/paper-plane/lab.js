@@ -10,6 +10,7 @@ import { createHost, padUrl, saveRecording } from '/games/motion/link.js';
 import { FlickTracker, mapThrow, updateAim, DEFAULTS } from '/games/paper-plane/flick.js';
 import { Glider, FLIGHT, InfluenceGlider, INFLUENCE, TiltStick, TILT } from '/games/paper-plane/flight.js';
 import { makePlane, makeRing, floorTexture, cardboardTexture, addLights } from '/games/paper-plane/craft.js';
+import { Confetti } from '/games/paper-plane/confetti.js';
 
 const $ = id => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -357,12 +358,13 @@ function frame(now) {
         phi: +glider.phi.toFixed(1), gamma: +glider.gamma.toFixed(1), v: +glider.v.toFixed(2), rings: S.rings, of: rings.length, landed: S.mode === 'landed', stalled: !!glider.stalled, inf: !!modelCfg.influence });
     }
     if (S.mode === 'landed' && now - S.landedAt > 2600) {
-      S.mode = 'hand'; S.hx = S.hz = S.aim = 0; S.shown.copy(HAND).add(new THREE.Vector3(0, -0.3, 0.3));
+      S.mode = 'hand'; $('result').classList.add('hidden'); S.hx = S.hz = S.aim = 0; S.shown.copy(HAND).add(new THREE.Vector3(0, -0.3, 0.3));
       host?.sendAll({ k: 'ready' });
     } else if (S.mode === 'landed' && !S.reported) {
       S.reported = true;
       const dist = Math.hypot(glider.x - S.start.x, glider.z - S.start.z);
       banner(`${dist.toFixed(0)} m · ${glider.t.toFixed(1)} s · ${S.rings}/${rings.length} rings`, 2500);
+      showResult(S.rings, rings.length);
     }
     if (S.mode === 'flying') S.reported = false;
   }
@@ -371,7 +373,8 @@ function frame(now) {
   cam.position.copy(camPos); cam.lookAt(camLook);
   sun.target.position.set(camLook.x, 0, camLook.z); sun.position.set(camLook.x - 8, 30, camLook.z + 10);
   renderer.render(scene, cam);
-  hud(now);
+  confetti.draw(dt);
+  if (debugOn) hud(now);
   requestAnimationFrame(frame);
 }
 resize(); requestAnimationFrame(frame);
@@ -465,10 +468,19 @@ host = createHost({
       $('code').textContent = d; renderQR($('qr'), padUrl(PAD_PAGE, d));
       if (!host.peers.size) setS('Waiting for a phone', '');
     } else if (s === 'connecting') setS('Connecting to the server…', '');
-    else if (s === 'replaced') setS('Opened in another tab. Reload to take it back.', 'bad');
+    else if (s === 'replaced') { setS('Opened in another tab. Reload to take it back.', 'bad'); showPair(true); }
   },
-  onPeer(p) { setS(`Phone connected (${p.info.os || 'phone'})`, 'on'); host.send(p.id, { k: 'cfg', cfg }, true); $('pair').classList.add('pp-paired'); },
-  onPeerGone() { if (!host.peers.size) { setS('Phone left · waiting', ''); $('pair').classList.remove('pp-paired'); } },
+  onPeer(p) {
+    setS(`Phone connected (${p.info.os || 'phone'})`, 'on');
+    host.send(p.id, { k: 'cfg', cfg }, true); host.send(p.id, { k: 'debug', on: debugOn }, true);
+    clearTimeout(repairT); showPair(false);
+  },
+  onPeerGone() {
+    if (host.peers.size) return;
+    setS('Phone left · waiting for it', '');
+    // a reloading phone comes straight back; only ask again if it stays gone
+    clearTimeout(repairT); repairT = setTimeout(() => { if (!host.peers.size && !mouseMode) showPair(true); }, 3000);
+  },
   onTransport(p) { setS(`Phone connected (${p.info.os || 'phone'}, ${p.transport === 'p2p' ? 'peer-to-peer' : 'relay'})`, 'on'); },
   onFrame(p, f) {
     motionBuf.push([f.t, ...f.acc, ...f.rot]); while (motionBuf.length > 150) motionBuf.shift();
@@ -480,3 +492,48 @@ host = createHost({
     else if (m.k === 'drop') { if (m.s > ignoreBelow) { S.held = false; ignoreBelow = m.s; } }
   },
 });
+
+// ---------------------------------------------------------------- the screen: cog menu, pairing card, debug, result
+let mouseMode = false, repairT = 0;
+const DEBUG_KEY = 'dmj-paper-plane-debug';
+let debugOn = false;
+try { debugOn = localStorage.getItem(DEBUG_KEY) === '1'; } catch {}
+const confetti = new Confetti($('confetti'));
+
+function showPair(on) { $('pair').classList.toggle('hidden', !on); if (on) showMenu(false); }
+$('nophone').addEventListener('click', () => { mouseMode = true; showPair(false); canvas.focus?.(); });
+$('pair').addEventListener('click', e => { if (e.target === $('pair')) { mouseMode = true; showPair(false); } });   // click past it
+
+function showMenu(on) { $('menu').classList.toggle('hidden', !on); $('cog').setAttribute('aria-expanded', on ? 'true' : 'false'); }
+$('cog').addEventListener('click', e => { e.stopPropagation(); showMenu($('menu').classList.contains('hidden')); });
+addEventListener('pointerdown', e => { if (!$('menu').contains(e.target) && e.target !== $('cog') && !$('cog').contains(e.target)) showMenu(false); });
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!$('menu').classList.contains('hidden')) showMenu(false);
+  else if (!$('pair').classList.contains('hidden')) { mouseMode = true; showPair(false); }
+});
+$('m-pair').addEventListener('click', () => { mouseMode = false; showPair(true); });
+$('m-full').addEventListener('click', () => {
+  showMenu(false);
+  if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => {});
+});
+document.addEventListener('fullscreenchange', () => { $('m-full').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; });
+
+$('m-invert').checked = !!tiltCfg.invertPitch;
+$('m-invert').addEventListener('change', () => { tiltCfg.invertPitch = $('m-invert').checked ? 1 : 0; saveFlight(); buildSliders(); });
+
+function setDebug(on) {
+  debugOn = on; $('m-debug').checked = on; $('debug').classList.toggle('hidden', !on);
+  try { localStorage.setItem(DEBUG_KEY, on ? '1' : '0'); } catch {}
+  host?.sendAll({ k: 'debug', on });
+}
+$('m-debug').addEventListener('change', () => setDebug($('m-debug').checked));
+setDebug(debugOn);
+
+// The only words in play: how many rings, when the plane lands; confetti for all of them.
+function showResult(got, of) {
+  $('res-head').textContent = got === of ? 'All the rings!' : '';
+  $('res-n').textContent = `${got} / ${of}`;
+  const el = $('result'); el.classList.add('hidden'); void el.offsetWidth; el.classList.remove('hidden');   // replay the pop
+  if (got === of) confetti.burst();
+}

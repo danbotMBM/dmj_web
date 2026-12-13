@@ -16,19 +16,36 @@ extraCss:
 
 {% block content %}
 <main class="pp">
-  <section class="pp-stage">
-    <canvas id="stage"></canvas>
-  </section>
+  <canvas id="stage" aria-label="Paper Plane"></canvas>
+  <canvas id="confetti" class="pp-confetti"></canvas>
 
-  <aside class="pp-side">
-    <div class="pp-card pp-pair" id="pair">
-      <h2>Pair your phone</h2>
+  <div class="pp-result hidden" id="result" aria-live="polite">
+    <p class="pp-result-head" id="res-head"></p>
+    <p class="pp-result-n"><b id="res-n"></b><span>rings</span></p>
+  </div>
+
+  <button type="button" class="pp-cog" id="cog" aria-label="Settings" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
+  <div class="pp-menu hidden" id="menu" role="menu">
+    <a href="/" role="menuitem">← danbot lab home</a>
+    <button type="button" id="m-pair" role="menuitem">Pair a phone</button>
+    <button type="button" id="m-full" role="menuitem">Full screen</button>
+    <label><input type="checkbox" id="m-invert"> Invert pitch</label>
+    <label><input type="checkbox" id="m-debug"> Show debug info</label>
+  </div>
+
+  <div class="pp-modal" id="pair" role="dialog" aria-modal="true" aria-labelledby="pair-title">
+    <div class="pp-pair">
+      <h1 id="pair-title">Paper Plane</h1>
+      <p>Scan with your phone to throw and steer the plane.</p>
       <div class="pp-qr" id="qr"></div>
-      <p>Scan, or open <b>danbotlab.com/games/paper-plane/pad.html</b> and type <b class="pp-code" id="code">····</b></p>
+      <p class="pp-small">or open <b>danbotlab.com/games/paper-plane/pad.html</b> and type <b class="pp-code" id="code">····</b></p>
       <p class="pp-status"><span class="pp-dot" id="dot"></span><span id="status">Connecting…</span></p>
-      <p class="pp-sub">No phone? Drag and flick on the picture with the mouse; steer with the arrow keys.</p>
+      <button type="button" class="pp-btn" id="nophone">No phone? Use mouse &amp; keyboard</button>
+      <p class="pp-small">Drag the plane and flick it forward; steer with the arrow keys.</p>
     </div>
+  </div>
 
+  <aside class="pp-debug hidden" id="debug">
     <div class="pp-card">
       <h2>Flight</h2>
       <p><b id="f-msg">–</b></p>
@@ -41,7 +58,6 @@ extraCss:
         <canvas id="level" width="96" height="96"></canvas>
         <div><p id="t-status">–</p><p id="t-sticks" class="pp-sub">–</p></div>
       </div>
-      <p class="pp-sub">Tilt nudges the plane; it does the rest. Level is however you hold the phone when you throw, and tilting past the cap does nothing more. Tilt sideways to lean it into a turn; tip the top edge up and it wants to fly slower (too much and it stalls), down and it wants to go faster.</p>
     </div>
 
     <div class="pp-card">
@@ -68,14 +84,14 @@ extraCss:
     <details class="pp-card">
       <summary>Flight &amp; tilt tuning</summary>
       <div id="fsliders"></div>
-      <button type="button" id="freset">Reset flight tuning</button>
+      <button type="button" class="pp-btn" id="freset">Reset flight tuning</button>
     </details>
 
     <details class="pp-card" id="tune">
       <summary>Flick tuning</summary>
       <div id="sliders"></div>
       <label class="pp-check"><input type="checkbox" id="save"> Save flicks to the server <span id="savestat"></span></label>
-      <button type="button" id="reset">Reset tuning</button>
+      <button type="button" class="pp-btn" id="reset">Reset tuning</button>
     </details>
   </aside>
 </main>
