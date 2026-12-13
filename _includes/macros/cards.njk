@@ -5,12 +5,8 @@
     {%- for card in cards %}
     <a class="feature-card" href="{{ card.href }}">
         <h2>{% if card.prefix %}{{ card.prefix }}{% endif %}<span>{{ card.title }}</span></h2>
-        {%- if card.blurb %}
-        <ul>
-            {%- for line in card.blurb %}
-            <li>{{ line }}</li>
-            {%- endfor %}
-        </ul>
+        {%- if card.description %}
+        <p>{{ card.description }}</p>
         {%- endif %}
     </a>
     {%- endfor %}

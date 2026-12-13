@@ -289,20 +289,11 @@ html, body {
     color: var(--fgColor-accent);
 }
 
-.markdown-body .feature-card ul,
 .markdown-body .feature-card p {
     margin: 0;
     color: var(--fgColor-muted);
     font-size: 0.96rem;
     line-height: 1.55;
-}
-
-.markdown-body .feature-card ul {
-    padding-left: 18px;
-}
-
-.markdown-body .feature-card li + li {
-    margin-top: 4px;
 }
 
 /* Skeletons — reserved space until async content swaps in */

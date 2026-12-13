@@ -6,128 +6,80 @@ const cards = {
   trivia: {
     title: "The Daily Board",
     href: "/games/trivia/",
-    blurb: [
-      "Challenge yourself in this daily trivia game",
-      "Each day, test your recall on diverse topics such as history, pop culture, sports, geography and more",
-      "Maximize your score before you get 3 questions wrong",
-    ],
+    description:
+      "Challenge yourself in this daily trivia game in a Jeopardy style.",
   },
   holdem: {
     title: "Texas Tile Tussle",
     href: "/games/holdem/",
-    blurb: [
-      "Poker meets scrabble in a game to spell the strongest word in your hand",
-      "Wager through 3 rounds in a Texas Hold'em style",
-      "If you are dealt a Q you better hope for a U on the river",
-    ],
+    description:
+      "Poker meets Scrabble in a game to spell the strongest word in your hand.",
   },
   bingo: {
     title: "Bingo Board Generator",
     href: "/games/bingo/",
-    blurb: [
-      "Create a custom bingo board with your own entries",
-      "Generate a shareable link so every player gets their own randomized board",
-      "Mark off squares as they are called and track your progress",
-    ],
-  },
-  raytrace2d: {
-    title: "Raytrace Audio Lab · 2D",
-    href: "/games/raytrace-2d/",
-    blurb: [
-      "A top-down acoustics sandbox that ray-traces sound around walls in real time",
-      "Toggle direct, echo, and permeation rays to hear how a room shapes two sources",
-      "Drag the listener and sources, reshape the room, and listen in spatial HRTF audio",
-    ],
-  },
-  raytrace3d: {
-    title: "Raytrace Audio Lab · 3D",
-    href: "/games/raytrace-3d/",
-    blurb: [
-      "Walk a first-person voxel world of three rooms — small, vast, and tall",
-      "Ray-traced direct, echo, and permeation audio respond to your position and view",
-      "Headphones recommended for the full 3D HRTF spatial sound experience",
-    ],
+    description:
+      "Create a custom bingo board with your own entries and share the board with anyone.",
   },
   doggone: {
     title: "Doggone",
     href: "https://dangertimmy.itch.io/doggone",
-    blurb: [
-      "Environment driven visual novel about a mysterious world and a lost dog",
-      "Winner of best sound design in the 2020 UT Game Jam",
-      "Scrappy project completed in 48hrs with no previous gamdev / godot experience",
-    ],
+    description:
+      "Experience the award-winning sound design in this visual novel about a mysterious world and a lost dog. It was made during a 48-hour game-making marathon called a game jam. It was my first one and it was super fun!",
   },
   indiana_bones: {
     title: "Indiana Bones",
     href: "https://clionstudios.com",
-    blurb: [
-      "Dig deep in this paleontology game about pushing your luck",
-      "After 3 years the idea of doing a game jam made it out of the group chat",
-      "Submission to Micro Jam 063: Prehistoric",
-    ],
+    description:
+      "Dig deep in this paleontology game about pushing your luck! After 3 years, the idea of doing a game jam made it out of the group chat.",
   },
   recall: {
     title: "Recall in the Age of AI",
     href: "/blogs/recall",
-    blurb: [
-      "AI makes information effortless to find, but what's the cost of outsourcing your memory?",
-      "Techniques I've used to turn the generative word machine into a tool for retention",
-    ],
+    description:
+      "AI makes information effortless to find, but what's the cost of outsourcing your memory? Read to hear about the techniques I've used to turn the generative word machine into a tool for retention.",
   },
   race_results: {
     title: "Half Marathon Race Results",
     href: "/blogs/race_results",
-    blurb: [
-      "Visualizing my finish at the 2026 PNC Alexandria Half Marathon",
-      "Reflections on goal setting and habit",
-    ],
+    description:
+      "Hear my reflections on my first ever half marathon and how it relates to the importance of goal setting and habit.",
   },
   running: {
     title: "Half Marathon Training",
     href: "/blogs/running",
-    blurb: [
-      "Tracking my training regime for the 2026 Alexandria half marathon",
-      "Come see if I'm sticking to my plan or not",
-    ],
+    description:
+      "Check out my training regime for the 2026 Alexandria half marathon. Come see if I'm sticking to my plan or not.",
   },
   twinkle: {
     title: "The Perfect Christmas Lights, Overengineered",
     href: "/blogs/twinkle",
-    blurb: [
-      "Modern LED christmas lights don't have the same cozy magic as the old ones",
-      "Simulating the electromagnetic properties of the old ones to capture that cozy magic",
-    ],
+    description:
+      "Modern LED Christmas lights don't have the same cozy magic as the old ones. I dive deep down the rabbit hole of the electromagnetic properties of the old ones to capture that cozy magic with modern technology.",
   },
   ddns: {
     title: "Dynamic DNS for Home Hosting",
     href: "/blogs/ddns",
-    blurb: [
-      "Overcoming the constraints of standard home internet to avoid cloud fees",
-      "The simple solution for self hosting this site while preserving privacy",
-    ],
+    description:
+      "Here is a breakdown of how I host this site and avoid paying for an annoying website hosting service while still having control over all the capabilities this site can have.",
   },
   webgpu: {
-    title: "Google Webgpu Experiments",
+    title: "Google WebGPU Experiments",
     href: "/blogs/webgpu",
-    blurb: [
-      "Navigating the interesting world of shaders for the first time ever",
-      "Play around with an interactive Conway's Game of Life running entirely on your GPU",
-    ],
+    description:
+      "My first intro into the world of GPU shader languages. Click here to play around with an interactive Conway's Game of Life running entirely on your GPU.",
   },
   bitflip: {
     title: "Cosmic Ray Memory Corruption",
     href: "/blogs/bitflip",
-    blurb: [
-      "Computer memory can and has been effected by cosmic rays and alpha particles, but do they effect the average computer?",
-      "Investigated RAM errors on a statically allocated chunk of memory over time",
-    ],
+    description:
+      "Computer memory can be and has been affected by cosmic rays and alpha particles, but do they affect the average computer? I investigate RAM errors on a statically allocated chunk of memory over time with not so surprising results.",
   },
   photos: {
     title: "Photo Gallery",
     href: "/photos",
-    blurb: [
-      "Enjoy some of my photography from around the world in a simple gallery view",
-    ],
+    description:
+      "Enjoy some of my photography from around the world in a simple gallery view.",
   },
 };
 
