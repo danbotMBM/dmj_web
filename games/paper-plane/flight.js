@@ -108,13 +108,15 @@ export const INFLUENCE = {
   LD: 7,            // glide ratio
   authority: 1,     // scales everything the phone can do
   trimUp: 0.6,      // full back stick: trim speed x (1 - this), below vStall: held hard, it stalls
-  trimDown: 0.55,   // full forward stick: trim speed x (1 + this)
+  trimDown: 0.42,   // full forward stick: trim speed x (1 + this)
   vStall: 3.0,      // m/s: lift collapses below this, once the plane has been that slow a while
-  trimLag: 0.6,     // s: the plane's trim follows the pitch stick this smoothly (no instant yank)
-  maxLoad: 1.6,     // g: the most lift a pull can make, so pulling up can't snap the nose skyward
-  stallDelay: 1.5,  // s: how long (in total) it must be below vStall before the stall takes hold
+  trimLag: 3,       // s: pulling up eases the trim in this slowly, so the plane bleeds speed gradually
+  trimLagDown: 0.8, // s: pushing over / letting go eases back this fast
+  stallSoft: 1.2,   // s: once stalled, the lift fades out over this long (a slow, gentle nose drop)
+  maxLoad: 1.3,     // g: the most lift a pull can make, so pulling up can't snap the nose skyward
+  stallDelay: 3,     // s: how long (in total) it must be below vStall before the stall takes hold
   swoopDamp: 0.45,  // 1/s: how quickly the swoops die out
-  bankSteady: 24,   // deg of bank held at full roll stick
+  bankSteady: 18,   // deg of bank held at full roll stick
   stability: 2.4,   // rad/s: how stiffly the plane rolls itself level (dihedral)
   rollDamp: 0.85,   // damping ratio of the roll
   turbulence: 1,    // 0 = still air
@@ -128,7 +130,7 @@ export class InfluenceGlider {
 
   launch(pos, v, psi, gamma, bank) {
     Object.assign(this, { x: pos[0], y: pos[1], z: pos[2], v, psi, gamma, phi: bank, p: 0, t: 0, stalled: false, stallCount: 0,
-      pitchIn: 0, stallS: 0 });
+      pitchIn: 0, stallS: 0, liftF: 1 });
     // turbulence: a few slow sines per axis with seeded phases (smooth, repeatable)
     let s = this.seed * 7919 + 13; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 * Math.PI;
     this.ph = Array.from({ length: 9 }, r);
@@ -159,7 +161,8 @@ export class InfluenceGlider {
     // The trim follows the stick smoothly, the pull's lift is capped, and the stall only
     // takes hold after the plane has stayed slow for stallDelay: brief slow moments in a
     // swoop are forgiven, a held hard pull still gets there.
-    this.pitchIn += (pitch - this.pitchIn) * (1 - Math.exp(-h / Math.max(c.trimLag, 1e-3)));
+    const lag = pitch > this.pitchIn && pitch > 0 ? c.trimLag : c.trimLagDown;
+    this.pitchIn += (pitch - this.pitchIn) * (1 - Math.exp(-h / Math.max(lag, 1e-3)));
     const pin = this.pitchIn;
     const vt = c.vTrim * (pin >= 0 ? 1 - c.trimUp * pin : 1 - c.trimDown * pin);
     const v = Math.max(this.v, 0.8), gm = this.gamma * D, ph = this.phi * D;
@@ -171,7 +174,8 @@ export class InfluenceGlider {
     else if (v > c.vStall + 0.3) this.stallS = Math.max(0, this.stallS - h / 0.6);
     if (this.stallS >= 1) this.stalled = true;
     else if (this.stalled && v > c.vStall + 1) { this.stalled = false; this.stallS = 0; }
-    const liftF = this.stalled ? 0.25 : 1;
+    this.liftF += ((this.stalled ? 0.3 : 1) - this.liftF) * (1 - Math.exp(-h / (this.stalled ? c.stallSoft : 0.4)));
+    const liftF = this.liftF;
     const lift = Math.min((v / vt) ** 2, c.maxLoad) * liftF;          // lift / weight
     if (this.stalled && !wasStalled) this.stallCount++;
     const drag = g / c.LD * (0.55 * lift + 0.45 * (v / c.vTrim) ** 2);
@@ -193,7 +197,7 @@ export class InfluenceGlider {
 
 export const TILT = {
   dead: 3,         // deg of tilt ignored around neutral
-  full: 20,        // deg of tilt for a full stick: the cap, tilting further does nothing more
+  full: 35,        // deg of tilt for a full stick: the cap, tilting further does nothing more
   expo: 1.4,       // >1 = finer near centre
   invertPitch: 0,  // 1: top edge down = nose up (flight-sim style)
   graceMs: 200,    // after the throw, ignore tilt this long (the flick jostles the phone)

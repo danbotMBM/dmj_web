@@ -61,12 +61,12 @@ console.log('influence: all tests passed');
 // 10. Held full back from an ordinary glide: it slows, stalls, the nose drops; let go and it recovers.
 {
   const g = new InfluenceGlider(still).launch([0, 200, 0], 6.5, 0, -8, 0); let st = -1, dropped = false, t = 0;
-  run(g, 8, 0, 1, q => { t += 1 / 60; if (q.stalled && st < 0) st = t; if (st > 0 && q.gamma < -15) dropped = true; });
-  assert.ok(st > 2 && st < 6, `full back stick held: stalls, but not at once (${st.toFixed(1)} s)`);
+  run(g, 16, 0, 1, q => { t += 1 / 60; if (q.stalled && st < 0) st = t; if (st > 0 && q.gamma < -15) dropped = true; });
+  assert.ok(st > 6 && st < 14, `full back stick held: a long slow-down, then a stall (${st.toFixed(1)} s)`);
   assert.ok(dropped, 'nose drops');
   run(g, 6); assert.ok(!g.stalled && g.v > INFLUENCE.vStall, 'recovers when let go');
   const h = new InfluenceGlider(still).launch([0, 200, 0], 6.5, 0, -8, 0);
-  run(h, 15, 0, 0.8); assert.equal(h.stallCount, 0, '0.8 back stick held: no stall');
+  run(h, 25, 0, 0.8); assert.equal(h.stallCount, 0, '0.8 back stick held: no stall');
   // A quick hard yank and let go is forgiven: no stall.
   const k = new InfluenceGlider(still).launch([0, 200, 0], 6.5, 0, -8, 0);
   run(k, 1, 0, 1); run(k, 6); assert.equal(k.stallCount, 0, 'a 1 s full yank: no stall');

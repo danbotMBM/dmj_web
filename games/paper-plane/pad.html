@@ -103,7 +103,7 @@ const confetti = new Confetti($('confetti'));
 let resultShown = false;
 function showResult(got, of) {
   resultShown = true;
-  $('res-head').textContent = got === of ? 'All the rings!' : '';
+  $('res-head').textContent = got === of ? (FL.last === false ? `Level ${(FL.lvl ?? 0) + 1} done!` : 'All the rings!') : '';
   $('res-n').textContent = `${got} / ${of}`;
   $('result').classList.remove('hidden');
   if (got === of) { confetti.burst(110); navigator.vibrate?.([40, 60, 40, 60, 80]); }

@@ -96,3 +96,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #e9dcc4; }
 .pp-setup.is-ready .pp-setup-msg { color: #4f8a4b; }
 .pp-setup.is-start .pp-phone { animation: pp-bob 2.4s ease-in-out infinite; }
 @keyframes pp-bob { 0%, 100% { transform: translateZ(40px) rotateX(-35deg) rotateY(-8deg); } 50% { transform: translateZ(48px) rotateX(-28deg) rotateY(8deg); } }
+
+.pp-levels { display: flex; align-items: center; gap: 6px; padding: 6px 10px 8px; border-bottom: 1px solid #e3d8c2; margin-bottom: 4px; }
+.pp-levels span { flex: 1; }
+.pp-menu .pp-levels button { width: 32px; height: 32px; padding: 0; justify-content: center; border-radius: 50%; font-weight: 700; background: #ebe1cc; }
+.pp-menu .pp-levels button[aria-checked="true"] { background: #c8402e; color: #fff8ec; }

@@ -38,7 +38,7 @@ const SLIDERS = [
   ['lookbackMs', 'Read velocity before lift', 0, 40, 1, 'ms'],
   ['stopMs', 'Still this long = drop', 20, 120, 5, 'ms'],
 ];
-const FLIGHT_KEY = 'dmj-paper-plane-flight-v3';   // bump when defaults change
+const FLIGHT_KEY = 'dmj-paper-plane-flight-v4';   // bump when defaults change
 const FLIGHT_SLIDERS = [
   ['influence', 'Model: 1 = influence, 0 = direct', 0, 1, 1, '', 'model'],
   ['authority', 'Influence: authority', 0, 2, 0.05, '×', 'inf'],
@@ -47,6 +47,9 @@ const FLIGHT_SLIDERS = [
   ['trimUp', 'Influence: top up slows it by', 0, 0.7, 0.01, '×', 'inf'],
   ['trimDown', 'Influence: top down speeds it by', 0, 1.2, 0.01, '×', 'inf'],
   ['vStall', 'Influence: stall speed', 1.5, 5, 0.1, 'm/s', 'inf'],
+  ['trimLag', 'Influence: pull-up eases in over', 0.2, 8, 0.1, 's', 'inf'],
+  ['stallDelay', 'Influence: slow this long to stall', 0.5, 8, 0.1, 's', 'inf'],
+  ['stallSoft', 'Influence: stall nose drop over', 0.1, 4, 0.1, 's', 'inf'],
   ['swoopDamp', 'Influence: swoops die out', 0, 2, 0.05, '/s', 'inf'],
   ['turbulence', 'Influence: wiggle waggle', 0, 3, 0.1, '×', 'inf'],
   ['vTrim', 'Influence: glide speed', 3, 12, 0.1, 'm/s', 'inf'],
@@ -138,21 +141,35 @@ for (const [w, y] of [[5.02, 2.5], [4.22, 7.5], [3.42, 12]]) {
   t.position.set(0, y, 1.2); scene.add(t);
 }
 
-// The course: rings along the glide, reachable hands-off or with a little steering.
-// [x, y, z, radius]; each faces the previous ring (the first faces the tower).
-const COURSE = [[0, 12.5, -22, 1.8], [9, 9, -44, 1.8], [2, 6, -66, 1.8], [-10, 3, -86, 2]];
-const rings = [];
-COURSE.forEach(([x, y, z, r], i) => {
-  const from = i ? COURSE[i - 1] : [HAND.x, HAND.y, HAND.z];
-  const g = makeRing(r); g.position.set(x, y, z);
-  const yaw = Math.atan2(x - from[0], -(z - from[2]));
-  g.rotation.y = -yaw;
-  scene.add(g);
-  const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, y - r, 0.08), cardMat);
-  post.position.set(x, (y - r) / 2, z); post.rotation.y = -yaw; post.castShadow = true; scene.add(post);
-  const n = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw));            // the way through
-  rings.push({ g, c: new THREE.Vector3(x, y, z), r, n, passed: false, side: 0 });
-});
+// The levels: rings along the glide. [x, y, z, radius]; each faces the previous ring (the
+// first faces the tower). Heights follow a hands-off glide from the tower (it lands ~100 m out).
+const LEVELS = [
+  [[0, 5.8, -65, 3]],                                                       // 1: one big ring, far, straight ahead
+  [[-6, 10, -35, 2.2], [7, 5.5, -72, 2.2]],                                 // 2: two, well apart
+  [[0, 12.5, -22, 1.8], [9, 9, -44, 1.8], [2, 6, -66, 1.8], [-10, 3, -86, 2]],   // 3: the full course
+];
+const ALL_RINGS = LEVELS.flat();
+let level = 0;
+let rings = [];
+const courseGroup = new THREE.Group(); scene.add(courseGroup);
+function buildCourse(i) {
+  level = i; rings = [];
+  for (const o of [...courseGroup.children]) { courseGroup.remove(o); o.traverse(m => { if (m.isMesh) { m.geometry.dispose(); if (m.material !== cardMat) m.material.dispose(); } }); }
+  const course = LEVELS[i];
+  course.forEach(([x, y, z, r], k) => {
+    const from = k ? course[k - 1] : [HAND.x, HAND.y, HAND.z];
+    const g = makeRing(r); g.position.set(x, y, z);
+    const yaw = Math.atan2(x - from[0], -(z - from[2]));
+    g.rotation.y = -yaw;
+    courseGroup.add(g);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, y - r, 0.08), cardMat);
+    post.position.set(x, (y - r) / 2, z); post.rotation.y = -yaw; post.castShadow = true; courseGroup.add(post);
+    const n = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw));            // the way through
+    rings.push({ g, c: new THREE.Vector3(x, y, z), r, n, passed: false, side: 0 });
+  });
+  document.querySelectorAll('[data-level]').forEach(b => b.setAttribute('aria-checked', +b.dataset.level === i ? 'true' : 'false'));
+}
+buildCourse(0);
 
 // Cardboard cut-out scenery, scattered deterministically.
 let rs = 9; const rnd = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
@@ -170,12 +187,12 @@ function cutoutTree(x, z, h) {
 for (let i = 0; i < 140; i++) {
   const x = (rnd() - 0.5) * 220, z = -rnd() * 200 + 25;
   if (Math.abs(x) < 6 && z > -8) continue;                                       // keep the tower clear
-  if (COURSE.some(([cx, , cz]) => Math.hypot(x - cx, z - cz) < 7)) continue;     // and the rings
+  if (ALL_RINGS.some(([cx, , cz]) => Math.hypot(x - cx, z - cz) < 7)) continue;  // and every level's rings
   cutoutTree(x, z, 3 + rnd() * 5);
 }
 for (let i = 0; i < 18; i++) {
   const w = 1.5 + rnd() * 3, h = 1 + rnd() * 3, x = (rnd() - 0.5) * 160, z = -rnd() * 170;
-  if (COURSE.some(([cx, , cz]) => Math.hypot(x - cx, z - cz) < 6) || (Math.abs(x) < 6 && z > -8)) continue;
+  if (ALL_RINGS.some(([cx, , cz]) => Math.hypot(x - cx, z - cz) < 6) || (Math.abs(x) < 6 && z > -8)) continue;
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * (0.6 + rnd())), cardMat);
   b.position.set(x, h / 2, z); b.rotation.y = rnd(); b.castShadow = b.receiveShadow = true; scene.add(b);
   SCENERY.push(['b', +x.toFixed(1), +z.toFixed(1), +w.toFixed(1)]);
@@ -355,10 +372,12 @@ function frame(now) {
     if (now - lastFl > 33 && host) {                              // flight state to the phone, ~30 Hz
       lastFl = now;
       host.sendAll({ k: 'fl', x: +glider.x.toFixed(2), y: +glider.y.toFixed(2), z: +glider.z.toFixed(2), psi: +glider.psi.toFixed(1),
-        phi: +glider.phi.toFixed(1), gamma: +glider.gamma.toFixed(1), v: +glider.v.toFixed(2), rings: S.rings, of: rings.length, landed: S.mode === 'landed', stalled: !!glider.stalled, inf: !!modelCfg.influence });
+        phi: +glider.phi.toFixed(1), gamma: +glider.gamma.toFixed(1), v: +glider.v.toFixed(2), rings: S.rings, of: rings.length, lvl: level, last: level === LEVELS.length - 1, landed: S.mode === 'landed', stalled: !!glider.stalled, inf: !!modelCfg.influence });
     }
     if (S.mode === 'landed' && now - S.landedAt > 2600) {
-      S.mode = 'hand'; $('result').classList.add('hidden'); S.hx = S.hz = S.aim = 0; S.shown.copy(HAND).add(new THREE.Vector3(0, -0.3, 0.3));
+      S.mode = 'hand'; $('result').classList.add('hidden');
+      if (S.rings === rings.length && level < LEVELS.length - 1) buildCourse(level + 1);   // passed: on to the next level
+      S.hx = S.hz = S.aim = 0; S.shown.copy(HAND).add(new THREE.Vector3(0, -0.3, 0.3));
       host?.sendAll({ k: 'ready' });
     } else if (S.mode === 'landed' && !S.reported) {
       S.reported = true;
@@ -536,7 +555,8 @@ setDebug(debugOn);
 
 // The only words in play: how many rings, when the plane lands; confetti for all of them.
 function showResult(got, of) {
-  $('res-head').textContent = got === of ? 'All the rings!' : '';
+  const last = level === LEVELS.length - 1;
+  $('res-head').textContent = got === of ? (last ? 'All the rings!' : `Level ${level + 1} done!`) : '';
   $('res-n').textContent = `${got} / ${of}`;
   const el = $('result'); el.classList.add('hidden'); void el.offsetWidth; el.classList.remove('hidden');   // replay the pop
   if (got === of) confetti.burst();
@@ -569,3 +589,10 @@ function setSetup(phase) {
   }
   requestAnimationFrame(setupLoop);
 })();
+
+// Level picker in the cog menu.
+document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => {
+  if (S.mode !== 'hand') return;          // not mid-flight
+  buildCourse(+b.dataset.level); showMenu(false);
+}));
+buildCourse(level);
