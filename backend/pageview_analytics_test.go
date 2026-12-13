@@ -209,31 +209,27 @@ func TestResolveVisitorName(t *testing.T) {
 	mustExec(t, `CREATE TABLE player_names (player_id TEXT PRIMARY KEY, name TEXT NOT NULL, updated_at TEXT NOT NULL)`)
 	mustExec(t, `CREATE TABLE holdem_events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL,
 		player_id TEXT NOT NULL, player_name TEXT NOT NULL, event_type TEXT NOT NULL, word TEXT, score INTEGER)`)
-	mustExec(t, `CREATE TABLE voice_players (token TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL, updated_at TEXT NOT NULL)`)
 
 	triviaID := "aaaaaaaaaaaaaaaa"
 	holdemID := "bbbbbbbbbbbbbbbb"
-	voiceToken := "3f2504e0-4f89-11d3-9a0c-0305e82c3301"
 
 	mustExec(t, `INSERT INTO player_names VALUES (?, 'TriviaDan', '2026-09-06')`, triviaID)
 	mustExec(t, `INSERT INTO holdem_events (ts, player_id, player_name, event_type) VALUES (1, ?, 'OldName', 'join')`, holdemID)
 	mustExec(t, `INSERT INTO holdem_events (ts, player_id, player_name, event_type) VALUES (2, ?, 'PokerDan', 'join')`, holdemID)
-	mustExec(t, `INSERT INTO voice_players VALUES (?, 'VoiceDan', '#fff', '2026-09-06')`, voiceToken)
 
 	cases := []struct {
 		desc              string
-		playerID, token   string
+		playerID          string
 		wantName, wantSrc string
 	}{
-		{"trivia name wins", triviaID, "", "TriviaDan", "trivia"},
-		{"falls back to most recent holdem name", holdemID, "", "PokerDan", "holdem"},
-		{"falls back to the voice token", "", voiceToken, "VoiceDan", "voice"},
-		{"unknown player", "cccccccccccccccc", "", "", ""},
-		{"no ids at all", "", "", "", ""},
-		{"malformed ids are not queried", "'; DROP TABLE player_names; --", "not-a-uuid", "", ""},
+		{"trivia name wins", triviaID, "TriviaDan", "trivia"},
+		{"falls back to most recent holdem name", holdemID, "PokerDan", "holdem"},
+		{"unknown player", "cccccccccccccccc", "", ""},
+		{"no id at all", "", "", ""},
+		{"malformed ids are not queried", "'; DROP TABLE player_names; --", "", ""},
 	}
 	for _, c := range cases {
-		name, src := resolveVisitorName(c.playerID, c.token)
+		name, src := resolveVisitorName(c.playerID)
 		if name != c.wantName || src != c.wantSrc {
 			t.Errorf("%s: got (%q, %q), want (%q, %q)", c.desc, name, src, c.wantName, c.wantSrc)
 		}
@@ -249,7 +245,7 @@ func TestResolveVisitorNameStripsFormatting(t *testing.T) {
 	id := "dddddddddddddddd"
 	mustExec(t, `INSERT INTO player_names VALUES (?, ?, '2026-09-06')`, id, "ev`il\nname")
 
-	name, _ := resolveVisitorName(id, "")
+	name, _ := resolveVisitorName(id)
 	if strings.ContainsAny(name, "`\n") {
 		t.Errorf("name kept formatting characters: %q", name)
 	}
@@ -259,18 +255,6 @@ func mustExec(t *testing.T, query string, args ...any) {
 	t.Helper()
 	if _, err := analyticsDB.Exec(query, args...); err != nil {
 		t.Fatalf("exec %q: %v", query, err)
-	}
-}
-
-func TestIsSafeVoiceToken(t *testing.T) {
-	if !isSafeVoiceToken("3f2504e0-4f89-11d3-9a0c-0305e82c3301") {
-		t.Error("valid uuid rejected")
-	}
-	for _, bad := range []string{"", "not-a-uuid", "3f2504e04f8911d39a0c0305e82c3301",
-		"3f2504e0-4f89-11d3-9a0c-0305e82c330", "3f2504e0-4f89-11d3-9a0c-0305e82c330g"} {
-		if isSafeVoiceToken(bad) {
-			t.Errorf("invalid token accepted: %q", bad)
-		}
 	}
 }
 

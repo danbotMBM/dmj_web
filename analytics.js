@@ -41,8 +41,7 @@ const send = (path, payload) => {
         .catch(() => { });
 };
 
-// The games keep a shared player id (trivia, holdem) and a separate voice
-// token. Only the ids are sent: the server looks the display name up itself,
+// The games keep a shared player id (trivia, holdem). Only the id is sent: the server looks the display name up itself,
 // so a tampered-with client can't put arbitrary text in the notification.
 const stored = key => {
     try {
@@ -58,7 +57,6 @@ send('/analytics/pageview', {
     path: location.pathname,
     referrer: document.referrer,
     player_id: stored('dmj-player-id'),
-    voice_token: stored('dmj-voice-token'),
 });
 
 // Accumulated foreground time. A backgrounded tab shouldn't count as reading.

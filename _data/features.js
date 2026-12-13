@@ -21,15 +21,6 @@ const cards = {
       "If you are dealt a Q you better hope for a U on the river",
     ],
   },
-  voice: {
-    prefix: "NEW: ",
-    title: "Voice Room",
-    href: "/games/voice/",
-    blurb: [
-      "Single room proximity chat",
-      "Spacial discord ... or something like that",
-    ],
-  },
   bingo: {
     title: "Bingo Board Generator",
     href: "/games/bingo/",
@@ -174,7 +165,6 @@ module.exports = {
     cards.indiana_bones,
     cards.holdem,
     cards.bingo,
-    cards.voice,
     cards.doggone,
   ],
 };

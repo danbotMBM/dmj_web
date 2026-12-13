@@ -208,12 +208,11 @@ func handlePageView(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		ViewID     string `json:"view_id"`
-		SessionID  string `json:"session_id"`
-		Path       string `json:"path"`
-		Referrer   string `json:"referrer"`
-		PlayerID   string `json:"player_id"`
-		VoiceToken string `json:"voice_token"`
+		ViewID    string `json:"view_id"`
+		SessionID string `json:"session_id"`
+		Path      string `json:"path"`
+		Referrer  string `json:"referrer"`
+		PlayerID  string `json:"player_id"`
 	}
 	// The beacon sends text/plain to stay a CORS-simple request, so the body is
 	// decoded regardless of Content-Type.
@@ -258,7 +257,7 @@ func handlePageView(w http.ResponseWriter, r *http.Request) {
 
 	if !bot {
 		warmGeoCache([]string{ip})
-		notifyVisit(body.SessionID, ip, path, referrer, ua, playerID, body.VoiceToken)
+		notifyVisit(body.SessionID, ip, path, referrer, ua, playerID)
 	}
 
 	w.WriteHeader(http.StatusOK)
@@ -360,7 +359,7 @@ func visitNotifyAllowed(sessionID, ip string) bool {
 
 // notifyVisit posts a Discord message for the first page view of a session.
 // Fire-and-forget: it never blocks the request.
-func notifyVisit(sessionID, ip, path, referrer, ua, playerID, voiceToken string) {
+func notifyVisit(sessionID, ip, path, referrer, ua, playerID string) {
 	if !visitNotifyAllowed(sessionID, ip) {
 		return
 	}
@@ -374,7 +373,7 @@ func notifyVisit(sessionID, ip, path, referrer, ua, playerID, voiceToken string)
 
 		// Cache-only lookup: the resolving call happens in warmGeoCache, off the
 		// request path. A first-ever visitor may show as unknown until then.
-		name, nameSource := resolveVisitorName(playerID, voiceToken)
+		name, nameSource := resolveVisitorName(playerID)
 		msg := buildVisitMessage(path, referrer, ua, name, nameSource, lookupGeoCached([]string{ip})[ip])
 		if err := postDiscordAs("Site Visits", msg); err != nil {
 			fmt.Fprintf(os.Stderr, "visit notify error: %v\n", err)
@@ -382,30 +381,11 @@ func notifyVisit(sessionID, ip, path, referrer, ua, playerID, voiceToken string)
 	}()
 }
 
-// isSafeVoiceToken reports whether s is the UUID crypto.randomUUID() produces.
-func isSafeVoiceToken(s string) bool {
-	if len(s) != 36 {
-		return false
-	}
-	for i, c := range s {
-		if i == 8 || i == 13 || i == 18 || i == 23 {
-			if c != '-' {
-				return false
-			}
-			continue
-		}
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
-			return false
-		}
-	}
-	return true
-}
-
 // resolveVisitorName finds the display name a visitor last chose in any game,
 // along with which game it came from. Names are read from the database rather
 // than taken from the request: a client-supplied name would let anyone put
 // arbitrary text into the Discord channel.
-func resolveVisitorName(playerID, voiceToken string) (name, source string) {
+func resolveVisitorName(playerID string) (name, source string) {
 	if analyticsDB == nil {
 		return "", ""
 	}
@@ -422,16 +402,6 @@ func resolveVisitorName(playerID, voiceToken string) (name, source string) {
 		if err == nil {
 			if n := cleanText(holdemName, 64); n != "" {
 				return n, "holdem"
-			}
-		}
-	}
-
-	if isSafeVoiceToken(voiceToken) {
-		var voiceName string
-		err := analyticsDB.QueryRow(`SELECT name FROM voice_players WHERE token = ?`, voiceToken).Scan(&voiceName)
-		if err == nil {
-			if n := cleanText(voiceName, 64); n != "" {
-				return n, "voice"
 			}
 		}
 	}
