@@ -15,6 +15,7 @@
   body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none;
          font: 600 15px/1.35 ui-rounded, "Avenir Next", system-ui, sans-serif; color: #3b2a1c; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  #ov { pointer-events: none; }
   .tag { position: fixed; left: 50%; transform: translateX(-50%) rotate(-1deg); top: max(12px, env(safe-area-inset-top));
          background: #f6f1e4; padding: 6px 14px; border-radius: 3px; box-shadow: 0 2px 0 rgba(60,40,20,.25);
          white-space: nowrap; pointer-events: none; }
@@ -36,6 +37,7 @@
 </head>
 <body>
 <canvas id="cv"></canvas>
+<canvas id="ov"></canvas>
 <div class="tag"><span class="dot" id="dot"></span><span id="status">Connecting…</span></div>
 <div class="hint" id="hint">Hold anywhere to grab the plane · pull back to aim · flick forward to throw</div>
 
@@ -102,13 +104,13 @@ const arrow = new THREE.Line(new THREE.BufferGeometry().setFromPoints(
 scene.add(arrow);
 
 const plane = makePlane(0.28); scene.add(plane);
-const P = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, h: 0.03, alpha: 1 };   // shown plane state
+const P = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, roll: 0, h: 0.03, alpha: 1 };   // shown plane state
 
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false);
   const vh = VIEW_W * h / w;
   cam.left = -VIEW_W / 2; cam.right = VIEW_W / 2; cam.top = vh / 2; cam.bottom = -vh / 2; cam.updateProjectionMatrix();
-  REST.x = 0; REST.z = vh * 0.18;
+  REST.x = 0; REST.z = vh * 0.02;
   arrow.position.z = REST.z - 0.02;
   if (mode === 'rest') { P.x = REST.x; P.z = REST.z; }
 }
@@ -181,16 +183,21 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (grab || mode === 'flying') return;
-  cv.setPointerCapture?.(e.pointerId);
+  try { cv.setPointerCapture(e.pointerId); } catch {}
   const p = physical(e), w = toWorld(e.clientX, e.clientY);
   tracker.cfg = cfg; tracker.reset(); tracker.add(e.timeStamp, p.x, p.y);
   grab = { id: e.pointerId, ax: p.x, ay: p.y, tx: w.x, tz: w.z - GRIP }; aim = 0;
+  trail = [{ t: e.timeStamp, x: e.clientX, y: e.clientY }]; shown = null;
   mode = 'held'; navigator.vibrate?.(8);
 });
 cv.addEventListener('pointermove', e => {
   if (!grab || e.pointerId !== grab.id) return;
   const evs = e.getCoalescedEvents?.() || [];
-  for (const ce of (evs.length ? evs : [e])) { const p = physical(ce); tracker.add(ce.timeStamp, p.x, p.y); }
+  for (const ce of (evs.length ? evs : [e])) {
+    const p = physical(ce); tracker.add(ce.timeStamp, p.x, p.y);
+    trail.push({ t: ce.timeStamp, x: ce.clientX, y: ce.clientY });
+  }
+  while (trail.length > 2 && trail[trail.length - 1].t - trail[0].t > 700) trail.shift();
   const p = physical(e), w = toWorld(e.clientX, e.clientY);
   grab.tx = w.x; grab.tz = w.z - GRIP;
   aim = updateAim(aim, tracker, p.x - grab.ax, p.y - grab.ay, cfg);
@@ -201,24 +208,79 @@ const lift = e => {
   if (e.type === 'pointercancel') return drop('cancelled');
   const r = tracker.release(e.timeStamp);
   const t = mapThrow(r, aim, cfg);
+  showTrail(r, t);
   if (!t.ok) return drop(t.reason);
   // Thrown. Tell the computer reliably (relay, resent until acked); fly off the top of the phone.
   pending = {
     k: 'throw', n: ++throwN, s: tseq, at: Date.now(),
     vx: +r.vx.toFixed(4), vy: +r.vy.toFixed(4), speed: +r.speed.toFixed(4), look: +r.look.toFixed(4), lift: +r.lift.toFixed(4),
-    peak: +r.peak.toFixed(4), stoppedMs: +r.stoppedMs.toFixed(1), nS: r.n, aim: +aim.toFixed(2),
+    peak: +r.peak.toFixed(4), turn: +r.turn.toFixed(1), fast: r.fast, peakAt: +r.peakAt.toFixed(1), stoppedMs: +r.stoppedMs.toFixed(1), nS: r.n, aim: +aim.toFixed(2),
     x: +(P.x - REST.x).toFixed(4), z: +(P.z - REST.z).toFixed(4), samples: tracker.recent(500),
     grab: [+(g.ax * 1000).toFixed(1), +(g.ay * 1000).toFixed(1)],
   };
   sendPending(0);
-  mode = 'flying'; flyHeading = t.heading; flySpeed = 0.6 + t.power * 1.6;
+  mode = 'flying'; flyHeading = t.heading; flyBank = t.bank; flySpeed = 0.6 + t.power * 1.6;
   navigator.vibrate?.(25);
   clearTimeout(readyTimer); readyTimer = setTimeout(backToRest, 6000);   // fallback if the computer never says ready
 };
 cv.addEventListener('pointerup', lift);
 cv.addEventListener('pointercancel', lift);
 
-let flyHeading = 0, flySpeed = 1, readyTimer = 0;
+let flyHeading = 0, flyBank = 0, flySpeed = 1, readyTimer = 0;
+
+// ---------------------------------------------------------------- the finger trail
+// While held: a faint pencil line of the last ~0.3 s. After a release: the whole stroke, with
+// the fast part (what sets direction and curve) in marker red and an arrow showing the throw.
+let trail = [], shown = null;
+const ov = $('ov'), oc = ov.getContext('2d');
+function showTrail(r, t) {
+  const end = trail.length ? trail[trail.length - 1].t : 0;
+  shown = { pts: trail.slice(), end, fast: r.fast, ok: t.ok, t, at: performance.now() };
+}
+function drawOverlay(now) {
+  const dpr = Math.min(devicePixelRatio, 2), W = innerWidth, H = innerHeight;
+  if (ov.width !== Math.round(W * dpr)) { ov.width = Math.round(W * dpr); ov.height = Math.round(H * dpr); }
+  oc.setTransform(dpr, 0, 0, dpr, 0, 0); oc.clearRect(0, 0, W, H);
+  oc.lineCap = oc.lineJoin = 'round';
+  if (grab && trail.length > 1) {
+    const t1 = trail[trail.length - 1].t;
+    oc.strokeStyle = 'rgba(59,42,28,0.35)'; oc.lineWidth = 3; oc.beginPath();
+    trail.filter(p => t1 - p.t < 300).forEach((p, i) => i ? oc.lineTo(p.x, p.y) : oc.moveTo(p.x, p.y)); oc.stroke();
+  }
+  if (!shown) return;
+  const age = (now - shown.at) / 1000, alpha = Math.max(0, Math.min(1, 2.2 - age));
+  if (alpha <= 0) { shown = null; return; }
+  oc.globalAlpha = alpha;
+  const pts = shown.pts;
+  oc.strokeStyle = 'rgba(59,42,28,0.5)'; oc.lineWidth = 3; oc.beginPath();
+  pts.forEach((p, i) => i ? oc.lineTo(p.x, p.y) : oc.moveTo(p.x, p.y)); oc.stroke();
+  if (shown.fast) {
+    const [a, b] = shown.fast, fast = pts.filter(p => p.t - shown.end >= a - 12 && p.t - shown.end <= b + 12);
+    if (fast.length > 1) {
+      oc.strokeStyle = shown.ok ? '#c8402e' : '#8a6a48'; oc.lineWidth = 9; oc.beginPath();
+      fast.forEach((p, i) => i ? oc.lineTo(p.x, p.y) : oc.moveTo(p.x, p.y)); oc.stroke();
+      if (shown.ok) {
+        // throw arrow from the end of the fast part, along the throw angle, curling with the bank
+        const tip = fast[fast.length - 1], th = shown.t, a0 = th.angle * Math.PI / 180, len = 90;
+        const curl = th.bank * Math.PI / 180 * 0.8;
+        oc.strokeStyle = '#3b2a1c'; oc.lineWidth = 4; oc.beginPath(); oc.moveTo(tip.x, tip.y);
+        let x = tip.x, y = tip.y, ang = a0;
+        for (let i = 1; i <= 12; i++) { ang += curl / 12; x += Math.sin(ang) * len / 12; y -= Math.cos(ang) * len / 12; oc.lineTo(x, y); }
+        oc.stroke();
+        oc.beginPath(); oc.moveTo(x + Math.sin(ang) * 12, y - Math.cos(ang) * 12);
+        oc.lineTo(x + Math.sin(ang + 2.5) * 14, y - Math.cos(ang + 2.5) * 14);
+        oc.lineTo(x + Math.sin(ang - 2.5) * 14, y - Math.cos(ang - 2.5) * 14); oc.closePath();
+        oc.fillStyle = '#3b2a1c'; oc.fill();
+        oc.font = '600 15px ui-rounded, system-ui, sans-serif';
+        const right = tip.x < innerWidth / 2; oc.textAlign = right ? 'left' : 'right';
+        const bank = Math.abs(th.bank) < 1 ? 'no bank' : `bank ${th.bank > 0 ? 'right' : 'left'} ${Math.abs(th.bank).toFixed(0)}°`;
+        oc.fillText(`${th.launch.toFixed(1)} m/s`, tip.x + (right ? 16 : -16), tip.y + 4);
+        oc.fillText(bank, tip.x + (right ? 16 : -16), tip.y + 22);
+      }
+    }
+  }
+  oc.globalAlpha = 1;
+}
 function sendPending(tries) {
   if (!pending || !link) return;
   link.sendCtl(pending);
@@ -252,13 +314,15 @@ function frame(now) {
     P.h += (0.03 - P.h) * Math.min(1, dt * 10); P.alpha = Math.min(1, P.alpha + dt * 4);
     if (Math.hypot(P.x - REST.x, P.z - REST.z) < 0.002 && P.alpha >= 1) mode = 'rest';
   } else if (mode === 'flying') {
+    flyHeading += 9.81 * Math.tan(flyBank * DEG) / Math.max(flySpeed * 3, 1) / DEG * dt * 0.5;
     P.x += Math.sin(flyHeading * DEG) * flySpeed * dt; P.z -= Math.cos(flyHeading * DEG) * flySpeed * dt;
     P.h += dt * 0.25; P.alpha = Math.max(0, P.alpha - dt * 0.8);
   }
   const wantYaw = mode === 'flying' ? flyHeading : aim;
   P.yaw += (wantYaw - P.yaw) * (1 - Math.exp(-dt / 0.06));
   plane.position.set(P.x, P.h, P.z);
-  plane.rotation.set(0, -P.yaw * DEG, 0);
+  P.roll += ((mode === 'flying' ? flyBank : 0) - P.roll) * (1 - Math.exp(-dt / 0.08));
+  plane.rotation.set(0, -P.yaw * DEG, -P.roll * DEG, 'YXZ');
   plane.scale.setScalar(1 + (P.h - 0.03) * 1.5);
   plane.visible = P.alpha > 0.02;
 
@@ -268,6 +332,7 @@ function frame(now) {
     link.sendFrame({ k: 'f', s: ++tseq, x: +(P.x - REST.x).toFixed(4), z: +(P.z - REST.z).toFixed(4), a: +P.yaw.toFixed(2), d: mode === 'held' ? 1 : 0 });
   }
   renderer.render(scene, cam);
+  drawOverlay(now);
   requestAnimationFrame(frame);
 }
 addEventListener('resize', resize);

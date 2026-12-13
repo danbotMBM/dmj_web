@@ -15,7 +15,7 @@ const DEG = Math.PI / 180;
 const PAD_PAGE = '/games/paper-plane/pad.html';
 
 // ---------------------------------------------------------------- tuning
-const TUNE_KEY = 'dmj-paper-plane-cfg';
+const TUNE_KEY = 'dmj-paper-plane-cfg-v2';   // bump when DEFAULTS change meaning
 const SLIDERS = [
   ['sLo', 'Finger speed for min launch', 0, 1, 0.01, 'm/s'],
   ['sHi', 'Finger speed for max launch', 0.4, 3, 0.05, 'm/s'],
@@ -28,6 +28,10 @@ const SLIDERS = [
   ['aimPull', 'Pull-back for full aim', 0.003, 0.04, 0.001, 'm'],
   ['aimMax', 'Max slingshot aim', 0, 35, 1, '°'],
   ['headingMax', 'Max heading', 5, 60, 1, '°'],
+  ['curveGain', 'Bank per degree of curve', 0, 1.5, 0.05, ''],
+  ['curveDead', 'Curve ignored below', 0, 30, 1, '°'],
+  ['bankMax', 'Max bank', 0, 60, 1, '°'],
+  ['fastFrac', 'Fast part = speed above', 0.2, 0.9, 0.05, '× peak'],
   ['lookbackMs', 'Read velocity before lift', 0, 40, 1, 'ms'],
   ['stopMs', 'Still this long = drop', 20, 120, 5, 'ms'],
 ];
@@ -139,7 +143,7 @@ function onThrow(peer, m) {
 function launch(m, t) {
   S.mode = 'flying'; S.held = false; S.ringDone = false;
   S.pos.copy(HAND).add(new THREE.Vector3(m.x, 0, m.z));
-  S.v = t.launch; S.theta = t.pitch * DEG; S.heading = t.heading; S.t = 0; S.start = S.pos.clone(); S.maxDist = 0;
+  S.v = t.launch; S.theta = t.pitch * DEG; S.heading = t.heading; S.bank = t.bank; S.t = 0; S.start = S.pos.clone(); S.maxDist = 0;
   banner(`${t.launch.toFixed(1)} m/s`, 900);
 }
 
@@ -152,6 +156,9 @@ function fly(dt) {
     S.v += (-G * Math.sin(S.theta) - CD_CL * G / (VT * VT) * v * v) * h;
     S.theta += (-G / v * Math.cos(S.theta) + G / (VT * VT) * v) * h;
     S.theta = Math.min(40 * DEG, Math.max(-55 * DEG, S.theta));
+    // bank turns the plane (coordinated turn), and a paper plane slowly rolls itself level
+    S.heading += G * Math.tan(S.bank * DEG) / v / DEG * h;
+    S.bank *= Math.exp(-h / 2.5);
     const hd = S.heading * DEG, prevZ = S.pos.z, prev = S.pos.clone();
     S.pos.x += v * Math.cos(S.theta) * Math.sin(hd) * h;
     S.pos.y += v * Math.sin(S.theta) * h;
@@ -174,7 +181,7 @@ function fly(dt) {
   const MPX = 0.0011;                     // mouse: metres of "finger" per screen px
   canvas.addEventListener('pointerdown', e => {
     if (S.mode !== 'hand') return;
-    canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
     tr.cfg = cfg; tr.reset(); tr.add(e.timeStamp, e.clientX * MPX, e.clientY * MPX);
     g = { x: e.clientX, y: e.clientY }; maim = 0;
     onTouchFrame({ s: ++mseq, d: 1, x: 0, z: 0, a: 0 });
@@ -212,7 +219,7 @@ function frame(now) {
     if (S.mode === 'flying') fly(dt);
     handMark.visible = false;
     plane.position.copy(S.pos);
-    plane.rotation.set(S.theta, -S.heading * DEG, 0, 'YXZ');
+    plane.rotation.set(S.theta, -S.heading * DEG, -(S.bank || 0) * DEG, 'YXZ');
     const hd = S.heading * DEG, back = new THREE.Vector3(Math.sin(hd), 0, -Math.cos(hd));
     wantPos = S.pos.clone().addScaledVector(back, -2.6).add(new THREE.Vector3(0, 0.8, 0));
     wantPos.y = Math.max(wantPos.y, 0.6);
@@ -246,18 +253,19 @@ function showThrow(m, t) {
   $('r-angle').textContent = f2(t.angle, 1) + '°';
   $('r-aim').textContent = f2(m.aim, 1) + '°';
   $('r-heading').textContent = t.ok ? f2(t.heading, 1) + '°' : '–';
+  $('r-curve').textContent = `${f2(m.turn, 0)}° → ${t.ok ? (Math.abs(t.bank) < 0.5 ? 'no bank' : `bank ${t.bank > 0 ? 'right' : 'left'} ${f2(Math.abs(t.bank), 0)}°`) : '–'}`;
   $('r-launch').textContent = t.ok ? `${f2(t.launch, 1)} m/s (${Math.round(t.power * 100)}%)` : '–';
   $('r-samples').textContent = `${m.nS ?? m.n ?? '?'} · ${f2(m.stoppedMs, 0)} ms`;
-  drawTrace(m.samples || []);
+  drawTrace(m.samples || [], m.fast, t);
 }
 function logThrow(m, t) {
   const tr = document.createElement('tr');
-  tr.innerHTML = `<td>${++logN}</td><td>${f2(m.speed)}</td><td>${f2(t.angle, 0)}°</td><td>${t.ok ? f2(t.heading, 0) + '°' : '–'}</td>` +
+  tr.innerHTML = `<td>${++logN}</td><td>${f2(m.speed)}</td><td>${f2(t.angle, 0)}°</td><td>${t.ok ? f2(t.bank, 0) + '°' : '–'}</td>` +
     `<td>${t.ok ? f2(t.launch, 1) : '–'}</td><td class="${t.ok ? 'pp-ok' : 'pp-bad'}">${t.ok ? 'throw' : t.reason}</td>`;
   const log = $('log'); log.prepend(tr); while (log.children.length > 12) log.lastChild.remove();
 }
 // The finger path of the last 500 ms (mm), forward up, with speed as colour.
-function drawTrace(s) {
+function drawTrace(s, fast, th) {
   const cv = $('trace'), c = cv.getContext('2d'), W = cv.width, H = cv.height;
   c.clearRect(0, 0, W, H);
   if (s.length < 2) return;
@@ -270,6 +278,15 @@ function drawTrace(s) {
     const dt = s[i][0] - s[i - 1][0], v = dt > 0 ? Math.hypot(s[i][1] - s[i - 1][1], s[i][2] - s[i - 1][2]) / dt : 0;  // mm/ms = m/s
     c.strokeStyle = `hsl(${Math.max(0, 40 - v * 30)}, 70%, ${45 - Math.min(v, 1.5) * 8}%)`;
     c.beginPath(); c.moveTo(px(s[i - 1][1]), py(s[i - 1][2])); c.lineTo(px(s[i][1]), py(s[i][2])); c.stroke();
+  }
+  if (fast) {   // the fast part: what set the direction and curve
+    c.strokeStyle = 'rgba(200,64,46,0.35)'; c.lineWidth = 10; c.beginPath(); let started = false;
+    for (const [t, x, y] of s) if (t >= fast[0] - 12 && t <= fast[1] + 12) { started ? c.lineTo(px(x), py(y)) : c.moveTo(px(x), py(y)); started = true; }
+    c.stroke();
+  }
+  if (th && th.ok) {   // throw direction arrow from the last point
+    const [, x, y] = s[s.length - 1], a = th.angle * DEG, X = px(x), Y = py(y);
+    c.strokeStyle = '#3b2a1c'; c.lineWidth = 2; c.beginPath(); c.moveTo(X, Y); c.lineTo(X + Math.sin(a) * 30, Y - Math.cos(a) * 30); c.stroke();
   }
   c.fillStyle = '#3b2a1c'; c.font = '11px system-ui';
   c.fillText(`${(x1 - x0).toFixed(0)} × ${(y1 - y0).toFixed(0)} mm, last ${-s[0][0]} ms`, 6, H - 4);

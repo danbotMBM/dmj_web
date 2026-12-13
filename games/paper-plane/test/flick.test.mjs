@@ -38,7 +38,7 @@ assert.equal(mapThrow(stroke(t => [0, -0.08 * t / 1000], 150), 0).reason, 'too s
 assert.equal(mapThrow(stroke(t => [0, t / 1000], 150), 0).reason, 'flicked backward');
 th = mapThrow(stroke(t => [0.5 * t / 1000, -t / 1000], 150), 0);
 near(th.angle, 26.6, 3, 'diagonal angle');
-near(th.heading, 13.3, 2, 'heading = half the flick angle');
+near(th.heading, 26.6, 3, 'heading follows the flick');
 
 // 6. Slingshot: pull back-left aims right; pull back-right aims left; sideways with no pull barely aims.
 assert.ok(slingAim(-0.01, 0.015) > 5, 'back-left aims right');
@@ -65,3 +65,31 @@ console.log('flick: all tests passed');
   assert.ok(th.ok && th.heading > 5, `throw heads right (${th.heading.toFixed(1)})`);
 }
 console.log('flick: aim-hold test passed');
+
+// 9. Curves. A "(" drawn forward (starts heading left, bows, ends heading right) with a
+// bell-shaped speed profile: throws about straight, banked right. ")" banks left. Straight: no bank.
+{
+  const arc = (side) => {
+    const f = new FlickTracker(), T = 160, L = 0.05, A = 0.012;
+    for (let t = 0; t <= T; t += 1000 / 120) {
+      const u = (1 - Math.cos(Math.PI * t / T)) / 2;           // eases in and out: fastest mid-stroke
+      f.add(t, side * -A * Math.sin(Math.PI * u), -L * u);
+    }
+    // a flick ends still moving: lift just after a final fast sample
+    return mapThrow(f.release(T - 20), 0);
+  };
+  const open = arc(1), close = arc(-1);
+  assert.ok(open.ok && close.ok, 'arcs throw');
+  assert.ok(open.bank > 5, `( banks right (${open.bank.toFixed(1)})`);
+  assert.ok(close.bank < -5, `) banks left (${close.bank.toFixed(1)})`);
+  near(open.angle, 0, 12, '( throws about straight');
+  const straight = mapThrow(stroke(t => [0, -t / 1000], 150), 0);
+  assert.equal(straight.bank, 0, 'straight flick: no bank');
+  // A fast pull-back right before a slower forward flick: the pull-back is not the flick.
+  const f = new FlickTracker(); let t = 0;
+  for (; t <= 60; t += 8) f.add(t, 0, 0.03 * t / 60);           // 0.5 m/s back
+  for (let u = 8; u <= 100; u += 8) f.add(t + u, 0, 0.03 - 0.03 * u / 100);   // 0.3 m/s forward
+  const r = f.release(t + 102), th = mapThrow(r, 0);
+  assert.ok(th.ok, `forward flick after a fast pull-back throws (${th.reason})`);
+}
+console.log('flick: curve tests passed');

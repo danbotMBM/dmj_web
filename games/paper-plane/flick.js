@@ -26,8 +26,9 @@ export const DEFAULTS = {
   horizonMs: 100,   // quadratic-fit window (Android / Flutter)
   stopMs: 40,       // no movement this long before lift = stopped (Android / Flutter)
   lookbackMs: 16,   // read the fit this long before the lift (dodges release braking)
-  peakSpanMs: 24,   // minimum span for a peak-speed chord
-  peakWindowMs: 90, // look for the peak over the end of the stroke
+  peakSpanMs: 24,   // minimum span for a speed chord
+  strokeMs: 220,    // how far back the stroke (direction, peak, curve) is read
+  fastFrac: 0.5,    // the "fast part" of the stroke: chords at >= this x peak speed
   peakFloor: 0.85,  // final speed >= this x peak
   // throw / drop decision
   minSpeed: 0.15,   // m/s of finger: slower is a drop
@@ -41,8 +42,12 @@ export const DEFAULTS = {
   aimMax: 18,       // deg
   aimFreeze: 0.12,  // m/s forward: past this the flick has begun and the aim holds
   // launch heading = aim + flickWeight x flick angle, limited
-  flickWeight: 0.5,
-  headingMax: 35,   // deg
+  flickWeight: 1,
+  headingMax: 45,   // deg
+  // curve -> bank: a flick that turns as it goes leaves the plane banked that way
+  curveDead: 8,     // deg of turn ignored (nobody flicks perfectly straight)
+  curveGain: 0.4,   // deg of bank per deg of turn past the deadzone
+  bankMax: 35,      // deg
   launchPitch: 6,   // deg nose-up, fixed
 };
 
@@ -81,7 +86,7 @@ export class FlickTracker {
   /** Finger lifted at tUp. Returns the release velocity and how it was read. */
   release(tUp) {
     const c = this.cfg, s = this.s;
-    const out = { vx: 0, vy: 0, speed: 0, lift: 0, look: 0, peak: 0, stoppedMs: 0, n: s.length, stopped: false };
+    const out = { vx: 0, vy: 0, speed: 0, lift: 0, look: 0, peak: 0, turn: 0, fast: null, peakAt: 0, stoppedMs: 0, n: s.length, stopped: false };
     if (s.length < 2) { out.stopped = true; return out; }
     const last = s[s.length - 1];
     out.stoppedMs = Math.max(0, tUp - last.t);
@@ -104,19 +109,44 @@ export class FlickTracker {
     look = look.map(v => v * 1000); lift = lift.map(v => v * 1000);
     out.look = Math.hypot(...look); out.lift = Math.hypot(...lift);
 
-    // Peak chord speed over the end of the stroke (chords of >= peakSpanMs smooth out jitter).
-    let peak = 0, peakDir = look;
-    for (let i = s.length - 1; i > 0 && last.t - s[i].t <= c.peakWindowMs; i--) {
+    // The stroke: chord velocities (>= peakSpanMs apart, which smooths touch jitter) over the
+    // last strokeMs. Only forward-moving chords count, so a quick pull-back before the flick
+    // can never be mistaken for it.
+    const chords = [];
+    for (let i = s.length - 1; i > 0 && last.t - s[i].t <= c.strokeMs; i--) {
       let j = i - 1;
       while (j > 0 && s[i].t - s[j].t < c.peakSpanMs) j--;
       const dt = s[i].t - s[j].t; if (dt < c.peakSpanMs * 0.5) break;
-      const vx = (s[i].x - s[j].x) / dt * 1000, vy = (s[i].y - s[j].y) / dt * 1000, v = Math.hypot(vx, vy);
-      if (v > peak) { peak = v; peakDir = [vx, vy]; }
+      const vx = (s[i].x - s[j].x) / dt * 1000, vy = (s[i].y - s[j].y) / dt * 1000;
+      chords.unshift({ t: (s[i].t + s[j].t) / 2 - last.t, vx, vy, v: Math.hypot(vx, vy), a: Math.atan2(vx, -vy) * DEG });
     }
-    out.peak = peak;
+    let pk = -1;
+    chords.forEach((ch, i) => { if (ch.vy < 0 && (pk < 0 || ch.v > chords[pk].v)) pk = i; });
 
-    const speed = Math.max(out.look, c.peakFloor * peak);
-    const dir = out.look > 0.02 ? look : peakDir, dl = Math.hypot(...dir) || 1;
+    let dir = look;
+    if (pk >= 0) {
+      const peak = chords[pk];
+      out.peak = peak.v;
+      // The fast part: the run of forward chords around the peak at >= fastFrac of its speed.
+      let a = pk, b = pk;
+      while (a > 0 && chords[a - 1].vy < 0 && chords[a - 1].v >= c.fastFrac * peak.v) a--;
+      while (b < chords.length - 1 && chords[b + 1].vy < 0 && chords[b + 1].v >= c.fastFrac * peak.v) b++;
+      // Direction: speed^2-weighted mean over the fast part, so it is where the finger was
+      // going fastest-ish, not just its last instant.
+      let wx = 0, wy = 0;
+      for (let k = a; k <= b; k++) { const ch = chords[k], w = ch.v; wx += ch.vx * w; wy += ch.vy * w; }
+      dir = [wx, wy];
+      // Curve: how far the finger's direction turned across the fast part (+ = turned right).
+      // ( drawn upward starts heading left and ends heading right: + = bank right.
+      let turn = 0;
+      for (let k = a + 1; k <= b; k++) { let d = chords[k].a - chords[k - 1].a; d -= 360 * Math.round(d / 360); turn += d; }
+      out.turn = turn;
+      out.fast = [chords[a].t, chords[b].t];
+      out.peakAt = peak.t;
+    }
+
+    const speed = Math.max(out.look, c.peakFloor * out.peak);
+    const dl = Math.hypot(...dir) || 1;
     out.speed = speed; out.vx = dir[0] / dl * speed; out.vy = dir[1] / dl * speed;
     return out;
   }
@@ -168,7 +198,7 @@ export function slingAim(dx, dy, cfg = DEFAULTS) {
 /** Release velocity + aim -> the throw, or a drop with the reason. */
 export function mapThrow(r, aim, cfg = DEFAULTS) {
   const angle = r.speed > 0 ? Math.atan2(r.vx, -r.vy) * DEG : 0;   // + = flicked to the right
-  const t = { ok: false, reason: '', angle, aim, heading: 0, power: 0, launch: 0, pitch: cfg.launchPitch };
+  const t = { ok: false, reason: '', angle, aim, heading: 0, power: 0, launch: 0, pitch: cfg.launchPitch, bank: 0 };
   if (r.stopped) { t.reason = 'stopped before lifting'; return t; }
   if (r.speed < cfg.minSpeed) { t.reason = 'too slow'; return t; }
   if (Math.abs(angle) > cfg.maxAngle) { t.reason = Math.abs(angle) > 110 ? 'flicked backward' : 'flicked sideways'; return t; }
@@ -176,5 +206,7 @@ export function mapThrow(r, aim, cfg = DEFAULTS) {
   t.power = smoothstep(cfg.sLo, cfg.sHi, r.speed);
   t.launch = cfg.vLo + (cfg.vHi - cfg.vLo) * t.power;
   t.heading = clamp(aim + cfg.flickWeight * angle, -cfg.headingMax, cfg.headingMax);
+  const turn = r.turn || 0, past = Math.max(0, Math.abs(turn) - cfg.curveDead);
+  t.bank = clamp(Math.sign(turn) * past * cfg.curveGain, -cfg.bankMax, cfg.bankMax);
   return t;
 }
