@@ -1,0 +1,77 @@
+---
+title: Metro List · danbot lab
+description: "Check off every Washington DC Metro station you've ridden to. A full-screen WMATA map that turns stations gold as you visit them, synced across devices."
+---
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <title>{{ title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="{{ description }}">
+    <meta name="author" content="{{ site.author }}">
+    <link rel="canonical" href="{{ site.url }}{{ page.url }}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ title }}">
+    <meta property="og:description" content="{{ description }}">
+    <meta property="og:url" content="{{ site.url }}{{ page.url }}">
+    <meta property="og:site_name" content="{{ site.name }}">
+    <link rel="stylesheet" href="/games/metro/metro.css">
+</head>
+
+<body>
+    <div id="viewport" role="application" aria-label="Washington Metrorail map. Tap a station to mark it visited.">
+        <div id="stage">
+            <canvas id="base"></canvas>
+            <canvas id="detail" class="hidden"></canvas>
+            <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+    </div>
+    <div id="loading" class="loading"><p>Loading the WMATA map…</p></div>
+
+    <div id="search" class="search">
+        <button id="search-btn" class="search-btn" type="button" aria-label="Search stations" title="Search stations (/)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                <circle cx="10.5" cy="10.5" r="6.5"/>
+                <path d="M15.5 15.5 21 21"/>
+            </svg>
+        </button>
+        <input id="search-input" type="search" placeholder="Search stations" autocomplete="off" spellcheck="false" aria-label="Search stations">
+        <ul id="search-results" role="listbox"></ul>
+    </div>
+
+    <button id="count" class="count" type="button" title="Progress &amp; sync">0/98</button>
+
+    <div id="panel" class="panel-backdrop hidden">
+        <div class="panel" role="dialog" aria-labelledby="panel-title">
+            <button id="panel-close" class="panel-close" type="button" aria-label="Close">&times;</button>
+            <h2 id="panel-title">Metro List</h2>
+            <p id="panel-total" class="total"></p>
+            <div id="line-progress"></div>
+
+            <h3>Sync across devices</h3>
+            <p class="hint">Your list is saved in this browser and backed up to your player ID (the same one the Daily Board uses).</p>
+            <div class="id-row">
+                <code id="player-id"></code>
+                <button id="copy-id" type="button">Copy</button>
+            </div>
+            <div class="id-row">
+                <input id="sync-input" type="text" maxlength="16" placeholder="Paste an ID from another device" autocomplete="off" spellcheck="false">
+                <button id="sync-btn" type="button">Sync</button>
+            </div>
+            <p id="sync-status" class="status"></p>
+
+            <div class="panel-actions">
+                <button id="fit-btn" type="button">Show whole map</button>
+                <button id="clear-btn" type="button" class="danger">Clear all</button>
+            </div>
+            <p class="footer"><a href="/games/">&larr; danbot lab games</a> · Map &copy; WMATA, loaded from <a href="https://www.wmata.com/schedules/maps/" target="_blank" rel="noopener">wmata.com</a>. Not affiliated with WMATA.</p>
+        </div>
+    </div>
+
+    <script type="module" src="/games/metro/metro.js"></script>
+    <script type="module" src="/analytics.js"></script>
+</body>
+
+</html>

@@ -100,6 +100,7 @@ func main() {
 	startDailyReportScheduler()
 	registerScoreRoutes()
 	registerHoldemAnalyticsRoutes()
+	registerMetroRoutes()
 
 	port := os.Getenv("PORT")
 	if port == "" {
