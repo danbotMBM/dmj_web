@@ -32,6 +32,7 @@ const SLIDERS = [
   ['curveDead', 'Curve ignored below', 0, 30, 1, '°'],
   ['bankMax', 'Max bank', 0, 60, 1, '°'],
   ['fastFrac', 'Fast part = speed above', 0.2, 0.9, 0.05, '× peak'],
+  ['angleSpan', 'Angle ruler length', 0.1, 0.8, 0.01, '× screen'],
   ['lookbackMs', 'Read velocity before lift', 0, 40, 1, 'ms'],
   ['stopMs', 'Still this long = drop', 20, 120, 5, 'ms'],
 ];
@@ -182,7 +183,7 @@ function fly(dt) {
   canvas.addEventListener('pointerdown', e => {
     if (S.mode !== 'hand') return;
     try { canvas.setPointerCapture(e.pointerId); } catch {}
-    tr.cfg = cfg; tr.reset(); tr.add(e.timeStamp, e.clientX * MPX, e.clientY * MPX);
+    tr.cfg = cfg; tr.screenH = canvas.clientHeight * MPX; tr.reset(); tr.add(e.timeStamp, e.clientX * MPX, e.clientY * MPX);
     g = { x: e.clientX, y: e.clientY }; maim = 0;
     onTouchFrame({ s: ++mseq, d: 1, x: 0, z: 0, a: 0 });
   });
@@ -197,6 +198,7 @@ function fly(dt) {
     if (!g) return;
     const r = tr.release(e.timeStamp), dx = (e.clientX - g.x) * MPX, dy = (e.clientY - g.y) * MPX; g = null;
     if (e.type === 'pointercancel') { S.held = false; return; }
+    if (r.ruler) r.ruler = r.ruler.map(([t, x, y]) => [t, x * 1000, y * 1000]);
     onThrow({ id: 'mouse' }, { ...r, nS: r.n, n: ++mouseN, s: mseq, aim: maim, x: dx * 2, z: dy * 2, samples: tr.recent(500) });
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
@@ -256,7 +258,7 @@ function showThrow(m, t) {
   $('r-curve').textContent = `${f2(m.turn, 0)}° → ${t.ok ? (Math.abs(t.bank) < 0.5 ? 'no bank' : `bank ${t.bank > 0 ? 'right' : 'left'} ${f2(Math.abs(t.bank), 0)}°`) : '–'}`;
   $('r-launch').textContent = t.ok ? `${f2(t.launch, 1)} m/s (${Math.round(t.power * 100)}%)` : '–';
   $('r-samples').textContent = `${m.nS ?? m.n ?? '?'} · ${f2(m.stoppedMs, 0)} ms`;
-  drawTrace(m.samples || [], m.fast, t);
+  drawTrace(m.samples || [], m.fast, t, m.ruler);
 }
 function logThrow(m, t) {
   const tr = document.createElement('tr');
@@ -265,7 +267,7 @@ function logThrow(m, t) {
   const log = $('log'); log.prepend(tr); while (log.children.length > 12) log.lastChild.remove();
 }
 // The finger path of the last 500 ms (mm), forward up, with speed as colour.
-function drawTrace(s, fast, th) {
+function drawTrace(s, fast, th, ruler) {
   const cv = $('trace'), c = cv.getContext('2d'), W = cv.width, H = cv.height;
   c.clearRect(0, 0, W, H);
   if (s.length < 2) return;
@@ -284,8 +286,14 @@ function drawTrace(s, fast, th) {
     for (const [t, x, y] of s) if (t >= fast[0] - 12 && t <= fast[1] + 12) { started ? c.lineTo(px(x), py(y)) : c.moveTo(px(x), py(y)); started = true; }
     c.stroke();
   }
-  if (th && th.ok) {   // throw direction arrow from the last point
-    const [, x, y] = s[s.length - 1], a = th.angle * DEG, X = px(x), Y = py(y);
+  if (ruler) {   // the angle ruler: backmost point -> a third of the screen along
+    const [a, b] = ruler.map(([, x, y]) => [px(x), py(y)]);
+    c.strokeStyle = '#3b2a1c'; c.lineWidth = 1.5; c.setLineDash([4, 4]);
+    c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); c.setLineDash([]);
+    c.fillStyle = '#3b2a1c'; for (const q of [a, b]) { c.beginPath(); c.arc(q[0], q[1], 3.5, 0, 7); c.fill(); }
+  }
+  if (th && th.ok) {   // throw direction arrow from the ruler's end (or the last point)
+    const [, x, y] = ruler ? ruler[1] : s[s.length - 1], a = th.angle * DEG, X = px(x), Y = py(y);
     c.strokeStyle = '#3b2a1c'; c.lineWidth = 2; c.beginPath(); c.moveTo(X, Y); c.lineTo(X + Math.sin(a) * 30, Y - Math.cos(a) * 30); c.stroke();
   }
   c.fillStyle = '#3b2a1c'; c.font = '11px system-ui';

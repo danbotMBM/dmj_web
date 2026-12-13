@@ -29,6 +29,10 @@ export const DEFAULTS = {
   peakSpanMs: 24,   // minimum span for a speed chord
   strokeMs: 220,    // how far back the stroke (direction, peak, curve) is read
   fastFrac: 0.5,    // the "fast part" of the stroke: chords at >= this x peak speed
+  // direction: from the backmost point of the flick to where the finger is after travelling
+  // this fraction of the screen height (or to the lift, if it lets go sooner)
+  angleSpan: 0.33,
+  angleMinMm: 6,    // a shorter forward stroke than this falls back to the fast part's direction
   peakFloor: 0.85,  // final speed >= this x peak
   // throw / drop decision
   minSpeed: 0.15,   // m/s of finger: slower is a drop
@@ -56,7 +60,8 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 export class FlickTracker {
-  constructor(cfg = DEFAULTS) { this.cfg = cfg; this.s = []; }
+  /** screenH: the touch surface's height in metres (sets how far the direction is measured). */
+  constructor(cfg = DEFAULTS, screenH = 0.14) { this.cfg = cfg; this.screenH = screenH; this.s = []; }
 
   reset() { this.s.length = 0; }
 
@@ -86,7 +91,7 @@ export class FlickTracker {
   /** Finger lifted at tUp. Returns the release velocity and how it was read. */
   release(tUp) {
     const c = this.cfg, s = this.s;
-    const out = { vx: 0, vy: 0, speed: 0, lift: 0, look: 0, peak: 0, turn: 0, fast: null, peakAt: 0, stoppedMs: 0, n: s.length, stopped: false };
+    const out = { vx: 0, vy: 0, speed: 0, lift: 0, look: 0, peak: 0, turn: 0, fast: null, ruler: null, peakAt: 0, stoppedMs: 0, n: s.length, stopped: false };
     if (s.length < 2) { out.stopped = true; return out; }
     const last = s[s.length - 1];
     out.stoppedMs = Math.max(0, tUp - last.t);
@@ -143,6 +148,27 @@ export class FlickTracker {
       out.turn = turn;
       out.fast = [chords[a].t, chords[b].t];
       out.peakAt = peak.t;
+    }
+
+    // Direction by a fixed ruler: the forward stroke starts at its backmost point (walk back
+    // from the lift while the finger was moving forward, allowing 1 mm of jitter), and the
+    // direction is the line from there to the finger after angleSpan of the screen height.
+    let k = s.length - 1, back = k;
+    while (k > 0 && s[k - 1].y >= s[back].y - 0.001) { k--; if (s[k].y > s[back].y) back = k; }
+    const st = s[back], reach = c.angleSpan * this.screenH;
+    let end = last;
+    for (let i = back + 1; i < s.length; i++) {
+      const d = Math.hypot(s[i].x - st.x, s[i].y - st.y);
+      if (d >= reach) {
+        const p = s[i - 1], d0 = Math.hypot(p.x - st.x, p.y - st.y), u = (reach - d0) / Math.max(d - d0, 1e-9);
+        end = { t: p.t + (s[i].t - p.t) * u, x: p.x + (s[i].x - p.x) * u, y: p.y + (s[i].y - p.y) * u };
+        break;
+      }
+    }
+    const chordLen = Math.hypot(end.x - st.x, end.y - st.y);
+    if (chordLen * 1000 >= c.angleMinMm && end.y < st.y) {
+      dir = [end.x - st.x, end.y - st.y];
+      out.ruler = [[st.t - last.t, st.x, st.y], [end.t - last.t, end.x, end.y]];
     }
 
     const speed = Math.max(out.look, c.peakFloor * out.peak);

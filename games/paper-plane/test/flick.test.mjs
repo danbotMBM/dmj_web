@@ -70,7 +70,7 @@ console.log('flick: aim-hold test passed');
 // bell-shaped speed profile: throws about straight, banked right. ")" banks left. Straight: no bank.
 {
   const arc = (side) => {
-    const f = new FlickTracker(), T = 160, L = 0.05, A = 0.012;
+    const f = new FlickTracker(), T = 200, L = 0.10, A = 0.015;   // longer than the 46 mm ruler
     for (let t = 0; t <= T; t += 1000 / 120) {
       const u = (1 - Math.cos(Math.PI * t / T)) / 2;           // eases in and out: fastest mid-stroke
       f.add(t, side * -A * Math.sin(Math.PI * u), -L * u);
@@ -82,7 +82,8 @@ console.log('flick: aim-hold test passed');
   assert.ok(open.ok && close.ok, 'arcs throw');
   assert.ok(open.bank > 5, `( banks right (${open.bank.toFixed(1)})`);
   assert.ok(close.bank < -5, `) banks left (${close.bank.toFixed(1)})`);
-  near(open.angle, 0, 12, '( throws about straight');
+  assert.ok(open.angle < -5, `( throws left (${open.angle.toFixed(1)})`);
+  assert.ok(close.angle > 5, `) throws right (${close.angle.toFixed(1)})`);
   const straight = mapThrow(stroke(t => [0, -t / 1000], 150), 0);
   assert.equal(straight.bank, 0, 'straight flick: no bank');
   // A fast pull-back right before a slower forward flick: the pull-back is not the flick.
@@ -93,3 +94,30 @@ console.log('flick: aim-hold test passed');
   assert.ok(th.ok, `forward flick after a fast pull-back throws (${th.reason})`);
 }
 console.log('flick: curve tests passed');
+
+// 10. The ruler: direction is backmost point -> a third of the screen height along, whatever comes after.
+{
+  const H = 0.15, reach = H * 0.33;                     // 49.5 mm
+  // pull back 10 mm, then 30 mm forward-left at 30 deg, then 40 mm straight forward, fast throughout
+  const f = new FlickTracker(DEFAULTS, H); let t = 0;
+  for (; t <= 80; t += 8) f.add(t, 0, 0.01 * t / 80);
+  const a = 30 * Math.PI / 180;
+  for (let d = 0.002; d <= 0.030001; d += 0.002) { t += 8; f.add(t, -Math.sin(a) * d, 0.01 - Math.cos(a) * d); }
+  const kx = -Math.sin(a) * 0.03, ky = 0.01 - Math.cos(a) * 0.03;
+  for (let d = 0.004; d <= 0.040001; d += 0.004) { t += 8; f.add(t, kx, ky - d); }
+  const r = f.release(t + 4), th = mapThrow(r, 0);
+  // expected: start (0, 0.01); the point on the path 49.5 mm away from it
+  assert.ok(r.ruler, 'ruler measured');
+  const [[, sx, sy], [, ex, ey]] = r.ruler;
+  near(sy, 0.01, 0.0015, 'ruler starts at the backmost point');
+  near(Math.hypot(ex - sx, ey - sy), reach, 0.0005, 'ruler is a third of the screen');
+  const want = Math.atan2(ex - sx, -(ey - sy)) * 180 / Math.PI;
+  near(th.angle, want, 0.5, 'angle is the ruler');
+  assert.ok(th.angle < -10 && th.angle > -30, `angle leans left, between the two legs (${th.angle.toFixed(1)})`);
+  // lifting before the ruler's length: start -> lift point
+  const g = new FlickTracker(DEFAULTS, H); let u = 0;
+  for (; u <= 64; u += 8) g.add(u, 0.02 * u / 64 * 0.5, -0.02 * u / 64);   // 22 mm at ~27 deg right
+  const r2 = g.release(u - 4);
+  near(mapThrow(r2, 0).angle, 26.6, 1.5, 'short flick: start to lift');
+}
+console.log('flick: ruler tests passed');
