@@ -43,6 +43,12 @@
   .join { display: flex; gap: 8px; }
   .join input { flex: 1; min-width: 0; font-size: 24px; letter-spacing: .15em; text-transform: uppercase; padding: 8px 10px; border: 2px solid #3b2a1c; border-radius: 4px; background: #fffaf0; }
   .join .btn { width: auto; }
+  .level { width: 120px; height: 120px; margin: 4px auto 14px; border-radius: 50%; position: relative; background: #fffaf0;
+           border: 3px solid #3b2a1c; box-shadow: inset 0 0 0 28px #f6ecd8; }
+  .level::after { content: ''; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; border-radius: 50%; border: 2px dashed #8a6a48; }
+  .bubble { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: #c8402e; transition: background .2s; }
+  .flat .bubble { background: #4f8a4b; }
+  .ready h1 { color: #4f8a4b; }
 </style>
 </head>
 <body>
@@ -68,6 +74,14 @@
     <p>Hold your phone flat, screen up, with the top pointing at the computer.</p>
     <p>Grab the plane, pull back to aim, and flick it forward. Then tilt the phone to steer.</p>
     <button class="btn" id="start">Start</button>
+  </div>
+</div>
+
+<div class="cover hidden" id="flatcover">
+  <div class="card">
+    <div class="level" id="flatlevel"><div class="bubble" id="bubble"></div></div>
+    <h1 id="flat-h">Lay your phone flat</h1>
+    <p id="flat-p">Screen up, with the top pointing at the computer.</p>
   </div>
 </div>
 
@@ -234,7 +248,35 @@ $('start').addEventListener('click', async () => {
     });
   }
   link?.sendCtl({ k: 'state', started: true, motion: motionOn });
+  if (motionOn) startFlatCheck();
 });
+
+// ---------------------------------------------------------------- setup: wait for the phone to lie flat
+// The computer shows a phone copying this one; here, a bubble level. Flat (within 8°) for
+// 0.7 s, then "Good to go!" for a couple of seconds, then play.
+function startFlatCheck() {
+  const cover = $('flatcover'), card = cover.firstElementChild;
+  cover.classList.remove('hidden'); card.classList.remove('ready', 'flat');
+  $('flat-h').textContent = 'Lay your phone flat'; $('flat-p').textContent = 'Screen up, with the top pointing at the computer.';
+  let flatSince = 0;
+  const tick = () => {
+    const [, b, g] = phoneOri || [0, 90, 0];
+    const R = 47, k = R / 30;                 // a bubble: it floats to the high side
+    $('bubble').style.transform = `translate(${Math.max(-R, Math.min(R, -g * k))}px, ${Math.max(-R, Math.min(R, -b * k))}px)`;
+    const flat = !!phoneOri && Math.abs(b) < 8 && Math.abs(g) < 8, now = performance.now();
+    card.classList.toggle('flat', flat);
+    if (!flat) flatSince = 0; else if (!flatSince) flatSince = now;
+    if (flatSince && now - flatSince > 700) {
+      card.classList.add('ready');
+      $('flat-h').textContent = 'Good to go!'; $('flat-p').textContent = 'Grab the plane, pull back to aim, flick to throw.';
+      link?.sendCtl({ k: 'setup', phase: 'ready' }); navigator.vibrate?.([30, 50, 30]);
+      setTimeout(() => { cover.classList.add('hidden'); link?.sendCtl({ k: 'setup', phase: 'done' }); }, 2200);
+      return;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
 
 // ---------------------------------------------------------------- the grab, the aim, the flick
 let mode = 'rest';                 // rest | held | flying | returning

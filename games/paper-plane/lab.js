@@ -473,21 +473,25 @@ host = createHost({
   onPeer(p) {
     setS(`Phone connected (${p.info.os || 'phone'})`, 'on');
     host.send(p.id, { k: 'cfg', cfg }, true); host.send(p.id, { k: 'debug', on: debugOn }, true);
-    clearTimeout(repairT); showPair(false);
+    clearTimeout(repairT); showPair(false); setSetup('start');
   },
   onPeerGone() {
     if (host.peers.size) return;
     setS('Phone left · waiting for it', '');
     // a reloading phone comes straight back; only ask again if it stays gone
+    setSetup(null);
     clearTimeout(repairT); repairT = setTimeout(() => { if (!host.peers.size && !mouseMode) showPair(true); }, 3000);
   },
   onTransport(p) { setS(`Phone connected (${p.info.os || 'phone'}, ${p.transport === 'p2p' ? 'peer-to-peer' : 'relay'})`, 'on'); },
   onFrame(p, f) {
     motionBuf.push([f.t, ...f.acc, ...f.rot]); while (motionBuf.length > 150) motionBuf.shift();
-    if (f.ori[1] || f.ori[2]) { stick.sample(f.ori[1], f.ori[2], f.recv / 1000); tiltSeenAt = performance.now(); }
+    if (f.ori[1] || f.ori[2]) { stick.sample(f.ori[1], f.ori[2], f.recv / 1000); tiltSeenAt = performance.now(); lastOri = f.ori; }
   },
   onMessage(p, m) {
-    if (m.k === 'f') onTouchFrame(m);
+    if (!$('pair').classList.contains('hidden')) showPair(false);     // a phone is talking: the QR is done
+    if (m.k === 'state') setSetup(m.motion ? 'flat' : null);          // no motion sensors: nothing to set up
+    else if (m.k === 'setup') setSetup(m.phase === 'done' ? null : m.phase);
+    else if (m.k === 'f') onTouchFrame(m);
     else if (m.k === 'throw') onThrow(p, m);
     else if (m.k === 'drop') { if (m.s > ignoreBelow) { S.held = false; ignoreBelow = m.s; } }
   },
@@ -537,3 +541,31 @@ function showResult(got, of) {
   const el = $('result'); el.classList.add('hidden'); void el.offsetWidth; el.classList.remove('hidden');   // replay the pop
   if (got === of) confetti.burst();
 }
+
+// ---------------------------------------------------------------- setup: lay the phone flat
+// start: phone joined, Start not tapped yet · flat: a phone that copies the real one until it
+// lies flat (the phone decides, it has the lag-free reading) · ready: good to go · null: play.
+let lastOri = null, setupPhase = null;
+const SETUP_TEXT = {
+  start: ['Tap Start on your phone', 'Your phone is connected.'],
+  flat: ['Lay your phone flat', 'Screen up, with the top pointing at this screen.'],
+  ready: ['Good to go!', 'Grab the plane on your phone, pull back to aim, flick to throw.'],
+};
+function setSetup(phase) {
+  setupPhase = phase;
+  const el = $('setup');
+  el.classList.toggle('hidden', !phase);
+  if (!phase) return;
+  showPair(false);
+  el.className = 'pp-modal pp-setup is-' + phase;
+  [$('setup-msg').textContent, $('setup-sub').textContent] = SETUP_TEXT[phase];
+  if (phase !== 'flat') $('phone3d').style.transform = phase === 'ready' ? 'translateZ(0)' : '';
+}
+(function setupLoop() {
+  if (setupPhase === 'flat' && lastOri) {
+    const [, b, g] = lastOri;
+    $('phone3d').style.transform = `translateZ(${Math.min(60, Math.hypot(b, g) * 0.6)}px) rotateX(${-b}deg) rotateY(${g}deg)`;
+    $('setup').classList.toggle('is-flat', Math.abs(b) < 8 && Math.abs(g) < 8);
+  }
+  requestAnimationFrame(setupLoop);
+})();

@@ -80,3 +80,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #e9dcc4; }
 .pp-tilt { display: flex; gap: 12px; align-items: center; }
 .pp-tilt canvas { flex: none; background: #fffaf0; border-radius: 50%; }
 .pp-tilt p { margin: 2px 0; }
+
+/* setup: a phone that copies the real one, until it is laid flat */
+.pp-table { width: 260px; height: 230px; margin: 0 auto; perspective: 800px; display: grid; place-items: center; }
+.pp-tableplane { position: relative; width: 200px; height: 200px; transform-style: preserve-3d; transform: rotateX(52deg); }
+.pp-spot { position: absolute; inset: 22px 52px; border: 2px dashed rgba(90, 64, 48, .45); border-radius: 14px; transition: border-color .3s, background .3s; }
+.pp-phone { position: absolute; left: 60px; top: 30px; width: 80px; height: 140px; transform-style: preserve-3d; }
+.pp-phone-front, .pp-phone-back { position: absolute; inset: 0; border-radius: 12px; backface-visibility: hidden; }
+.pp-phone-front { transform: translateZ(4px); background: #c49a68; border: 5px solid #2f2620; box-sizing: border-box; display: grid; place-items: center; }
+.pp-phone-front svg { width: 44px; }
+.pp-phone-back { transform: translateZ(-4px) rotateY(180deg); background: #6b5440; border: 2px solid #2f2620; box-sizing: border-box; }
+.pp-setup-msg { font-size: 22px !important; font-weight: 800; margin: 4px 0 2px !important; }
+.pp-setup.is-flat .pp-spot { border-color: #4f8a4b; background: rgba(79, 138, 75, .12); }
+.pp-setup.is-ready .pp-spot { border-color: #4f8a4b; border-style: solid; background: rgba(79, 138, 75, .18); }
+.pp-setup.is-ready .pp-setup-msg { color: #4f8a4b; }
+.pp-setup.is-start .pp-phone { animation: pp-bob 2.4s ease-in-out infinite; }
+@keyframes pp-bob { 0%, 100% { transform: translateZ(40px) rotateX(-35deg) rotateY(-8deg); } 50% { transform: translateZ(48px) rotateX(-28deg) rotateY(8deg); } }
