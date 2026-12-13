@@ -122,12 +122,6 @@ const cards = {
       "Investigated RAM errors on a statically allocated chunk of memory over time",
     ],
   },
-  gallery: {
-    prefix: "WIP: ",
-    title: "Artwork Gallery with 3D effects",
-    href: "/gallery",
-    blurb: ["Digitally preserve texture and lighting in artwork"],
-  },
   photos: {
     title: "Photo Gallery",
     href: "/photos",
@@ -158,7 +152,6 @@ module.exports = {
     cards.ddns,
     cards.bitflip,
     cards.webgpu,
-    cards.gallery,
   ],
   games: [
     cards.trivia,

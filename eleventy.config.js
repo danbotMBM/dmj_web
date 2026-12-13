@@ -22,13 +22,12 @@ module.exports = function (eleventyConfig) {
 
   // Per-section assets. Scoped to the content directories so passthrough never
   // recurses into backend/, utils/, or node_modules.
-  for (const dir of ["blogs", "games", "photos", "gallery", "about", "login", "styles"]) {
+  for (const dir of ["blogs", "games", "photos", "about", "login", "styles"]) {
     eleventyConfig.addPassthroughCopy(`${dir}/**/*.${ASSET_EXT}`);
   }
 
   // Standalone pages that intentionally don't use the shared site layout
   // (their own complete HTML documents). Copied verbatim.
-  eleventyConfig.addPassthroughCopy("gallery/index.html");
   eleventyConfig.addPassthroughCopy("blogs/webgpu/sandbox.html");
   eleventyConfig.addPassthroughCopy("googleb013b887decc3e89.html");
 
