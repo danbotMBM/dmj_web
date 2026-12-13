@@ -8,11 +8,6 @@
     font-weight: 600;
 }
 
-#strikes-display {
-    font-size: 1.4rem;
-    letter-spacing: 4px;
-}
-
 #grid-container {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

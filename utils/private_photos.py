@@ -60,10 +60,10 @@ def _strip(pairs) -> None:
 
                 clean.save(dst, **save_kwargs)
 
-                print(f"✔ Stripped: {src} → {dst}")
+                print(f"Stripped: {src} → {dst}")
 
         except Exception as e:
-            print(f"✖ Failed: {src} ({e})")
+            print(f"Failed: {src} ({e})")
 
 def main():
     if len(sys.argv) < 3:

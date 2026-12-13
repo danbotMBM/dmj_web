@@ -5,8 +5,8 @@ from bs4 import BeautifulSoup
 from urllib.parse import urlparse, urljoin
 
 # Configuration
-BASE_DIR = sys.argv[1]  # ⬅️ Update this
-LOCAL_SERVER_BASE_URL = "http://danbotlab.local/"  # ⬅️ Update if needed
+BASE_DIR = sys.argv[1]  # Update this
+LOCAL_SERVER_BASE_URL = "http://danbotlab.local/"  # Update if needed
 TIMEOUT = 5  # seconds
 
 def find_html_files(base_dir):
@@ -61,7 +61,7 @@ def main():
             if code is None or code >= 400:
                 broken_links.append((html_file, href, code, link_type))
 
-    print("\n🔍 Broken Links Report:")
+    print("\nBroken Links Report:")
     for file, link, code, link_type in broken_links:
         print(f"[{code or 'ERR'}] {link_type.upper()} link '{link}' in file: {file}")
 

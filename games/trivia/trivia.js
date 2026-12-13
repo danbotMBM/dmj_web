@@ -237,23 +237,11 @@ async function saveName(name, statusEl, onSuccess) {
     }
 }
 
-// flagEmoji turns a 2-letter ISO country code into its regional-indicator flag.
-function flagEmoji(code) {
-    if (typeof code !== "string" || code.length !== 2) return "";
-    const cc = code.toUpperCase();
-    if (!/^[A-Z]{2}$/.test(cc)) return "";
-    return String.fromCodePoint(
-        0x1f1e6 + cc.charCodeAt(0) - 65,
-        0x1f1e6 + cc.charCodeAt(1) - 65
-    );
-}
-
 // geoLabel builds the compact location tag shown beside a leaderboard name,
-// e.g. "🇺🇸 New York". Returns null when the server had no location for the player.
+// e.g. "New York". Returns null when the server had no location for the player.
 function geoLabel(geo) {
     if (!geo) return null;
-    const place = geo.region || geo.country || "";
-    const text = [flagEmoji(geo.country_code), place].filter(Boolean).join(" ");
+    const text = geo.region || geo.country || "";
     if (!text) return null;
     const parts = [geo.region, geo.country].filter(Boolean);
     return { text: text, title: parts.length ? parts.join(", ") : text };
@@ -410,11 +398,7 @@ function saveState() {
 function renderStrikes() {
     const el = document.getElementById("strikes-display");
     const maxStrikes = 3;
-    let text = "";
-    for (let i = 0; i < maxStrikes; i++) {
-        text += i < state.strikes ? "❌" : "⬜";
-    }
-    el.textContent = text;
+    el.textContent = "Strikes: " + state.strikes + " / " + maxStrikes;
 }
 
 function renderScore() {

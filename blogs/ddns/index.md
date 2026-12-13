@@ -49,16 +49,20 @@ However, you can upgrade your plan to avoid that problem.
 
 ## Verdict
 Overall, this setup has met all of the needs for my simple homelab.
-* ✅ No cloud compute or networking costs
-* ✅ Proxying for privacy
-* ✅ Low maintenance effort 
-* ❌ Potential small availability gap
 
-(with some bonuses)
-* 💫 Caching
-* 💫 DDOS protection
-* 💫 Globally recognized DNS
-* 💫 Cheap domain registration
+**Pros**
+* No cloud compute or networking costs
+* Proxying for privacy
+* Low maintenance effort
+
+**Cons**
+* Potential small availability gap
+
+**Bonuses**
+* Caching
+* DDOS protection
+* Globally recognized DNS
+* Cheap domain registration
 
 ## Sources
 * [ONZU Cloudflare Docker DDNS](https://github.com/oznu/docker-cloudflare-ddns)
