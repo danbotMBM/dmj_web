@@ -68,8 +68,7 @@ export function floorTexture(repeat) {
 
 /**
  * A dart-style paper plane, nose toward -Z, about `len` metres long. Two wings
- * and a keel, flat-shaded so the folds catch the light, with crease lines, and a
- * paper flap (elevon) on each trailing edge: plane.userData.setFlaps(left, right).
+ * and a keel, flat-shaded so the folds catch the light, with crease lines.
  */
 export function makePlane(len = 0.28) {
   const s = len, w = len * 0.62, k = len * 0.16;
@@ -95,17 +94,6 @@ export function makePlane(len = 0.28) {
     new THREE.LineBasicMaterial({ color: 0xc8402e }));
   const plane = new THREE.Group(); plane.add(mesh, crease, stripe);
 
-  // Elevons: a paper flap folded at each wing's trailing edge. setFlaps(left, right) in
-  // degrees, + = bent up. Hinges run along the trailing edge, so a flap turns about x.
-  const flapLen = w * 0.26, flapD = s * 0.09, pivots = [];
-  for (const side of [-1, 1]) {
-    const xm = side * w * 0.27, pivot = new THREE.Group();
-    pivot.position.set(xm, k * 0.25 * Math.abs(xm) / (w / 2) + 0.001, s / 2);
-    const fg = new THREE.PlaneGeometry(flapLen, flapD); fg.rotateX(-Math.PI / 2); fg.translate(0, 0, flapD / 2);
-    const flap = new THREE.Mesh(fg, mat); flap.castShadow = true;
-    pivot.add(flap); plane.add(pivot); pivots.push(pivot);
-  }
-  plane.userData.setFlaps = (left, right) => { pivots[0].rotation.x = -left * Math.PI / 180; pivots[1].rotation.x = -right * Math.PI / 180; };
   return plane;
 }
 
@@ -138,7 +126,3 @@ export function addLights(scene, { shadowSize = 30 } = {}) {
   return sun;
 }
 
-/** Elevon mixing: sticks in [-1, 1] (+pitch = nose up, +roll = bank right) -> flap angles (deg, + = up). */
-export function flapAngles(roll, pitch, max = 32) {
-  return [max * Math.max(-1, Math.min(1, pitch - roll)), max * Math.max(-1, Math.min(1, pitch + roll))];
-}

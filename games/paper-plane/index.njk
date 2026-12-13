@@ -18,11 +18,6 @@ extraCss:
 <main class="pp">
   <section class="pp-stage">
     <canvas id="stage"></canvas>
-    <div class="pp-banner hidden" id="banner"></div>
-    <div class="pp-hud hidden" id="hud">
-      <span><b id="h-alt">–</b> altitude</span><span><b id="h-spd">–</b> speed</span><span><b id="h-rings">–</b> rings</span><span class="pp-sub" id="h-src"></span>
-    </div>
-    <div class="pp-note">In development · no phone? drag and flick with the mouse, steer with the arrow keys</div>
   </section>
 
   <aside class="pp-side">
@@ -31,6 +26,13 @@ extraCss:
       <div class="pp-qr" id="qr"></div>
       <p>Scan, or open <b>danbotlab.com/games/paper-plane/pad.html</b> and type <b class="pp-code" id="code">····</b></p>
       <p class="pp-status"><span class="pp-dot" id="dot"></span><span id="status">Connecting…</span></p>
+      <p class="pp-sub">No phone? Drag and flick on the picture with the mouse; steer with the arrow keys.</p>
+    </div>
+
+    <div class="pp-card">
+      <h2>Flight</h2>
+      <p><b id="f-msg">–</b></p>
+      <p class="pp-sub" id="f-now"></p>
     </div>
 
     <div class="pp-card">
@@ -39,7 +41,7 @@ extraCss:
         <canvas id="level" width="96" height="96"></canvas>
         <div><p id="t-status">–</p><p id="t-sticks" class="pp-sub">–</p></div>
       </div>
-      <p class="pp-sub">Tilt bends the plane's paper flaps; the plane does the rest. Level is however you hold the phone when you throw. Tilt sideways to lean it into a turn; tip the top edge up and it wants to fly slower (too much and it stalls), down and it wants to go faster.</p>
+      <p class="pp-sub">Tilt nudges the plane; it does the rest. Level is however you hold the phone when you throw, and tilting past the cap does nothing more. Tilt sideways to lean it into a turn; tip the top edge up and it wants to fly slower (too much and it stalls), down and it wants to go faster.</p>
     </div>
 
     <div class="pp-card">

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { createHost, padUrl, saveRecording } from '/games/motion/link.js';
 import { FlickTracker, mapThrow, updateAim, DEFAULTS } from '/games/paper-plane/flick.js';
 import { Glider, FLIGHT, InfluenceGlider, INFLUENCE, TiltStick, TILT } from '/games/paper-plane/flight.js';
-import { makePlane, makeRing, floorTexture, cardboardTexture, addLights, flapAngles } from '/games/paper-plane/craft.js';
+import { makePlane, makeRing, floorTexture, cardboardTexture, addLights } from '/games/paper-plane/craft.js';
 
 const $ = id => document.getElementById(id);
 const DEG = Math.PI / 180;
@@ -37,14 +37,14 @@ const SLIDERS = [
   ['lookbackMs', 'Read velocity before lift', 0, 40, 1, 'ms'],
   ['stopMs', 'Still this long = drop', 20, 120, 5, 'ms'],
 ];
-const FLIGHT_KEY = 'dmj-paper-plane-flight-v1';
+const FLIGHT_KEY = 'dmj-paper-plane-flight-v2';   // bump when defaults change
 const FLIGHT_SLIDERS = [
-  ['influence', 'Model: 1 = influence (flaps), 0 = direct', 0, 1, 1, '', 'model'],
+  ['influence', 'Model: 1 = influence, 0 = direct', 0, 1, 1, '', 'model'],
   ['authority', 'Influence: authority', 0, 2, 0.05, '×', 'inf'],
   ['bankSteady', 'Influence: bank held at full tilt', 5, 50, 1, '°', 'inf'],
   ['stability', 'Influence: rights itself (dihedral)', 0.8, 5, 0.1, '', 'inf'],
-  ['trimUp', 'Influence: flaps up slows it by', 0, 0.7, 0.01, '×', 'inf'],
-  ['trimDown', 'Influence: flaps down speeds it by', 0, 1.2, 0.01, '×', 'inf'],
+  ['trimUp', 'Influence: top up slows it by', 0, 0.7, 0.01, '×', 'inf'],
+  ['trimDown', 'Influence: top down speeds it by', 0, 1.2, 0.01, '×', 'inf'],
   ['vStall', 'Influence: stall speed', 1.5, 5, 0.1, 'm/s', 'inf'],
   ['swoopDamp', 'Influence: swoops die out', 0, 2, 0.05, '/s', 'inf'],
   ['turbulence', 'Influence: wiggle waggle', 0, 3, 0.1, '×', 'inf'],
@@ -339,7 +339,7 @@ function frame(now) {
     const target = HAND.clone().add(new THREE.Vector3(S.hx, S.held ? 0.04 : 0, S.hz));
     S.shown.lerp(target, 1 - Math.exp(-dt / 0.035));            // smooths network jitter
     S.yaw += (S.aim - S.yaw) * (1 - Math.exp(-dt / 0.05));
-    plane.position.copy(S.shown); plane.rotation.set(0, -S.yaw * DEG, 0, 'YXZ'); plane.userData.setFlaps(0, 0);
+    plane.position.copy(S.shown); plane.rotation.set(0, -S.yaw * DEG, 0, 'YXZ');
     handMark.position.set(S.shown.x, HAND.y - 0.25, S.shown.z); handMark.visible = true;
     wantPos = HAND_CAM; wantLook = HAND_LOOK;
   } else {
@@ -347,8 +347,6 @@ function frame(now) {
     handMark.visible = false;
     plane.position.set(glider.x, glider.y, glider.z);
     plane.rotation.set(glider.gamma * DEG, -glider.psi * DEG, -glider.phi * DEG, 'YXZ');
-    const fs = S.mode === 'flying' && S.sticks ? S.sticks : { roll: 0, pitch: 0 };
-    plane.userData.setFlaps(...flapAngles(fs.roll, fs.pitch));
     const hd = glider.psi * DEG, fwd = new THREE.Vector3(Math.sin(hd), 0, -Math.cos(hd));
     wantPos = plane.position.clone().addScaledVector(fwd, -1.25).add(new THREE.Vector3(0, 0.38, 0));
     wantPos.y = Math.max(wantPos.y, 0.3);
@@ -383,13 +381,7 @@ let hudAt = 0;
 function hud(now) {
   if (now - hudAt < 80) return; hudAt = now;
   const fl = S.mode !== 'hand', st = (fl && S.sticks) || sticks(now / 1000);
-  $('hud').classList.toggle('hidden', !fl);
-  if (fl) {
-    $('h-alt').textContent = glider.y.toFixed(1) + ' m';
-    $('h-spd').textContent = glider.v.toFixed(1) + ' m/s';
-    $('h-rings').textContent = `${S.rings}/${rings.length}`;
-    $('h-src').textContent = st.src === 'tilt' ? (st.tilt.gain < 1 ? 'tilt (settling)' : 'tilt') : st.src === 'keys' ? 'keys' : 'no tilt · arrows/WASD';
-  }
+  if (fl) $('f-now').textContent = `${glider.y.toFixed(1)} m up · ${glider.v.toFixed(1)} m/s · ${S.rings}/${rings.length} rings`;
   const lvl = $('level'), c = lvl.getContext('2d'), W = lvl.width, R = W / 2 - 4;
   c.clearRect(0, 0, W, W);
   c.strokeStyle = '#3b2a1c'; c.lineWidth = 1.5; c.beginPath(); c.arc(W / 2, W / 2, R, 0, 7); c.stroke();
@@ -399,16 +391,12 @@ function hud(now) {
   const t = st.tilt, live = performance.now() - tiltSeenAt < 500;
   $('t-status').textContent = !live ? 'No tilt data. Tap Start on the phone (it asks for motion access).'
     : t.live ? `roll ${t.dRoll.toFixed(1)}° · pitch ${t.dPitch.toFixed(1)}° from level` : stick.raw ? `phone at roll ${stick.raw.roll.toFixed(1)}° · pitch ${stick.raw.pitch.toFixed(1)}° (level is set at the throw)` : '';
-  $('t-sticks').textContent = modelCfg.influence
-    ? `flaps: roll ${(st.roll * 100).toFixed(0)}% · ${st.pitch >= 0 ? 'up' : 'down'} ${(Math.abs(st.pitch) * 100).toFixed(0)}% (${st.src})`
-    : `bank ${(st.roll * 100).toFixed(0)}% · pitch ${(st.pitch * 100).toFixed(0)}% (${st.src})`;
+  $('t-sticks').textContent = `roll ${(st.roll * 100).toFixed(0)}% · pitch ${(st.pitch * 100).toFixed(0)}% of the cap (${st.src})`;
 }
 
 // ---------------------------------------------------------------- readouts
-function banner(text, ms) {
-  const b = $('banner'); b.textContent = text; b.classList.remove('hidden');
-  clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.add('hidden'), ms);
-}
+// Flight messages go to the side panel: nothing is drawn over the 3D view.
+function banner(text) { $('f-msg').textContent = text; }
 const f2 = (v, d = 2) => (v ?? 0).toFixed(d);
 function showThrow(m, t) {
   $('r-verdict').textContent = t.ok ? 'Throw' : 'Drop: ' + t.reason;

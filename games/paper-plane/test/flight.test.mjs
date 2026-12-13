@@ -57,7 +57,7 @@ t = tiltFromOri(10, -12); assert.ok(t.roll < -11 && t.pitch > 9, 'combined tilt'
 // 8. Shaping: dead zone, full at TILT.full, clamped, expo finer near centre.
 assert.equal(shape(2), 0); assert.equal(shape(-3), 0);
 near(shape(TILT.full), 1, 1e-9, 'full'); near(shape(-90), -1, 1e-9, 'clamped');
-assert.ok(shape(10) < (10 - 3) / 25, 'expo: finer near centre');
+assert.ok(shape(10) < (10 - TILT.dead) / (TILT.full - TILT.dead), 'expo: finer near centre');
 
 // 9. Stick: grace then ramp after the throw, relative to the captured neutral.
 const s = new TiltStick();

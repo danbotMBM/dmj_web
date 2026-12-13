@@ -86,9 +86,9 @@ export class Glider {
 
 // ---------------------------------------------------------------- influence model
 //
-// The phone does not command the plane: it bends the plane's paper flaps (elevons),
-// which is how a real paper plane is trimmed, and the plane's own physics decides what
-// that does.
+// The phone does not command the plane: it nudges it (as if bending its paper flaps,
+// which is how a real paper plane is trimmed), and the plane's own physics decides
+// what that does.
 //
 // PITCH: the phugoid glider (Lanchester; Barba's numerical-mooc "Phugoid model of
 // glider flight"): lift / weight = (v / vTrim)^2, so a plane faster than its trim speed
@@ -178,7 +178,7 @@ export class InfluenceGlider {
 
 export const TILT = {
   dead: 3,         // deg of tilt ignored around neutral
-  full: 28,        // deg of tilt for a full stick
+  full: 20,        // deg of tilt for a full stick: the cap, tilting further does nothing more
   expo: 1.4,       // >1 = finer near centre
   invertPitch: 0,  // 1: top edge down = nose up (flight-sim style)
   graceMs: 200,    // after the throw, ignore tilt this long (the flick jostles the phone)
