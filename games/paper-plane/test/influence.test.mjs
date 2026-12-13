@@ -62,10 +62,13 @@ console.log('influence: all tests passed');
 {
   const g = new InfluenceGlider(still).launch([0, 200, 0], 6.5, 0, -8, 0); let st = -1, dropped = false, t = 0;
   run(g, 8, 0, 1, q => { t += 1 / 60; if (q.stalled && st < 0) st = t; if (st > 0 && q.gamma < -15) dropped = true; });
-  assert.ok(st > 0 && st < 6, `full back stick held: stalls within 6 s (${st.toFixed(1)} s)`);
+  assert.ok(st > 2 && st < 6, `full back stick held: stalls, but not at once (${st.toFixed(1)} s)`);
   assert.ok(dropped, 'nose drops');
   run(g, 6); assert.ok(!g.stalled && g.v > INFLUENCE.vStall, 'recovers when let go');
   const h = new InfluenceGlider(still).launch([0, 200, 0], 6.5, 0, -8, 0);
-  run(h, 15, 0, 0.6); assert.equal(h.stallCount, 0, 'over half back stick held: no stall');
+  run(h, 15, 0, 0.8); assert.equal(h.stallCount, 0, '0.8 back stick held: no stall');
+  // A quick hard yank and let go is forgiven: no stall.
+  const k = new InfluenceGlider(still).launch([0, 200, 0], 6.5, 0, -8, 0);
+  run(k, 1, 0, 1); run(k, 6); assert.equal(k.stallCount, 0, 'a 1 s full yank: no stall');
 }
 console.log('influence: held-stall tests passed');

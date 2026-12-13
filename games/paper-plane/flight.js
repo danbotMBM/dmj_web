@@ -107,9 +107,12 @@ export const INFLUENCE = {
   vTrim: 6.5,       // m/s, hands-off speed
   LD: 7,            // glide ratio
   authority: 1,     // scales everything the phone can do
-  trimUp: 0.52,     // full back stick: trim speed x (1 - this), below vStall: held hard, it stalls
+  trimUp: 0.6,      // full back stick: trim speed x (1 - this), below vStall: held hard, it stalls
   trimDown: 0.55,   // full forward stick: trim speed x (1 + this)
-  vStall: 3.4,      // m/s: lift collapses below this
+  vStall: 3.0,      // m/s: lift collapses below this, once the plane has been that slow a while
+  trimLag: 0.6,     // s: the plane's trim follows the pitch stick this smoothly (no instant yank)
+  maxLoad: 1.6,     // g: the most lift a pull can make, so pulling up can't snap the nose skyward
+  stallDelay: 1.5,  // s: how long (in total) it must be below vStall before the stall takes hold
   swoopDamp: 0.45,  // 1/s: how quickly the swoops die out
   bankSteady: 24,   // deg of bank held at full roll stick
   stability: 2.4,   // rad/s: how stiffly the plane rolls itself level (dihedral)
@@ -124,7 +127,8 @@ export class InfluenceGlider {
   constructor(cfg = INFLUENCE, seed = 1) { this.cfg = cfg; this.seed = seed; }
 
   launch(pos, v, psi, gamma, bank) {
-    Object.assign(this, { x: pos[0], y: pos[1], z: pos[2], v, psi, gamma, phi: bank, p: 0, t: 0, stalled: false, stallCount: 0 });
+    Object.assign(this, { x: pos[0], y: pos[1], z: pos[2], v, psi, gamma, phi: bank, p: 0, t: 0, stalled: false, stallCount: 0,
+      pitchIn: 0, stallS: 0 });
     // turbulence: a few slow sines per axis with seeded phases (smooth, repeatable)
     let s = this.seed * 7919 + 13; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 * Math.PI;
     this.ph = Array.from({ length: 9 }, r);
@@ -152,12 +156,23 @@ export class InfluenceGlider {
     this.p += pd * h; this.phi = clamp(this.phi + this.p * h, -70, 70);
 
     // pitch: phugoid with a movable trim speed, lift collapsing below vStall
-    const vt = c.vTrim * (pitch >= 0 ? 1 - c.trimUp * pitch : 1 - c.trimDown * pitch);
+    // The trim follows the stick smoothly, the pull's lift is capped, and the stall only
+    // takes hold after the plane has stayed slow for stallDelay: brief slow moments in a
+    // swoop are forgiven, a held hard pull still gets there.
+    this.pitchIn += (pitch - this.pitchIn) * (1 - Math.exp(-h / Math.max(c.trimLag, 1e-3)));
+    const pin = this.pitchIn;
+    const vt = c.vTrim * (pin >= 0 ? 1 - c.trimUp * pin : 1 - c.trimDown * pin);
     const v = Math.max(this.v, 0.8), gm = this.gamma * D, ph = this.phi * D;
-    const liftF = 0.18 + 0.82 * smooth01(c.vStall - 1.1, c.vStall, v);
-    const lift = (v / vt) ** 2 * liftF;                              // lift / weight
+    // stallS builds while the plane is below vStall and drains only once it is clearly
+    // faster again; when it fills, the stall latches: lift collapses, the nose drops, and
+    // it holds until the plane has picked up speed.
     const wasStalled = this.stalled;
-    this.stalled = liftF < 0.6;
+    if (v < c.vStall) this.stallS = Math.min(1, this.stallS + h / c.stallDelay);
+    else if (v > c.vStall + 0.3) this.stallS = Math.max(0, this.stallS - h / 0.6);
+    if (this.stallS >= 1) this.stalled = true;
+    else if (this.stalled && v > c.vStall + 1) { this.stalled = false; this.stallS = 0; }
+    const liftF = this.stalled ? 0.25 : 1;
+    const lift = Math.min((v / vt) ** 2, c.maxLoad) * liftF;          // lift / weight
     if (this.stalled && !wasStalled) this.stallCount++;
     const drag = g / c.LD * (0.55 * lift + 0.45 * (v / c.vTrim) ** 2);
     this.v = clamp(this.v + (-g * Math.sin(gm) - drag) * h, 0.8, c.vMax);

@@ -37,7 +37,7 @@ const SLIDERS = [
   ['lookbackMs', 'Read velocity before lift', 0, 40, 1, 'ms'],
   ['stopMs', 'Still this long = drop', 20, 120, 5, 'ms'],
 ];
-const FLIGHT_KEY = 'dmj-paper-plane-flight-v2';   // bump when defaults change
+const FLIGHT_KEY = 'dmj-paper-plane-flight-v3';   // bump when defaults change
 const FLIGHT_SLIDERS = [
   ['influence', 'Model: 1 = influence, 0 = direct', 0, 1, 1, '', 'model'],
   ['authority', 'Influence: authority', 0, 2, 0.05, '×', 'inf'],
