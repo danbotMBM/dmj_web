@@ -256,6 +256,39 @@ async function openGames() {
   } catch (e) { list.innerHTML = `<p class="tt-bad">${esc(e.message)}</p>`; }
 }
 
+// ================================================================ leaderboard
+
+let boardTimer = 0, boardSeq = 0;
+function openBoard() {
+  showSheet("scr-board");
+  loadBoard();
+}
+async function loadBoard() {
+  const list = $("board-list"), q = $("board-q").value.trim(), seq = ++boardSeq;
+  if (!list.children.length) list.innerHTML = `<p class="tt-dim">Loading…</p>`;
+  try {
+    const { tanks } = await api(`/leaderboard${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+    if (seq !== boardSeq) return;
+    if (!tanks.length) { list.innerHTML = `<p class="tt-dim">${q ? `No players called “${esc(q)}”.` : "No tanks yet. Design one!"}</p>`; return; }
+    list.innerHTML = tanks.map((t) => {
+      const d = t.defense, n = d.w + d.l + d.d;
+      return `
+      <div class="tt-row-card${t.mine ? " tt-row-active" : ""}">
+        <span class="tt-rank">${t.rank}</span>
+        <div>
+          <p><b>${esc(t.tank)}</b> <span class="tt-small tt-dim">${esc(t.player)}${t.mine ? " (you)" : ""}</span></p>
+          ${tagsHtml(t.tags)}
+        </div>
+        <div class="tt-board-rec">
+          <b>${n ? `${Math.round(t.rate * 100)}%` : "–"}</b>
+          <span class="tt-small tt-dim">${n ? `${d.w}W ${d.l}L${d.d ? ` ${d.d}D` : ""}` : "untested"}</span>
+        </div>
+      </div>`;
+    }).join("");
+  } catch (e) { if (seq === boardSeq) list.innerHTML = `<p class="tt-bad">${esc(e.message)}</p>`; }
+}
+$("board-q").addEventListener("input", () => { clearTimeout(boardTimer); boardTimer = setTimeout(loadBoard, 250); });
+
 function when(iso) {
   const s = (Date.now() - new Date(iso)) / 1000;
   if (s < 60) return "just now";
@@ -360,7 +393,7 @@ function showVersus() {
       </div>
       <div class="tt-vs-badge">VS</div>
       <div class="tt-vs-side tt-vs-them">
-        <p class="tt-small">${o.preset ? "House tank" : "Another player's tank"}</p>
+        <p class="tt-small">${o.preset ? "House tank" : esc(o.owner || "Another player")}</p>
         <p class="tt-tank-name">${esc(o.name)}</p>
         ${tagsHtml(o.tags)}
         <p class="tt-small">${rate}</p>
@@ -391,7 +424,8 @@ function beginMatch(mode) {
   const mine = mode === "tactics" ? validate(me.active.tactics).tactics : null;
   game.ais = [mine ? new TacticsAI(mine, 0, o.seed) : null, new TacticsAI(o.t, 1, o.seed)];
   game.names = [mode === "tactics" ? me.active.name : (me?.name || "You"), o.name];
-  $("bar-opp-rate").textContent = o.winRate < 0 ? "new" : `${Math.round(o.winRate * 100)}% wins`;
+  const owner = o.preset ? "House tank" : (o.owner || "");
+  $("bar-opp-rate").textContent = [owner, o.winRate < 0 ? "new" : `${Math.round(o.winRate * 100)}% wins`].filter(Boolean).join(" · ");
   startPlaying();
 }
 
@@ -688,6 +722,7 @@ document.addEventListener("fullscreenchange", () => { if (game.s) requestAnimati
 $("btn-design").onclick = openWorkshop;
 $("btn-tanks").onclick = openTanks;
 $("btn-games").onclick = openGames;
+$("btn-board").onclick = openBoard;
 $("btn-settings").onclick = openSettings;
 $("home-player").onclick = openSettings;
 $("btn-battle").onclick = startBattle;

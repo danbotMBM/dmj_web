@@ -32,6 +32,7 @@ extraCss:
         <div class="tt-home-row">
           <button type="button" class="tt-pill" id="btn-tanks">My tanks</button>
           <button type="button" class="tt-pill" id="btn-games">Past battles</button>
+          <button type="button" class="tt-pill" id="btn-board">Leaderboard</button>
           <button type="button" class="tt-pill" id="btn-settings">Settings</button>
         </div>
       </div>
@@ -85,6 +86,17 @@ extraCss:
     <div class="tt-sheet-card">
       <header class="tt-sheet-head"><h2>Past battles</h2><button type="button" class="tt-x" data-close aria-label="Close">×</button></header>
       <div class="tt-list" id="games-list"></div>
+    </div>
+  </section>
+
+  <section class="tt-sheet" id="scr-board" hidden aria-label="Leaderboard">
+    <div class="tt-sheet-card">
+      <header class="tt-sheet-head"><h2>Leaderboard</h2><button type="button" class="tt-x" data-close aria-label="Close">×</button></header>
+      <p class="tt-small tt-dim">Every player's active tank, ranked by how it does when other players challenge it.</p>
+      <div class="tt-field-row tt-board-search">
+        <input type="search" id="board-q" placeholder="Search by player name" maxlength="40" autocomplete="off" aria-label="Search by player name">
+      </div>
+      <div class="tt-list" id="board-list"></div>
     </div>
   </section>
 

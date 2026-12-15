@@ -342,6 +342,7 @@ func handleTTActivate(w http.ResponseWriter, r *http.Request) {
 type ttOpponent struct {
 	Opp     string          `json:"opp"` // t:<id> or p:<key>
 	Name    string          `json:"name"`
+	Owner   string          `json:"owner,omitempty"` // the player's name, for player tanks
 	Tags    []string        `json:"tags"`
 	Record  ttRecord        `json:"record"`
 	WinRate float64         `json:"winRate"` // -1 when it hasn't fought yet
@@ -393,8 +394,9 @@ func handleTTOpponent(w http.ResponseWriter, r *http.Request) {
 	} else {
 		id, _ := strconv.ParseInt(strings.TrimPrefix(pick, "t:"), 10, 64)
 		var tags, tactics string
-		if err := db.QueryRow(`SELECT name, COALESCE(tags,''), tactics FROM tt_builds WHERE id = ?`, id).
-			Scan(&o.Name, &tags, &tactics); err != nil {
+		if err := db.QueryRow(`SELECT b.name, COALESCE(b.tags,''), b.tactics, COALESCE(p.name,'')
+			FROM tt_builds b LEFT JOIN tt_players p ON p.id = b.player_id WHERE b.id = ?`, id).
+			Scan(&o.Name, &tags, &tactics, &o.Owner); err != nil {
 			ttError(w, http.StatusInternalServerError, "Couldn't find an opponent.")
 			return
 		}
@@ -618,7 +620,67 @@ func handleTTGame(w http.ResponseWriter, r *http.Request) {
 	ttJSON(w, g)
 }
 
+// ---------------------------------------------------------------- leaderboard
+
+type ttBoardRow struct {
+	Rank    int      `json:"rank"`
+	Player  string   `json:"player"`
+	Tank    string   `json:"tank"`
+	Tags    []string `json:"tags"`
+	Defense ttRecord `json:"defense"` // battles it fought as someone else's opponent
+	Rate    float64  `json:"rate"`    // defensive win rate, -1 when it hasn't defended yet
+	Mine    bool     `json:"mine,omitempty"`
+}
+
+// handleTTLeaderboard lists every player's active tank, ranked by how well it
+// defends: wins as an opponent first, then win rate. ?q= filters by player name.
+func handleTTLeaderboard(w http.ResponseWriter, r *http.Request) {
+	player, db, ok := ttPlayer(w, r)
+	if !ok {
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len(q) > 40 {
+		q = q[:40]
+	}
+	like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.ToLower(q)) + "%"
+	rows, err := db.Query(`
+		WITH board AS (
+			SELECT p.id AS pid, p.name AS player, b.name AS tank, COALESCE(b.tags,'') AS tags,
+				COALESCE(SUM(g.result = 'loss'), 0) AS w,
+				COALESCE(SUM(g.result = 'win'), 0) AS l,
+				COALESCE(SUM(g.result = 'draw'), 0) AS d
+			FROM tt_players p
+			JOIN tt_builds b ON b.id = p.active_tank AND b.status = 'ok' AND b.first_word != ''
+			LEFT JOIN tt_games g ON g.opp = 't:' || b.id
+			GROUP BY p.id
+		), ranked AS (
+			SELECT *, RANK() OVER (ORDER BY w DESC, CAST(w AS REAL) / MAX(1, w + l + d) DESC, l ASC) AS rnk FROM board
+		)
+		SELECT rnk, pid, player, tank, tags, w, l, d FROM ranked
+		WHERE LOWER(player) LIKE ? ESCAPE '\'
+		ORDER BY rnk, tank LIMIT 100`, like)
+	if err != nil {
+		ttError(w, http.StatusInternalServerError, "Couldn't load the leaderboard.")
+		return
+	}
+	defer rows.Close()
+	out := []ttBoardRow{}
+	for rows.Next() {
+		var row ttBoardRow
+		var pid, tags string
+		if rows.Scan(&row.Rank, &pid, &row.Player, &row.Tank, &tags, &row.Defense.W, &row.Defense.L, &row.Defense.D) != nil {
+			continue
+		}
+		row.Tags, row.Rate, row.Mine = ttSplitTags(tags), row.Defense.rate(), pid == player
+		out = append(out, row)
+	}
+	ttJSON(w, map[string]any{"tanks": out})
+}
+
 func registerTankTacticsPlayRoutes() {
+	http.HandleFunc("/tank-tactics/leaderboard", cors(handleTTLeaderboard))
+	registerRoute("GET", "/tank-tactics/leaderboard", "Every player's active tank and its defensive record (?q= player name)")
 	http.HandleFunc("/tank-tactics/me", cors(handleTTMe))
 	registerRoute("GET", "/tank-tactics/me", "Tank Tactics player: name, streak, record, active tank (X-Player-ID)")
 	registerRoute("POST", "/tank-tactics/me", "Rename the Tank Tactics player")
