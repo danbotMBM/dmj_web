@@ -23,11 +23,13 @@
     <meta name="twitter:title" content="{{ title or site.name }}">
     <meta name="twitter:description" content="{{ metaDescription }}">
 
-    <link rel="stylesheet" href="/gitlab_md.css">
-    <link rel="stylesheet" href="/mainStyle.css">
-    <link rel="stylesheet" href="/header.css">
+    {#- Module imports of /utils.js resolve to the current version, not a cached one. #}
+    <script type="importmap">{ "imports": { "/utils.js": "{{ '/utils.js' | v }}" } }</script>
+    <link rel="stylesheet" href="{{ '/gitlab_md.css' | v }}">
+    <link rel="stylesheet" href="{{ '/mainStyle.css' | v }}">
+    <link rel="stylesheet" href="{{ '/header.css' | v }}">
     {%- for href in extraCss %}
-    <link rel="stylesheet" href="{{ href }}">
+    <link rel="stylesheet" href="{{ href | v }}">
     {%- endfor %}
     {% block head %}{% endblock %}
 </head>
@@ -36,10 +38,10 @@
     {% include "partials/header.njk" %}
     {% block content %}{{ content | safe }}{% endblock %}
     {%- for s in scripts %}
-    <script {% if s.module %}type="module" {% endif %}src="{{ s.src }}"></script>
+    <script {% if s.module %}type="module" {% endif %}src="{{ s.src | v }}"></script>
     {%- endfor %}
     {% block scripts %}{% endblock %}
-    <script type="module" src="/analytics.js"></script>
+    <script type="module" src="{{ '/analytics.js' | v }}"></script>
 </body>
 
 </html>

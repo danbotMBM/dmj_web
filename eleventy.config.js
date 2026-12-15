@@ -4,7 +4,26 @@
 // (CSS, JS, photos, sim data, videos) living alongside the Go backend. Eleventy
 // turns the .njk / .md pages into HTML using a shared layout + header partial,
 // and passthrough-copies every static asset into _site/ untouched.
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+
 module.exports = function (eleventyConfig) {
+  // Cache busting: "/games/metro/metro.js" | v  ->  "/games/metro/metro.js?v=1a2b3c4d"
+  // (hash of the file's contents). A page then always loads the scripts and
+  // styles it was built with, never a stale copy from the browser cache.
+  const hashes = new Map();
+  eleventyConfig.addFilter("v", (url) => {
+    if (!hashes.has(url)) {
+      const file = path.join(__dirname, url.replace(/^\//, ""));
+      const hash = crypto.createHash("md5").update(fs.readFileSync(file)).digest("hex").slice(0, 10);
+      hashes.set(url, `${url}?v=${hash}`);
+    }
+    return hashes.get(url);
+  });
+  // Clear between --serve rebuilds so edited files get a new hash.
+  eleventyConfig.on("eleventy.before", () => hashes.clear());
+
   // Some assets we ship are gitignored (e.g. *.mp4 videos), so we can't let
   // Eleventy use .gitignore to decide what to include. We manage ignores
   // ourselves via .eleventyignore instead. (node_modules is always ignored.)

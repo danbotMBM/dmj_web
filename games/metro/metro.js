@@ -1,6 +1,19 @@
 import { API_BASE, setPlayerId, bindRevealButton } from "/utils.js";
 import { PAGE, MAP_AREA, LINES, STATIONS } from "./stations.js";
 
+// A browser can still have the previous version of this page cached while
+// fetching this newer script. That old page lacks the elements this script
+// needs, so reload once to get the current page instead of breaking.
+const STALE_KEY = "dmj-metro-stale-reload";
+if (!document.getElementById("map") || !document.getElementById("share")) {
+    if (!sessionStorage.getItem(STALE_KEY)) {
+        sessionStorage.setItem(STALE_KEY, "1");
+        location.reload();
+    }
+    throw new Error("Metro List: cached page is out of date");
+}
+sessionStorage.removeItem(STALE_KEY);
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 const VISITED_KEY = "dmj-metro-visited";
 const PLAYER_KEY = "dmj-player-id"; // shared with The Daily Board

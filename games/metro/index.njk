@@ -17,14 +17,19 @@ description: "Check off every Washington DC Metro station you've ridden to. A fu
     <meta property="og:description" content="{{ description }}">
     <meta property="og:url" content="{{ site.url }}{{ page.url }}">
     <meta property="og:site_name" content="{{ site.name }}">
-    <link rel="stylesheet" href="/games/metro/metro.css">
-    <link rel="preload" href="/games/metro/map.svg" as="image" type="image/svg+xml">
+    {#- Versioned URLs, so a cached copy of an older script can never be mixed with this page. #}
+    <script type="importmap">{ "imports": {
+        "/utils.js": "{{ '/utils.js' | v }}",
+        "/games/metro/stations.js": "{{ '/games/metro/stations.js' | v }}"
+    } }</script>
+    <link rel="stylesheet" href="{{ '/games/metro/metro.css' | v }}">
+    <link rel="preload" href="{{ '/games/metro/map.svg' | v }}" as="image" type="image/svg+xml">
 </head>
 
 <body>
     <div id="viewport" role="application" aria-label="Washington Metrorail map. Tap a station to mark it visited.">
         <div id="stage">
-            <img id="map" src="/games/metro/map.svg" width="1080" height="1312" alt="" draggable="false" decoding="async">
+            <img id="map" src="{{ '/games/metro/map.svg' | v }}" width="1080" height="1312" alt="" draggable="false" decoding="async">
             <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
         </div>
     </div>
@@ -81,8 +86,8 @@ description: "Check off every Washington DC Metro station you've ridden to. A fu
         </div>
     </div>
 
-    <script type="module" src="/games/metro/metro.js"></script>
-    <script type="module" src="/analytics.js"></script>
+    <script type="module" src="{{ '/games/metro/metro.js' | v }}"></script>
+    <script type="module" src="{{ '/analytics.js' | v }}"></script>
 </body>
 
 </html>
