@@ -1,4 +1,4 @@
-import { API_BASE } from "/utils.js";
+import { API_BASE, setPlayerId, bindRevealButton } from "/utils.js";
 import { MAP_URL, PAGE, MAP_AREA, LINES, STATIONS } from "./stations.js";
 
 const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build";
@@ -188,9 +188,29 @@ async function loadMap() {
 
 // When zoomed past the base render's resolution, re-render just the visible
 // part of the PDF at full screen resolution so the map stays crisp.
+//
+// While the map is moving, the stage is a GPU layer (.moving → will-change)
+// so each frame only re-composites it; any detail render in flight is
+// cancelled, since it would block the main thread and be stale anyway.
+// Once everything has stopped (no fingers down, no glide), the layer is
+// released so it re-rasterizes crisply, then the detail render runs.
 function scheduleDetail() {
+    stage.classList.add("moving");
+    if (detailTask) {
+        detailTask.cancel();
+        detailTask = null;
+    }
     clearTimeout(detailTimer);
-    detailTimer = setTimeout(renderDetail, 160);
+    detailTimer = setTimeout(settle, 160);
+}
+
+function settle() {
+    if (pointers.size || motion) {
+        detailTimer = setTimeout(settle, 160);
+        return;
+    }
+    stage.classList.remove("moving");
+    renderDetail();
 }
 
 async function renderDetail() {
@@ -207,7 +227,7 @@ async function renderDetail() {
     if (x1 <= x0 || y1 <= y0) return;
 
     const pw = Math.ceil((x1 - x0) * scale), ph = Math.ceil((y1 - y0) * scale);
-    if (pw * ph > 5e7) return; // safety cap
+    if (pw * ph > 1.6e7) return; // stay under iOS Safari's ~16.7M-pixel canvas limit
 
     if (detailTask) detailTask.cancel();
     const off = document.createElement("canvas");
@@ -258,16 +278,24 @@ function viewSize() {
     return { w: viewportEl.clientWidth || innerWidth, h: viewportEl.clientHeight || innerHeight };
 }
 
-function clampCam() {
+// Allowed translation range at scale s: keep at least half the screen
+// covered by the map.
+function bounds(s = cam.s) {
     const { w, h } = viewSize();
-    cam.s = Math.min(maxS, Math.max(minS, cam.s));
-    // Keep at least half the screen covered by the map.
-    cam.tx = Math.min(w / 2, Math.max(w / 2 - PAGE.w * cam.s, cam.tx));
-    cam.ty = Math.min(h / 2, Math.max(h / 2 - PAGE.h * cam.s, cam.ty));
+    return { minX: w / 2 - PAGE.w * s, maxX: w / 2, minY: h / 2 - PAGE.h * s, maxY: h / 2, w, h };
 }
 
-function applyCamera() {
-    clampCam();
+function clampCam() {
+    cam.s = Math.min(maxS, Math.max(minS, cam.s));
+    const b = bounds();
+    cam.tx = Math.min(b.maxX, Math.max(b.minX, cam.tx));
+    cam.ty = Math.min(b.maxY, Math.max(b.minY, cam.ty));
+}
+
+// clamp = false lets touch gestures and momentum go past the edges (they
+// rubber-band and spring back themselves).
+function applyCamera(clamp = true) {
+    if (clamp) clampCam();
     stage.style.transform = `translate(${cam.tx}px, ${cam.ty}px) scale(${cam.s})`;
     scheduleDetail();
 }
@@ -284,6 +312,7 @@ function fitAll() {
 }
 
 function zoomAt(sx, sy, factor) {
+    stopMotion();
     const px = (sx - cam.tx) / cam.s, py = (sy - cam.ty) / cam.s;
     cam.s = Math.min(maxS, Math.max(minS, cam.s * factor));
     cam.tx = sx - px * cam.s;
@@ -293,6 +322,7 @@ function zoomAt(sx, sy, factor) {
 
 let anim = null;
 function flyTo(x, y, s) {
+    stopMotion();
     cancelAnimationFrame(anim);
     const { w, h } = viewSize();
     const from = { s: cam.s, cx: (w / 2 - cam.tx) / cam.s, cy: (h / 2 - cam.ty) / cam.s };
@@ -322,6 +352,187 @@ function focusStation(id) {
     setTimeout(() => pulse(id), 400);
 }
 
+// Stations near a screen point, nearest first. `slop` is the forgiveness
+// radius in screen pixels, so fingers can hit markers only a few px wide.
+function stationsNear(sx, sy, slop) {
+    const px = (sx - cam.tx) / cam.s, py = (sy - cam.ty) / cam.s;
+    const r = slop / cam.s;
+    const hits = [];
+    for (const [id, s] of Object.entries(STATIONS)) {
+        const dist = Math.hypot(s.x - px, s.y - py);
+        if (dist <= Math.max(r, s.d / 2 + 2)) hits.push({ id, dist, onMarker: dist <= s.d / 2 + 2 });
+    }
+    return hits.sort((a, b) => a.dist - b.dist);
+}
+
+// A tap toggles the station under it. If a fat-finger tap lands between
+// several stations, zoom in on that spot instead of guessing.
+function handleTap(sx, sy, pointerType) {
+    const touch = pointerType !== "mouse";
+    const hits = stationsNear(sx, sy, touch ? 22 : 10);
+    if (!hits.length) {
+        if (touch) handleDoubleTap(sx, sy);
+        return;
+    }
+    lastTap = null;
+    const best = hits[0];
+    const ambiguous = hits.length > 1 && !best.onMarker && hits[1].dist < best.dist * 1.8;
+    if (ambiguous) {
+        const px = (sx - cam.tx) / cam.s, py = (sy - cam.ty) / cam.s;
+        flyTo(px, py, Math.min(maxS, cam.s * 2.5));
+        return;
+    }
+    toggleVisited(best.id);
+    if (state.visited.has(best.id)) pulse(best.id);
+}
+
+// Touch double-tap on empty map zooms in (mobile browsers don't send
+// dblclick with touch-action: none).
+let lastTap = null;
+let lastTouchAt = 0;
+function handleDoubleTap(sx, sy) {
+    const now = performance.now();
+    if (lastTap && now - lastTap.t < 320 && Math.hypot(sx - lastTap.x, sy - lastTap.y) < 30) {
+        lastTap = null;
+        const px = (sx - cam.tx) / cam.s, py = (sy - cam.ty) / cam.s;
+        flyTo(px, py, Math.min(maxS, cam.s * 2));
+    } else {
+        lastTap = { x: sx, y: sy, t: now };
+    }
+}
+
+// ===================================================================
+// Touch physics, iOS style: drags follow the finger 1:1, resist past the
+// edges (rubber band), and a flick keeps gliding at the speed it was
+// released, decelerating like a UIScrollView. Overshoot springs back.
+// ===================================================================
+
+const DECEL = 0.998;         // velocity kept per ms (UIScrollView "normal")
+const SPRING_W = 0.014;      // bounce-back spring, rad/ms (critically damped)
+const MAX_V = 8;             // px/ms cap on fling speed
+let motion = null;           // { vx, vy, fx, fy, sTarget }
+let motionRaf = null;
+let motionLast = 0;
+
+function stopMotion() {
+    cancelAnimationFrame(motionRaf);
+    motionRaf = null;
+    motion = null;
+}
+
+// Move x by d inside [min, max]; whatever goes past the edge is damped,
+// harder the further out it already is (k sets how stiff).
+function resistMove(x, d, min, max, k) {
+    if (d > 0 && x + d > max) {
+        const inside = Math.max(0, max - x);
+        const base = x + inside;
+        return base + (d - inside) * 0.55 / (1 + (base - max) / k);
+    }
+    if (d < 0 && x + d < min) {
+        const inside = Math.min(0, min - x);
+        const base = x + inside;
+        return base + (d - inside) * 0.55 / (1 + (min - base) / k);
+    }
+    return x + d;
+}
+
+function panBy(dx, dy) {
+    const b = bounds();
+    cam.tx = resistMove(cam.tx, dx, b.minX, b.maxX, b.w * 0.12);
+    cam.ty = resistMove(cam.ty, dy, b.minY, b.maxY, b.h * 0.12);
+}
+
+// Pinch zoom about a screen point, rubber-banding past min/max zoom.
+function scaleAt(sx, sy, factor) {
+    const px = (sx - cam.tx) / cam.s, py = (sy - cam.ty) / cam.s;
+    const ls = resistMove(Math.log(cam.s), Math.log(factor), Math.log(minS), Math.log(maxS), 0.12);
+    cam.s = Math.exp(ls);
+    cam.tx = sx - px * cam.s;
+    cam.ty = sy - py * cam.s;
+}
+
+// One axis of the glide: friction inside the bounds, a critically damped
+// spring once outside. Returns true while still moving.
+function stepAxis(pos, v, min, max, dt) {
+    const out = pos > max ? pos - max : pos < min ? pos - min : 0;
+    if (out) {
+        v += (-SPRING_W * SPRING_W * out - 2 * SPRING_W * v) * dt;
+        pos += v * dt;
+        const nowOut = pos > max ? pos - max : pos < min ? pos - min : 0;
+        if (Math.abs(nowOut) < 0.3 && Math.abs(v) < 0.02) return { pos: out > 0 ? max : min, v: 0, moving: false };
+        // Crossing back inside the edge ends the bounce rather than sailing on.
+        if (!nowOut || Math.sign(nowOut) !== Math.sign(out)) return { pos: out > 0 ? max : min, v: 0, moving: false };
+        return { pos, v, moving: true };
+    }
+    v *= Math.pow(DECEL, dt);
+    pos += v * dt;
+    return { pos, v, moving: Math.abs(v) > 0.01 || pos > max || pos < min };
+}
+
+function motionFrame(now) {
+    let left = Math.min(64, now - motionLast);
+    motionLast = now;
+    let moving = false;
+    while (left > 0) {
+        const dt = Math.min(4, left);
+        left -= dt;
+        moving = false;
+        if (motion.sTarget) {
+            // Ease an over/under-zoom back into range about the pinch focus.
+            const ls = Math.log(cam.s), lt = Math.log(motion.sTarget);
+            const next = Math.abs(lt - ls) < 0.0005 ? lt : ls + (lt - ls) * (1 - Math.exp(-dt / 70));
+            const px = (motion.fx - cam.tx) / cam.s, py = (motion.fy - cam.ty) / cam.s;
+            cam.s = Math.exp(next);
+            cam.tx = motion.fx - px * cam.s;
+            cam.ty = motion.fy - py * cam.s;
+            if (next === lt) motion.sTarget = null;
+            else moving = true;
+        }
+        const b = bounds();
+        const x = stepAxis(cam.tx, motion.vx, b.minX, b.maxX, dt);
+        const y = stepAxis(cam.ty, motion.vy, b.minY, b.maxY, dt);
+        cam.tx = x.pos; motion.vx = x.v;
+        cam.ty = y.pos; motion.vy = y.v;
+        moving = moving || x.moving || y.moving;
+    }
+    applyCamera(false);
+    if (moving) motionRaf = requestAnimationFrame(motionFrame);
+    else { motion = null; motionRaf = null; applyCamera(); }
+}
+
+function startMotion(vx, vy, fx, fy, zoomTo = null) {
+    stopMotion();
+    const sp = Math.hypot(vx, vy);
+    if (sp > MAX_V) { vx *= MAX_V / sp; vy *= MAX_V / sp; }
+    const sTarget = zoomTo ?? (cam.s > maxS ? maxS : cam.s < minS ? minS : null);
+    motion = { vx, vy, fx, fy, sTarget };
+    motionLast = performance.now();
+    motionRaf = requestAnimationFrame(motionFrame);
+}
+
+// Recent positions of the gesture's centroid, for the release velocity.
+let samples = [];
+function sample(x, y) {
+    const t = performance.now();
+    samples.push({ t, x, y });
+    while (samples.length > 2 && t - samples[0].t > 100) samples.shift();
+}
+function releaseVelocity() {
+    const now = performance.now();
+    const recent = samples.filter(p => now - p.t <= 100);
+    if (recent.length < 2) return { vx: 0, vy: 0 };
+    const a = recent[0], b = recent[recent.length - 1];
+    // Finger held still before lifting: no fling.
+    if (now - b.t > 60 || b.t - a.t < 8) return { vx: 0, vy: 0 };
+    return { vx: (b.x - a.x) / (b.t - a.t), vy: (b.y - a.y) / (b.t - a.t) };
+}
+
+function centroid() {
+    let x = 0, y = 0;
+    for (const p of pointers.values()) { x += p.x; y += p.y; }
+    return { x: x / pointers.size, y: y / pointers.size };
+}
+
 // Pointer handling: one finger pans, two pinch-zoom, a still tap toggles.
 const pointers = new Map();
 let tap = null;
@@ -329,15 +540,25 @@ let pinch = null;
 
 viewportEl.addEventListener("pointerdown", e => {
     cancelAnimationFrame(anim);
+    // A touch that catches a gliding map just stops it (like iOS): it
+    // shouldn't also count as a tap on a station.
+    const caught = !!motion && Math.hypot(motion.vx, motion.vy) > 0.05;
+    if (motion) {
+        stopMotion();
+        applyCamera(false);
+    }
+    if (e.pointerType !== "mouse") lastTouchAt = performance.now();
     viewportEl.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    samples = [];
     if (pointers.size === 1) {
-        const hit = e.target.closest && e.target.closest("[data-id]");
-        tap = { id: hit ? hit.dataset.id : null, x: e.clientX, y: e.clientY, moved: false };
+        tap = { x: e.clientX, y: e.clientY, moved: false, caught };
     } else {
         tap = null;
         pinch = null;
     }
+    const c = centroid();
+    sample(c.x, c.y);
 });
 
 viewportEl.addEventListener("pointermove", e => {
@@ -346,12 +567,13 @@ viewportEl.addEventListener("pointermove", e => {
     const cur = { x: e.clientX, y: e.clientY };
 
     if (pointers.size === 1) {
-        if (tap && Math.hypot(cur.x - tap.x, cur.y - tap.y) > 6) tap.moved = true;
+        pointers.set(e.pointerId, cur);
+        if (tap && Math.hypot(cur.x - tap.x, cur.y - tap.y) > (e.pointerType === "mouse" ? 6 : 10)) tap.moved = true;
         if (!tap || tap.moved) {
-            cam.tx += cur.x - prev.x;
-            cam.ty += cur.y - prev.y;
-            applyCamera();
+            panBy(cur.x - prev.x, cur.y - prev.y);
+            applyCamera(false);
         }
+        sample(cur.x, cur.y);
         viewportEl.classList.toggle("dragging", !!(tap && tap.moved));
     } else if (pointers.size === 2) {
         pointers.set(e.pointerId, cur);
@@ -359,28 +581,41 @@ viewportEl.addEventListener("pointermove", e => {
         const dist = Math.hypot(a.x - b.x, a.y - b.y);
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         if (pinch) {
-            cam.tx += mid.x - pinch.mid.x;
-            cam.ty += mid.y - pinch.mid.y;
-            zoomAt(mid.x, mid.y, dist / pinch.dist);
+            panBy(mid.x - pinch.mid.x, mid.y - pinch.mid.y);
+            scaleAt(mid.x, mid.y, dist / pinch.dist);
+            applyCamera(false);
         }
         pinch = { dist, mid };
-        return;
+        sample(mid.x, mid.y);
+    } else {
+        pointers.set(e.pointerId, cur);
     }
-    pointers.set(e.pointerId, cur);
 });
 
 function endPointer(e) {
     if (!pointers.has(e.pointerId)) return;
+    const wasPinch = pointers.size >= 2;
+    const focus = centroid();
+    const v = releaseVelocity();
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
-    if (e.type === "pointerup" && tap && !tap.moved && tap.id && pointers.size === 0) {
-        toggleVisited(tap.id);
-        if (state.visited.has(tap.id)) pulse(tap.id);
+    samples = [];
+    if (pointers.size) {
+        // Finger count changed: restart velocity tracking from here.
+        const c = centroid();
+        sample(c.x, c.y);
+        return;
     }
-    if (pointers.size === 0) {
-        tap = null;
-        viewportEl.classList.remove("dragging");
+    if (e.type === "pointerup" && tap && !tap.moved && !tap.caught) {
+        handleTap(tap.x, tap.y, e.pointerType);
     }
+    // Glide on (or spring back if past an edge / zoom limit).
+    const flung = tap ? tap.moved : true;
+    startMotion(flung && !wasPinch ? v.vx : flung ? v.vx * 0.6 : 0,
+                flung && !wasPinch ? v.vy : flung ? v.vy * 0.6 : 0,
+                focus.x, focus.y);
+    tap = null;
+    viewportEl.classList.remove("dragging");
 }
 viewportEl.addEventListener("pointerup", endPointer);
 viewportEl.addEventListener("pointercancel", endPointer);
@@ -388,15 +623,28 @@ viewportEl.addEventListener("pointercancel", endPointer);
 viewportEl.addEventListener("wheel", e => {
     e.preventDefault();
     const k = e.deltaMode === 1 ? 0.05 : 0.0015;
-    zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * k));
+    const factor = Math.exp(-e.deltaY * k);
+    // Trackpad pinch (ctrlKey) is already continuous: follow it directly.
+    if (e.ctrlKey) {
+        zoomAt(e.clientX, e.clientY, factor);
+        return;
+    }
+    // Mouse wheel notches: glide toward the new zoom instead of jumping,
+    // stacking quick notches onto the zoom already in flight.
+    const from = motion && motion.sTarget ? motion.sTarget : cam.s;
+    const target = Math.min(maxS, Math.max(minS, from * factor));
+    startMotion(0, 0, e.clientX, e.clientY, target);
 }, { passive: false });
 
 viewportEl.addEventListener("dblclick", e => {
-    if (e.target.closest && e.target.closest("[data-id]")) return;
+    if (performance.now() - lastTouchAt < 800) return; // touch handled above
+    if (stationsNear(e.clientX, e.clientY, 10).length) return;
     zoomAt(e.clientX, e.clientY, 2);
 });
 
 addEventListener("resize", applyCamera);
+// iOS Safari: stop pinches on the buttons/panel from zooming the whole page.
+document.addEventListener("gesturestart", e => e.preventDefault());
 
 // ===================================================================
 // Search
@@ -478,7 +726,11 @@ function refreshSearchResults() {
         });
 
         li.append(dots, name, check);
-        li.addEventListener("click", () => focusStation(id));
+        li.addEventListener("click", () => {
+            // On touch screens, drop the keyboard so the map is visible.
+            if (matchMedia("(pointer: coarse)").matches) searchInput.blur();
+            focusStation(id);
+        });
         li.addEventListener("mouseenter", () => setActive(i));
         resultsEl.appendChild(li);
     });
@@ -560,7 +812,7 @@ function setStatus(msg, kind = "") {
 
 function openPanel() {
     renderProgress();
-    document.getElementById("player-id").textContent = playerId;
+    setPlayerId(document.getElementById("player-id"), playerId);
     document.getElementById("sync-input").value = "";
     setStatus("");
     panel.classList.remove("hidden");
@@ -575,6 +827,8 @@ document.getElementById("panel-close").addEventListener("click", closePanel);
 panel.addEventListener("click", e => { if (e.target === panel) closePanel(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && isPanelOpen()) closePanel(); });
 
+bindRevealButton(document.getElementById("player-id"), document.getElementById("reveal-id"));
+
 document.getElementById("copy-id").addEventListener("click", async () => {
     try {
         await navigator.clipboard.writeText(playerId);
@@ -587,7 +841,7 @@ document.getElementById("copy-id").addEventListener("click", async () => {
 function adoptId(id) {
     playerId = id;
     try { localStorage.setItem(PLAYER_KEY, id); } catch (e) { /* ignore */ }
-    document.getElementById("player-id").textContent = playerId;
+    setPlayerId(document.getElementById("player-id"), playerId);
 }
 
 document.getElementById("sync-btn").addEventListener("click", async () => {
