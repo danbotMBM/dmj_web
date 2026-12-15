@@ -153,12 +153,110 @@ function svgEl(tag, attrs, parent) {
 
 const stationEls = {};
 const fxLayer = svgEl("g", { class: "fx" });
+const overlayDefs = svgEl("defs", {}, overlay);
+
+// ---- Gleam: a white bar sweeps across each visited station's gold dot now
+// and then. Every station keeps its own steady rhythm, a different one from
+// its neighbours (like Christmas lights whose bulbs blink at different rates),
+// so the gleams wander across the map instead of flashing together.
+// Each station's period and sweep time come from a wide, flat normal
+// distribution (mean, spread), clamped so no station is absurdly fast or slow.
+const GLEAM_PERIOD = { mean: 6000, sd: 1800, min: 3000, max: 10000 };
+const GLEAM_SWEEP = { mean: 1200, sd: 250, min: 700, max: 1800 };
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const gleams = {}; // id -> { bar, dist, anim }
+
+// Stable pseudo-random numbers per station (FNV-1a), so a station's rhythm
+// is the same on every visit.
+function stationRandom(id, salt) {
+    let h = 2166136261;
+    for (const ch of salt + id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return (h >>> 0) / 4294967296;
+}
+
+// Ray sets, in units of the dot's radius: a wide ray, then thinner ones
+// trailing it. About 40% of stations get 1 ray, 50% get 2 and 10% get 3.
+const GLEAM_RAYS = [
+    [{ w: 0.5, gap: 0 }],
+    [{ w: 0.5, gap: 0 }, { w: 0.2, gap: 0.28 }],
+    [{ w: 0.45, gap: 0 }, { w: 0.2, gap: 0.24 }, { w: 0.12, gap: 0.2 }],
+];
+const GLEAM_RAY_ODDS = [0.4, 0.5, 0.1];
+const GLEAM_GAP_SCALE = { mean: 1, sd: 0.35, min: 0.4, max: 1.9 };
+function gleamRayCount(id) {
+    let u = stationRandom(id, "rays");
+    for (let i = 0; i < GLEAM_RAY_ODDS.length; i++) {
+        if ((u -= GLEAM_RAY_ODDS[i]) < 0) return i + 1;
+    }
+    return 1;
+}
+
+// Normally distributed value per station (Box-Muller over two stable hashes).
+function stationNormal(id, salt, { mean, sd, min, max }) {
+    const u1 = Math.max(stationRandom(id, salt + "-a"), 1e-9), u2 = stationRandom(id, salt + "-b");
+    const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    return Math.min(max, Math.max(min, mean + z * sd));
+}
+
+function addGleam(g, id, s) {
+    const R = s.d / 2 + 0.6;
+    const clipId = "gleam-clip-" + id;
+    const clip = svgEl("clipPath", { id: clipId }, overlayDefs);
+    svgEl("circle", { cx: s.x, cy: s.y, r: R }, clip);
+    const slant = R * 0.9;
+    const wrap = svgEl("g", { class: "gleam", "clip-path": `url(#${clipId})` }, g);
+    // Slanted rays of light that start just left of the dot (clipped away, so
+    // invisible) and sweep right. Each station gets its own number of rays.
+    // The gaps between rays vary too, each scaled by its own factor.
+    const rays = GLEAM_RAYS[gleamRayCount(id) - 1].map((r, i) => ({
+        w: R * r.w,
+        gap: R * r.gap * stationNormal(id, "gap" + i, GLEAM_GAP_SCALE),
+    }));
+    const total = rays.reduce((t, r) => t + r.gap + r.w, 0);
+    const bar = svgEl("g", { class: "gleam-bar" }, wrap);
+    let x = s.x - R - total - slant;
+    const top = s.y - R, bottom = s.y + R;
+    for (const r of rays) {
+        x += r.gap;
+        svgEl("polygon", { points: `${x},${bottom} ${x + slant},${top} ${x + slant + r.w},${top} ${x + r.w},${bottom}` }, bar);
+        x += r.w;
+    }
+    gleams[id] = { bar, dist: R * 2 + total + slant, anim: null };
+}
+
+function setGleam(id, on) {
+    const gl = gleams[id];
+    if (!gl) return;
+    on = on && !reduceMotion.matches;
+    if (on && !gl.anim) {
+        const period = stationNormal(id, "period", GLEAM_PERIOD);
+        // Each station's bar also crosses at its own speed.
+        const sweepMs = stationNormal(id, "sweep", GLEAM_SWEEP);
+        const sweep = sweepMs / period;
+        const done = `translateX(${gl.dist}px)`;
+        gl.anim = gl.bar.animate([
+            { transform: "translateX(0)", offset: 0, easing: "cubic-bezier(.45,0,.55,1)" },
+            { transform: done, offset: sweep },
+            { transform: done, offset: 1 },
+        ], { duration: period, iterations: Infinity, iterationStart: stationRandom(id, "phase") });
+    } else if (!on && gl.anim) {
+        gl.anim.cancel();
+        gl.anim = null;
+    }
+}
+reduceMotion.addEventListener?.("change", () => {
+    for (const id of Object.keys(gleams)) {
+        setGleam(id, false);
+        setGleam(id, state.visited.has(id));
+    }
+});
 
 function renderOverlay() {
     for (const [id, s] of Object.entries(STATIONS)) {
         const g = svgEl("g", { class: "station", "data-id": id }, overlay);
         svgEl("circle", { cx: s.x, cy: s.y, r: Math.max(10, s.d / 2 + 4), class: "hit" }, g);
         svgEl("circle", { cx: s.x, cy: s.y, r: s.d / 2 + 0.6, class: "mark" }, g);
+        addGleam(g, id, s);
         svgEl("title", {}, g).textContent = s.name;
         stationEls[id] = g;
     }
@@ -226,6 +324,7 @@ function settle() {
 function refreshStation(id) {
     const on = state.visited.has(id);
     stationEls[id].classList.toggle("visited", on);
+    setGleam(id, on);
 }
 
 function refreshCounts() {

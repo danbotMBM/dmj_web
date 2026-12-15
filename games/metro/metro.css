@@ -67,6 +67,10 @@ html, body {
 /* Its own GPU layer, so pans and zooms only re-composite. metro.js drops and
    re-adds the class to redraw it sharp after a big zoom change. */
 #stage.layer { will-change: transform; }
+/* The station overlay gets its own layer too, so the gleam animations only
+   repaint the dots, never the map underneath. Dropped and re-added together
+   with the stage's when it's redrawn after a big zoom. */
+#stage.layer #overlay { will-change: transform; }
 #stage img, #stage svg {
     position: absolute;
     top: 0;
@@ -74,6 +78,8 @@ html, body {
 }
 #map { pointer-events: none; user-select: none; -webkit-user-drag: none; }
 #overlay { overflow: visible; }
+.gleam { pointer-events: none; }
+.gleam-bar { fill: #fff; opacity: 0.85; }
 
 .station { cursor: pointer; }
 .station .hit { fill: transparent; }
