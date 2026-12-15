@@ -18,17 +18,17 @@ description: "Check off every Washington DC Metro station you've ridden to. A fu
     <meta property="og:url" content="{{ site.url }}{{ page.url }}">
     <meta property="og:site_name" content="{{ site.name }}">
     <link rel="stylesheet" href="/games/metro/metro.css">
+    <link rel="preload" href="/games/metro/map.svg" as="image" type="image/svg+xml">
 </head>
 
 <body>
     <div id="viewport" role="application" aria-label="Washington Metrorail map. Tap a station to mark it visited.">
         <div id="stage">
-            <canvas id="base"></canvas>
-            <canvas id="detail" class="hidden"></canvas>
+            <img id="map" src="/games/metro/map.svg" width="1080" height="1312" alt="" draggable="false" decoding="async">
             <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
         </div>
     </div>
-    <div id="loading" class="loading"><p>Loading the WMATA map…</p></div>
+    <div id="loading" class="loading"><p>Loading the map…</p></div>
 
     <div id="search" class="search">
         <button id="search-btn" class="search-btn" type="button" aria-label="Search stations" title="Search stations (/)">
@@ -41,7 +41,17 @@ description: "Check off every Washington DC Metro station you've ridden to. A fu
         <ul id="search-results" role="listbox"></ul>
     </div>
 
-    <button id="count" class="count" type="button" title="Progress &amp; sync">0/98</button>
+    <div class="top-right">
+        <button id="share" class="share-btn" type="button" aria-label="Share your map" title="Share your map">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12"/>
+                <path d="M7.5 7.5 12 3l4.5 4.5"/>
+                <path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/>
+            </svg>
+        </button>
+        <button id="count" class="count" type="button" title="Progress &amp; sync">0/98</button>
+    </div>
+    <div id="toast" class="toast hidden" role="status"></div>
 
     <div id="panel" class="panel-backdrop hidden">
         <div class="panel" role="dialog" aria-labelledby="panel-title">
@@ -67,7 +77,7 @@ description: "Check off every Washington DC Metro station you've ridden to. A fu
                 <button id="fit-btn" type="button">Show whole map</button>
                 <button id="clear-btn" type="button" class="danger">Clear all</button>
             </div>
-            <p class="footer"><a href="/games/">&larr; danbot lab games</a> · Map &copy; WMATA, loaded from <a href="https://www.wmata.com/schedules/maps/" target="_blank" rel="noopener">wmata.com</a>. Not affiliated with WMATA.</p>
+            <p class="footer"><a href="/games/">&larr; danbot lab games</a> · Map &copy; WMATA, adapted from the official system map at <a href="https://www.wmata.com/schedules/maps/" target="_blank" rel="noopener">wmata.com</a>. Not affiliated with WMATA.</p>
         </div>
     </div>
 

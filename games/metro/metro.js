@@ -1,7 +1,6 @@
 import { API_BASE, setPlayerId, bindRevealButton } from "/utils.js";
-import { MAP_URL, PAGE, MAP_AREA, LINES, STATIONS } from "./stations.js";
+import { PAGE, MAP_AREA, LINES, STATIONS } from "./stations.js";
 
-const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build";
 const SVG_NS = "http://www.w3.org/2000/svg";
 const VISITED_KEY = "dmj-metro-visited";
 const PLAYER_KEY = "dmj-player-id"; // shared with The Daily Board
@@ -117,17 +116,16 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // ===================================================================
-// Official map (rendered from WMATA's PDF) + station overlay
+// Map (SVG adapted from WMATA's official map) + station overlay
 // ===================================================================
 
 const viewportEl = document.getElementById("viewport");
 const stage = document.getElementById("stage");
-const baseCanvas = document.getElementById("base");
-const detailCanvas = document.getElementById("detail");
+const mapImg = document.getElementById("map");
 const overlay = document.getElementById("overlay");
 const loadingEl = document.getElementById("loading");
 
-for (const el of [stage, baseCanvas, overlay]) {
+for (const el of [stage, mapImg, overlay]) {
     el.style.width = PAGE.w + "px";
     el.style.height = PAGE.h + "px";
 }
@@ -154,101 +152,47 @@ function renderOverlay() {
     overlay.appendChild(fxLayer);
 }
 
-let pdfPage = null;
-let detailTask = null;
-let detailTimer = null;
-const BASE_SCALE = Math.min(3, Math.max(2, devicePixelRatio || 1));
-
+// The map is a static SVG (games/metro/map.svg, built from WMATA's PDF by
+// utils/metro_map_svg.py). Being vector, the browser re-rasterizes it crisply
+// at whatever zoom it settles on; its own prefers-color-scheme block
+// switches it between light and dark.
 async function loadMap() {
     try {
-        const pdfjs = await import(`${PDFJS}/pdf.min.mjs`);
-        pdfjs.GlobalWorkerOptions.workerSrc = `${PDFJS}/pdf.worker.min.mjs`;
-        const doc = await pdfjs.getDocument({ url: MAP_URL }).promise;
-        pdfPage = await doc.getPage(1);
-
-        const vp = pdfPage.getViewport({ scale: BASE_SCALE });
-        baseCanvas.width = Math.round(vp.width);
-        baseCanvas.height = Math.round(vp.height);
-        await pdfPage.render({ canvasContext: baseCanvas.getContext("2d"), viewport: vp }).promise;
+        if (!mapImg.complete) {
+            await new Promise((res, rej) => {
+                mapImg.addEventListener("load", res, { once: true });
+                mapImg.addEventListener("error", rej, { once: true });
+            });
+        }
+        if (!mapImg.naturalWidth) throw new Error("map image is empty");
+        await mapImg.decode().catch(() => {});
         loadingEl.classList.add("hidden");
-        scheduleDetail();
     } catch (e) {
         console.error("Metro map failed to load", e);
         loadingEl.innerHTML = "";
         const msg = document.createElement("p");
-        msg.textContent = "Couldn't load the official WMATA map. Check your connection and refresh.";
-        const link = document.createElement("a");
-        link.href = MAP_URL;
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent = "Open the map on wmata.com";
-        loadingEl.append(msg, link);
+        msg.textContent = "Couldn't load the map. Check your connection and refresh.";
+        loadingEl.append(msg);
     }
 }
 
-// When zoomed past the base render's resolution, re-render just the visible
-// part of the PDF at full screen resolution so the map stays crisp.
-//
 // While the map is moving, the stage is a GPU layer (.moving → will-change)
-// so each frame only re-composites it; any detail render in flight is
-// cancelled, since it would block the main thread and be stale anyway.
-// Once everything has stopped (no fingers down, no glide), the layer is
-// released so it re-rasterizes crisply, then the detail render runs.
-function scheduleDetail() {
+// so each frame only re-composites the already-drawn map instead of
+// repainting it. Once everything has stopped (no fingers down, no glide),
+// the layer is released so the SVG re-rasterizes crisply at the new zoom.
+let settleTimer = null;
+function markMoving() {
     stage.classList.add("moving");
-    if (detailTask) {
-        detailTask.cancel();
-        detailTask = null;
-    }
-    clearTimeout(detailTimer);
-    detailTimer = setTimeout(settle, 160);
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(settle, 160);
 }
 
 function settle() {
     if (pointers.size || motion) {
-        detailTimer = setTimeout(settle, 160);
+        settleTimer = setTimeout(settle, 160);
         return;
     }
     stage.classList.remove("moving");
-    renderDetail();
-}
-
-async function renderDetail() {
-    if (!pdfPage) return;
-    const dpr = devicePixelRatio || 1;
-    const scale = cam.s * dpr;
-    if (scale <= BASE_SCALE * 1.05) {
-        detailCanvas.classList.add("hidden");
-        return;
-    }
-    const { w, h } = viewSize();
-    const x0 = Math.max(0, -cam.tx / cam.s), y0 = Math.max(0, -cam.ty / cam.s);
-    const x1 = Math.min(PAGE.w, (w - cam.tx) / cam.s), y1 = Math.min(PAGE.h, (h - cam.ty) / cam.s);
-    if (x1 <= x0 || y1 <= y0) return;
-
-    const pw = Math.ceil((x1 - x0) * scale), ph = Math.ceil((y1 - y0) * scale);
-    if (pw * ph > 1.6e7) return; // stay under iOS Safari's ~16.7M-pixel canvas limit
-
-    if (detailTask) detailTask.cancel();
-    const off = document.createElement("canvas");
-    off.width = pw;
-    off.height = ph;
-    const vp = pdfPage.getViewport({ scale, offsetX: -x0 * scale, offsetY: -y0 * scale });
-    detailTask = pdfPage.render({ canvasContext: off.getContext("2d"), viewport: vp });
-    try {
-        await detailTask.promise;
-    } catch (e) {
-        return; // cancelled by a newer render
-    }
-    detailTask = null;
-    detailCanvas.width = pw;
-    detailCanvas.height = ph;
-    detailCanvas.getContext("2d").drawImage(off, 0, 0);
-    Object.assign(detailCanvas.style, {
-        left: x0 + "px", top: y0 + "px",
-        width: (x1 - x0) + "px", height: (y1 - y0) + "px",
-    });
-    detailCanvas.classList.remove("hidden");
 }
 
 function refreshStation(id) {
@@ -268,7 +212,7 @@ function refreshAll() {
 }
 
 // ===================================================================
-// Camera: CSS transform on the stage (screen = pdf * s + t)
+// Camera: CSS transform on the stage (screen = map * s + t)
 // ===================================================================
 
 const cam = { s: 1, tx: 0, ty: 0 };
@@ -297,7 +241,7 @@ function clampCam() {
 function applyCamera(clamp = true) {
     if (clamp) clampCam();
     stage.style.transform = `translate(${cam.tx}px, ${cam.ty}px) scale(${cam.s})`;
-    scheduleDetail();
+    markMoving();
 }
 
 function fitAll() {
@@ -776,14 +720,22 @@ viewportEl.addEventListener("pointerdown", () => {
 const panel = document.getElementById("panel");
 function isPanelOpen() { return !panel.classList.contains("hidden"); }
 
+const LINE_ORDER = ["RD", "OR", "SV", "BL", "YL", "GR"];
+
+function lineProgress() {
+    return LINE_ORDER.map(code => {
+        const ids = Object.keys(STATIONS).filter(id => STATIONS[id].lines.includes(code));
+        const done = ids.filter(id => state.visited.has(id)).length;
+        return { code, name: LINES[code].name, color: LINES[code].color, done, total: ids.length };
+    });
+}
+
 function renderProgress() {
     document.getElementById("panel-total").textContent =
         `${state.visited.size} of ${TOTAL} stations visited`;
     const wrap = document.getElementById("line-progress");
     wrap.replaceChildren();
-    for (const code of ["RD", "OR", "SV", "BL", "YL", "GR"]) {
-        const ids = Object.keys(STATIONS).filter(id => STATIONS[id].lines.includes(code));
-        const done = ids.filter(id => state.visited.has(id)).length;
+    for (const { code, done, total } of lineProgress()) {
         const row = document.createElement("div");
         row.className = "line-row";
         const name = document.createElement("span");
@@ -793,12 +745,12 @@ function renderProgress() {
         bar.className = "bar";
         const fill = document.createElement("span");
         fill.className = "fill";
-        fill.style.width = `${(100 * done) / ids.length}%`;
+        fill.style.width = `${(100 * done) / total}%`;
         fill.style.background = LINES[code].color;
         bar.appendChild(fill);
         const num = document.createElement("span");
         num.className = "line-num";
-        num.textContent = `${done}/${ids.length}`;
+        num.textContent = `${done}/${total}`;
         row.append(name, bar, num);
         wrap.appendChild(row);
     }
@@ -889,6 +841,192 @@ document.getElementById("clear-btn").addEventListener("click", () => {
 document.getElementById("fit-btn").addEventListener("click", () => {
     closePanel();
     fitAll();
+});
+
+// ===================================================================
+// Share: a PNG card, the network map (no legend) on top with your visited
+// stations in gold, and the per-line progress + total underneath.
+// ===================================================================
+
+const toastEl = document.getElementById("toast");
+let toastTimer = null;
+function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2600);
+}
+
+// map.svg switches theme with prefers-color-scheme; for the card, pin it
+// to the theme the page is showing right now so it's deterministic.
+async function themedMapImage(dark) {
+    const text = await (await fetch(mapImg.src)).text();
+    const media = text.match(/@media \(prefers-color-scheme: dark\) \{\s*(:root \{[^}]*\})\s*\}/);
+    const svg = media ? text.replace(media[0], dark ? media[1] : "") : text;
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        return img;
+    } finally {
+        // Safe once decoded: drawImage uses the decoded image.
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h);
+}
+
+async function buildShareCard() {
+    const css = getComputedStyle(document.documentElement);
+    const v = name => css.getPropertyValue(name).trim();
+    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    const col = {
+        paper: v("--paper"), fg: v("--fg"), muted: v("--muted"),
+        gold: v("--gold"), goldDeep: v("--gold-deep"), goldText: v("--gold-text"),
+        track: dark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)",
+        rule: dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)",
+    };
+    const FONT = '"Helvetica Neue", Helvetica, Arial, system-ui, sans-serif';
+
+    const W = 1600, PAD = 80;
+    const crop = { x0: MAP_AREA.x0 - 10, y0: MAP_AREA.y0 - 10, x1: Math.min(PAGE.w, MAP_AREA.x1 + 10), y1: MAP_AREA.y1 };
+    const k = W / (crop.x1 - crop.x0);
+    const TOP = 50; // breathing room above the map (cropping higher would catch the legend bar)
+    const mapH = TOP + Math.round((crop.y1 - crop.y0) * k);
+    const ROW = 84, statsTop = mapH + 70;
+    const rowsTop = statsTop + 230;
+    const H = rowsTop + LINE_ORDER.length * ROW + 130;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = col.paper;
+    ctx.fillRect(0, 0, W, H);
+
+    // Map, cropped below the title/legend block.
+    const img = await themedMapImage(dark);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, TOP, W, mapH - TOP);
+    ctx.clip();
+    ctx.drawImage(img, -crop.x0 * k, TOP - crop.y0 * k, PAGE.w * k, PAGE.h * k);
+    for (const id of state.visited) {
+        const s = STATIONS[id];
+        const x = (s.x - crop.x0) * k, y = TOP + (s.y - crop.y0) * k;
+        ctx.beginPath();
+        ctx.arc(x, y, (s.d / 2 + 0.6) * k, 0, Math.PI * 2);
+        ctx.shadowColor = "rgba(230, 180, 34, 0.9)";
+        ctx.shadowBlur = 3 * k;
+        ctx.fillStyle = col.gold;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 1.6 * k;
+        ctx.strokeStyle = col.goldDeep;
+        ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = col.rule;
+    ctx.fillRect(PAD, mapH + 10, W - PAD * 2, 2);
+
+    // Totals.
+    const visited = state.visited.size;
+    const pct = Math.round((100 * visited) / TOTAL);
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = col.fg;
+    ctx.font = `700 68px ${FONT}`;
+    ctx.fillText("My Metro List", PAD, statsTop + 70);
+    ctx.fillStyle = col.muted;
+    ctx.font = `400 38px ${FONT}`;
+    ctx.fillText(`${visited} of ${TOTAL} stations visited`, PAD, statsTop + 130);
+    ctx.textAlign = "right";
+    ctx.fillStyle = col.goldText;
+    ctx.font = `800 150px ${FONT}`;
+    ctx.fillText(`${pct}%`, W - PAD, statsTop + 140);
+    ctx.textAlign = "left";
+
+    // Per-line rows: name, bar, count + percent.
+    const nameW = 220, numW = 250;
+    const barX = PAD + nameW, barW = W - PAD * 2 - nameW - numW;
+    lineProgress().forEach((line, i) => {
+        const cy = rowsTop + i * ROW + ROW / 2;
+        ctx.beginPath();
+        ctx.arc(PAD + 14, cy, 14, 0, Math.PI * 2);
+        ctx.fillStyle = line.color;
+        ctx.fill();
+        ctx.fillStyle = col.fg;
+        ctx.font = `600 36px ${FONT}`;
+        ctx.textBaseline = "middle";
+        ctx.fillText(line.name, PAD + 44, cy + 1);
+
+        roundRect(ctx, barX, cy - 12, barW, 24, 12);
+        ctx.fillStyle = col.track;
+        ctx.fill();
+        if (line.done) {
+            roundRect(ctx, barX, cy - 12, Math.max(24, (barW * line.done) / line.total), 24, 12);
+            ctx.fillStyle = line.color;
+            ctx.fill();
+        }
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = col.fg;
+        ctx.font = `600 34px ${FONT}`;
+        const linePct = Math.round((100 * line.done) / line.total);
+        ctx.fillText(`${linePct}%`, W - PAD, cy + 1);
+        ctx.fillStyle = col.muted;
+        ctx.font = `400 32px ${FONT}`;
+        ctx.fillText(`${line.done}/${line.total}`, W - PAD - 100, cy + 1);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+    });
+
+    // Footer.
+    const fy = H - 55;
+    ctx.fillStyle = col.muted;
+    ctx.font = `500 28px ${FONT}`;
+    ctx.fillText(`${location.host}/games/metro`, PAD, fy);
+    ctx.textAlign = "right";
+    ctx.fillText("Map © WMATA", W - PAD, fy);
+    ctx.textAlign = "left";
+
+    return new Promise((res, rej) => canvas.toBlob(b => (b ? res(b) : rej(new Error("toBlob failed"))), "image/png"));
+}
+
+const shareBtn = document.getElementById("share");
+shareBtn.addEventListener("click", async () => {
+    if (shareBtn.disabled) return;
+    shareBtn.disabled = true;
+    try {
+        const blob = await buildShareCard();
+        const file = new File([blob], "metro-list.png", { type: "image/png" });
+        const text = `I've visited ${state.visited.size} of ${TOTAL} DC Metro stations.`;
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try {
+                await navigator.share({ files: [file], title: "My Metro List", text });
+            } catch (e) {
+                if (e.name !== "AbortError") throw e;
+            }
+        } else {
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = "metro-list.png";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+            toast("Image saved");
+        }
+    } catch (e) {
+        console.error("Share failed", e);
+        toast("Couldn't make the image. Try again.");
+    } finally {
+        shareBtn.disabled = false;
+    }
 });
 
 // ===================================================================

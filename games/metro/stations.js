@@ -1,13 +1,12 @@
 // WMATA Metrorail stations, positioned on WMATA's official system map PDF.
 //
-// The map itself is not stored in this repo: the page loads it at runtime
-// straight from wmata.com (MAP_URL) and renders it with pdf.js. x / y are the
-// centers of each station's marker in that PDF's coordinate space (points,
+// The map is games/metro/map.svg, converted from WMATA's official system map
+// PDF (and recoloured for dark mode) by utils/metro_map_svg.py. x / y are the
+// centers of each station's marker in that map's coordinate space (points,
 // origin top-left, page 1080x1312); d is the marker diameter. They were
 // extracted from the PDF's vector drawing, so if WMATA republishes the map
-// with a different layout these need regenerating.
+// with a different layout, regenerate map.svg and these together.
 
-export const MAP_URL = "https://www.wmata.com/content/dam/wmata-com/maps/system-map-rail.pdf";
 export const PAGE = { w: 1080, h: 1312 };
 // The rail network area, below the title/legend block; used for the initial fit.
 export const MAP_AREA = { x0: 30, y0: 280, x1: 1065, y1: 1175 };
