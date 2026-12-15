@@ -3,6 +3,12 @@
 // `*_md.html` fragment paths fetched and transformed in the browser; now the
 // cards.njk macro renders them at build time from this data.
 const cards = {
+  metro: {
+    title: "Metro Checklist",
+    href: "/games/metro/",
+    description:
+      "Mark off every WMATA metro stop you have visited. I found that I had already visited 30% of the stations in just 3 years. Just passing through does not count, you gotta get out and do something.",
+  },
   paper_plane: {
     title: "Paper Plane",
     href: "/games/paper-plane/",
@@ -91,6 +97,7 @@ const cards = {
 
 module.exports = {
   home: [
+    cards.metro,
     cards.paper_plane,
     cards.trivia,
     cards.indiana_bones,
@@ -113,6 +120,7 @@ module.exports = {
     cards.webgpu,
   ],
   games: [
+    cards.metro,
     cards.paper_plane,
     cards.trivia,
     cards.indiana_bones,
