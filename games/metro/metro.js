@@ -189,13 +189,17 @@ async function loadMap() {
     }
 }
 
-// While the map is moving, the stage is a GPU layer (.moving → will-change)
-// so each frame only re-composites the already-drawn map instead of
-// repainting it. Once everything has stopped (no fingers down, no glide),
-// the layer is released so the SVG re-rasterizes crisply at the new zoom.
+// The stage is always its own GPU layer (.layer → will-change), so moving it
+// only re-composites the already-drawn map. Redrawing the map is the slow
+// part (~12 ms on a phone, a whole frame), so it only happens once the map
+// has come to rest after the zoom changed by more than RERASTER_RATIO since
+// the last redraw: smaller zooms keep the slightly stretched or shrunk copy.
+// Benchmarked on a phone against redrawing on every stop (the hitch) and
+// never redrawing (much worse): this was the smoothest.
+const RERASTER_RATIO = 1.5;
+let rasterScale = null; // zoom the layer was last drawn at
 let settleTimer = null;
 function markMoving() {
-    stage.classList.add("moving");
     clearTimeout(settleTimer);
     settleTimer = setTimeout(settle, 160);
 }
@@ -205,7 +209,18 @@ function settle() {
         settleTimer = setTimeout(settle, 160);
         return;
     }
-    stage.classList.remove("moving");
+    if (rasterScale === null) {
+        rasterScale = cam.s;
+        return;
+    }
+    const ratio = cam.s / rasterScale;
+    if (ratio > RERASTER_RATIO || ratio < 1 / RERASTER_RATIO) {
+        // Drop the layer for a couple of frames so it's redrawn sharp at the
+        // current zoom, then promote it again.
+        rasterScale = cam.s;
+        stage.classList.remove("layer");
+        requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add("layer")));
+    }
 }
 
 function refreshStation(id) {
@@ -427,8 +442,17 @@ function stepAxis(pos, v, min, max, dt) {
 }
 
 function motionFrame(now) {
-    let left = Math.min(64, now - motionLast);
+    // A frame's timestamp is when the frame began, which can be earlier than
+    // the performance.now() taken when the motion started (e.g. wheel events
+    // are delivered at the start of a frame). Count the first frame as one
+    // 60Hz frame rather than as zero or negative time, which used to end the
+    // glide/zoom before it moved.
+    let left = motionLast === null ? 1000 / 60 : Math.min(64, now - motionLast);
     motionLast = now;
+    if (left <= 0) {
+        motionRaf = requestAnimationFrame(motionFrame);
+        return;
+    }
     let moving = false;
     while (left > 0) {
         const dt = Math.min(4, left);
@@ -463,7 +487,7 @@ function startMotion(vx, vy, fx, fy, zoomTo = null) {
     if (sp > MAX_V) { vx *= MAX_V / sp; vy *= MAX_V / sp; }
     const sTarget = zoomTo ?? (cam.s > maxS ? maxS : cam.s < minS ? minS : null);
     motion = { vx, vy, fx, fy, sTarget };
-    motionLast = performance.now();
+    motionLast = null;
     motionRaf = requestAnimationFrame(motionFrame);
 }
 
@@ -1048,6 +1072,8 @@ shareBtn.addEventListener("click", async () => {
 
 renderOverlay();
 fitAll();
+stage.classList.add("layer");
+rasterScale = cam.s;
 refreshAll();
 loadMap();
 syncRemote();

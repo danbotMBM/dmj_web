@@ -64,9 +64,9 @@ html, body {
     transform-origin: 0 0;
     background: var(--paper);
 }
-/* Promoted to its own GPU layer only while moving: smooth 60fps compositing
-   during gestures, crisp re-raster once it settles. */
-#stage.moving { will-change: transform; }
+/* Its own GPU layer, so pans and zooms only re-composite. metro.js drops and
+   re-adds the class to redraw it sharp after a big zoom change. */
+#stage.layer { will-change: transform; }
 #stage img, #stage svg {
     position: absolute;
     top: 0;
