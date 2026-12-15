@@ -63,6 +63,9 @@ func ttOpenDB() *sql.DB {
 		// Columns added after the first version of the table.
 		db.Exec(`ALTER TABLE tt_builds ADD COLUMN model TEXT`)
 		db.Exec(`ALTER TABLE tt_builds ADD COLUMN effort TEXT`)
+		db.Exec(`ALTER TABLE tt_builds ADD COLUMN player_id TEXT`)
+		db.Exec(`CREATE INDEX IF NOT EXISTS idx_tt_builds_player ON tt_builds(player_id)`)
+		ttCreatePlayTables(db)
 		ttDB = db
 	})
 	return ttDB
@@ -99,7 +102,7 @@ func ttAddUsage(ctx context.Context, in, cw, cr, out int64, cost float64) {
 
 type ttBuildRecord struct {
 	Status, Error, First, Second, Instructions, Tactics string
-	Model, Effort                                       string
+	Model, Effort, Player                               string
 	Readable, Tags                                      []string
 	Usage                                               *ttUsage
 	Took                                                time.Duration
@@ -117,12 +120,12 @@ func ttSaveBuild(b ttBuildRecord) int64 {
 	defer u.mu.Unlock()
 	res, err := db.Exec(`INSERT INTO tt_builds (created_at, status, error, name, first_word, second_word,
 		instructions, word_count, tactics, readable, tags, api_calls, input_tokens, cache_write_tokens,
-		cache_read_tokens, output_tokens, cost_usd, seconds, ip_address, user_agent, model, effort)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		time.Now().UTC().Format(time.RFC3339), b.Status, b.Error, b.First+" "+b.Second, b.First, b.Second,
+		cache_read_tokens, output_tokens, cost_usd, seconds, ip_address, user_agent, model, effort, player_id)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		time.Now().UTC().Format(time.RFC3339), b.Status, b.Error, strings.TrimSpace(b.First+" "+b.Second), b.First, b.Second,
 		b.Instructions, len(strings.Fields(b.Instructions)), b.Tactics, strings.Join(b.Readable, "\n"),
 		strings.Join(b.Tags, ","), u.calls, u.in, u.cacheWrite, u.cacheRead, u.out, u.cost,
-		b.Took.Seconds(), b.IP, b.UA, b.Model, b.Effort)
+		b.Took.Seconds(), b.IP, b.UA, b.Model, b.Effort, b.Player)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tank-tactics: save build: %v\n", err)
 		return 0

@@ -1,209 +1,574 @@
-// Tank Tactics — offline prototype: page controller, input, game loop.
+// Tank Tactics: home screen, tank workshop, battles and replays.
 
 import { createMatch, step, startRound, bulletsOut, minesOut, shellsReady, angleDiff, T, TPS, MAPS, SIM_VERSION } from "./sim.js";
 import { TacticsAI } from "./ai.js";
-import { PRESETS, PRESET_SOURCES, validate, readable, readableSetup } from "./tactics.js";
+import { PRESETS, validate, readable, readableSetup } from "./tactics.js";
 import { Renderer } from "./render.js";
-import { API_BASE } from "/utils.js";
+import { api } from "./api.js";
+import { Dial } from "./dial.js";
 
 const $ = (id) => document.getElementById(id);
-const els = {
-  stage: $("tt-stage"), cv: $("tt-arena"), banner: $("tt-banner"),
-  round: $("hud-round"), score: $("hud-score"), time: $("hud-time"), ammo: $("hud-ammo"),
-  think: $("tt-think"), opp: $("tt-opp"), blue: $("tt-blue"), blueRow: $("tt-blue-row"),
-  map: $("tt-map"), mapBlurb: $("tt-map-blurb"), fight: $("tt-fight"), watch: $("tt-watch"),
-  editor: $("tt-editor"), preset: $("tt-preset"), check: $("tt-check"), notes: $("tt-notes"),
-  readable: $("tt-readable"), showThink: $("tt-show-think"), record: $("tt-record"),
-  verify: $("tt-verify"), exit: $("tt-exit"), touch: $("tt-touch"), mineBtn: $("tt-mine-btn"),
-  source: $("tt-source"), dev: $("tt-dev"),
-  words1: $("tt-words-1"), words2: $("tt-words-2"), namePreview: $("tt-name-preview"),
-  instr: $("tt-instr"), wordCount: $("tt-wordcount"), build: $("tt-build"), buildStatus: $("tt-build-status"),
-  myai: $("tt-myai"), myaiName: $("tt-myai-name"), myaiTags: $("tt-myai-tags"),
-  stickL: $("tt-stick-l"), stickR: $("tt-stick-r"),
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const DEV = new URLSearchParams(location.search).has("dev");
+const LS_DRAFT = "tt.draft.v2", LS_PENDING = "tt.pending.v1";
+
+let me = null;          // GET /me: name, streak, record, active tank
+let opts = null;        // GET /options: name words, tags, word limit
+
+const tagsHtml = (tags) => `<span class="tt-tags">${(tags || []).map((t) => `<span class="tt-tag">${esc(t)}</span>`).join("")}</span>`;
+const recordText = (r) => {
+  const n = r.w + r.l + r.d;
+  return n ? `${r.w}W ${r.l}L${r.d ? ` ${r.d}D` : ""} · ${Math.round((100 * r.w) / n)}% wins` : "No battles yet";
 };
+const pips = (n, goal) => Array.from({ length: goal }, (_, i) => `<i class="${i < n ? "tt-on" : ""}"></i>`).join("");
 
-const renderer = new Renderer(els.cv);
-const LS_MINE = "tt.mine.v1", LS_REC = "tt.record.v1", LS_AI = "tt.myai.v1", LS_DRAFT = "tt.draft.v1";
-const params = new URLSearchParams(location.search);
-// ?dev shows the raw rule editor. ?api= points the page at another backend, for
-// local testing only: production hosts always use their own API.
-const DEV = params.has("dev");
-const API = (!/(^|\.)(danbotlab\.com|danielmarkjones\.com)$/.test(location.hostname) && params.get("api")) || API_BASE;
+// ================================================================ home
 
-// ---------------------------------------------------------------- my tactics editor
-let myTactics = null;
-
-function loadEditor() {
-  const saved = localStorage.getItem(LS_MINE);
-  els.editor.value = saved || JSON.stringify(PRESETS.ambush, null, 2);
-  checkEditor();
-}
-
-function checkEditor() {
-  const { tactics, notes, errors, stats } = validate(els.editor.value);
-  myTactics = tactics;
-  els.notes.innerHTML = "";
-  for (const e of errors) addNote(e, "err");
-  for (const n of notes) addNote(n, "note");
-  if (!errors.length && !notes.length) addNote("Valid. Saved in this browser.", "ok");
-  if (tactics && stats.nodes) addNote(`Expressions: worst case ${stats.cost} of ${stats.budget} work units per decision.`, "ok");
-  els.readable.innerHTML = "";
-  if (tactics) {
-    localStorage.setItem(LS_MINE, els.editor.value);
-    for (const line of readableSetup(tactics)) {
-      const li = document.createElement("li");
-      li.className = "tt-setup";
-      li.textContent = line;
-      els.readable.appendChild(li);
-    }
-    for (const line of readable(tactics)) {
-      const li = document.createElement("li");
-      li.textContent = line;
-      els.readable.appendChild(li);
-    }
-  }
-  for (const sel of [els.opp, els.blue]) {
-    const opt = sel.querySelector('option[value="mine"]');
-    if (!opt) continue;
-    opt.textContent = tactics ? `Rule editor: ${tactics.name}` : "Rule editor (fix errors first)";
-    opt.disabled = !tactics;
-  }
-}
-
-// What the player wrote, and what the compiler made of it.
-function showSource(key) {
-  const src = PRESET_SOURCES[key];
-  els.source.hidden = !src;
-  if (!src) return;
-  els.source.innerHTML = `<p class="tt-src-label">Written as</p><blockquote>${esc(src.text)}</blockquote>` +
-    `<p class="tt-src-label">Compiler notes</p><ul>${src.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`;
-}
-
-function addNote(text, kind) {
-  const li = document.createElement("li");
-  li.className = "tt-note-" + kind;
-  li.textContent = text;
-  els.notes.appendChild(li);
-}
-
-// ---------------------------------------------------------------- design your AI
-// The player's AI: { name, tags, tactics (as compiled), first, second }.
-// Its rules are never shown on the page.
-let myAI = null, myAITactics = null, maxWords = 1000;
-const draft = Object.assign({ first: "", second: "", instructions: "" }, JSON.parse(localStorage.getItem(LS_DRAFT) || "{}"));
-
-function loadMyAI() {
-  try { myAI = JSON.parse(localStorage.getItem(LS_AI) || "null"); } catch { myAI = null; }
-  myAITactics = null;
-  if (myAI) {
-    const { tactics } = validate(myAI.tactics);
-    if (tactics) { tactics.name = myAI.name; myAITactics = tactics; }
-  }
-  els.myai.hidden = !myAITactics;
-  if (myAITactics) {
-    els.myaiName.textContent = myAI.name;
-    els.myaiTags.innerHTML = myAI.tags.map((t) => `<span class="tt-tag">${esc(t)}</span>`).join("");
-  }
-  for (const sel of [els.opp, els.blue]) {
-    const o = sel.querySelector('option[value="myai"]');
-    o.textContent = myAITactics ? `My AI: ${myAI.name}` : "My AI (build one first)";
-    o.disabled = !myAITactics;
-  }
-}
-
-const words = (t) => (t.trim() ? t.trim().split(/\s+/).length : 0);
-function saveDraft() { localStorage.setItem(LS_DRAFT, JSON.stringify(draft)); }
-
-function updateDesigner() {
-  const n = words(els.instr.value);
-  els.wordCount.textContent = `${n} / ${maxWords} words`;
-  els.wordCount.classList.toggle("tt-over", n > maxWords);
-  els.namePreview.textContent = draft.first && draft.second ? `${draft.first} ${draft.second}` : "Pick one word from each row";
-  els.namePreview.classList.toggle("tt-muted", !(draft.first && draft.second));
-  for (const [box, key] of [[els.words1, "first"], [els.words2, "second"]])
-    for (const b of box.children) b.classList.toggle("tt-on", b.dataset.w === draft[key]);
-  els.build.disabled = building || !els.words1.children.length || !draft.first || !draft.second || n === 0 || n > maxWords;
-}
-
-function fillWords(box, list, key) {
-  box.innerHTML = list.map((w) => `<button type="button" data-w="${esc(w)}">${esc(w)}</button>`).join("");
-  box.onclick = (e) => {
-    const w = e.target.closest("button")?.dataset.w;
-    if (!w) return;
-    draft[key] = draft[key] === w ? "" : w;
-    saveDraft(); updateDesigner();
-  };
-}
-
-async function loadOptions() {
+async function refreshMe() {
   try {
-    const r = await fetch(`${API}/tank-tactics/options`);
-    if (!r.ok) throw new Error(r.status);
-    const o = await r.json();
-    maxWords = o.maxWords;
-    fillWords(els.words1, o.first, "first");
-    fillWords(els.words2, o.second, "second");
-    if (!o.first.includes(draft.first)) draft.first = "";
-    if (!o.second.includes(draft.second)) draft.second = "";
-  } catch {
-    els.buildStatus.textContent = "The AI workshop is offline right now, so new AIs can't be built. Your saved AI still works.";
-  }
-  updateDesigner();
-}
-
-let building = false;
-async function buildAI() {
-  if (building) return;
-  building = true;
-  updateDesigner();
-  const t0 = Date.now();
-  const tick = () => { els.buildStatus.textContent = `Building ${draft.first} ${draft.second}… ${Math.round((Date.now() - t0) / 1000)} s (this usually takes a minute or two)`; };
-  tick();
-  const timer = setInterval(tick, 1000);
-  try {
-    const r = await fetch(`${API}/tank-tactics/build`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ first: draft.first, second: draft.second, instructions: els.instr.value }),
-    });
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(body.error || `The workshop answered ${r.status}.`);
-    const { tactics } = validate(body.tactics);
-    if (!tactics) throw new Error("The AI came back broken. Try building it again.");
-    localStorage.setItem(LS_AI, JSON.stringify({ name: body.name, tags: body.tags, tactics: body.tactics, first: draft.first, second: draft.second }));
-    loadMyAI();
-    els.opp.value = "myai";
-    els.buildStatus.textContent = `${body.name} is ready.`;
+    me = await api("/me");
+    $("home-offline").hidden = true;
   } catch (e) {
-    els.buildStatus.textContent = e.message === "Failed to fetch" ? "Couldn't reach the AI workshop. Check your connection and try again." : e.message;
+    $("home-offline").hidden = false;
+    $("home-offline").textContent = e.message;
+  }
+  renderHome();
+}
+
+function renderHome() {
+  $("home-player").textContent = me ? me.name : "…";
+  const body = $("home-active-body");
+  if (!me) { body.innerHTML = `<p class="tt-dim">Can't load your tank right now.</p>`; return; }
+  const t = me.active;
+  body.innerHTML = t
+    ? `<p class="tt-tank-name">${esc(t.name)}</p>${tagsHtml(t.tags)}<p class="tt-small tt-dim">${recordText(t.record)}</p>`
+    : `<p class="tt-tank-name tt-dim">No tank yet</p><p class="tt-small">Design one to send it into battle, or drive yourself.</p>`;
+  $("home-pips").innerHTML = pips(me.streak, me.streakGoal);
+  $("home-streak-text").textContent =
+    `${me.streak} of ${me.streakGoal} in a row · best ${me.bestStreak}${me.runsWon ? ` · ${me.runsWon} run${me.runsWon > 1 ? "s" : ""} won` : ""}`;
+}
+
+// ================================================================ sheets
+
+let openSheet = null;
+function showSheet(id) {
+  if (openSheet) openSheet.hidden = true;
+  openSheet = $(id);
+  openSheet.hidden = false;
+  document.body.classList.add("tt-noscroll");
+}
+function closeSheet() {
+  if (!openSheet) return;
+  openSheet.hidden = true;
+  openSheet = null;
+  document.body.classList.remove("tt-noscroll");
+}
+for (const s of document.querySelectorAll(".tt-sheet")) {
+  s.addEventListener("click", (e) => { if (e.target === s || e.target.closest("[data-close]")) closeSheet(); });
+}
+addEventListener("keydown", (e) => { if (e.key === "Escape" && openSheet && !document.activeElement?.classList.contains("tt-dial-input")) closeSheet(); });
+
+// ================================================================ naming
+
+// Two dials, a preview and a button. onSet(first, second) does the work.
+function makeNamer(root, { button = "Set my tactics", onSet, extra }) {
+  root.innerHTML = `
+    <p class="tt-name-preview" aria-live="polite"></p>
+    <div class="tt-dials"><div></div><div></div></div>
+    <div class="tt-namer-actions">
+      ${extra ? `<button type="button" class="tt-link" data-extra>${esc(extra.label)}</button>` : ""}
+      <button type="button" class="tt-pill" data-shuffle>Shuffle</button>
+      <button type="button" class="tt-go tt-go-big" data-set>${esc(button)}</button>
+    </div>
+    <p class="tt-small tt-namer-msg"></p>`;
+  const preview = root.querySelector(".tt-name-preview");
+  const [a, b] = root.querySelectorAll(".tt-dials > div");
+  const update = () => { preview.textContent = `${d1.value} ${d2.value}`; };
+  const d1 = new Dial(a, opts.first, { label: "First word", onChange: update });
+  const d2 = new Dial(b, opts.second, { label: "Second word", onChange: update });
+  const setBtn = root.querySelector("[data-set]"), msg = root.querySelector(".tt-namer-msg");
+  root.querySelector("[data-shuffle]").onclick = () => { d1.spin(); d2.spin(); };
+  if (extra) root.querySelector("[data-extra]").onclick = extra.onClick;
+  setBtn.onclick = async () => {
+    setBtn.disabled = true;
+    msg.textContent = "";
+    try { await onSet(d1.value, d2.value); } catch (e) { msg.textContent = e.message; } finally { setBtn.disabled = false; }
+  };
+  requestAnimationFrame(() => { d1.spin(); d2.spin(); });
+  return { d1, d2 };
+}
+
+// ================================================================ workshop
+
+const chat = $("chat-log"), input = $("chat-input"), send = $("chat-send");
+let building = false, greeted = false;
+const words = (t) => (t.trim() ? t.trim().split(/\s+/).length : 0);
+
+function say(html, who = "bot") {
+  const el = document.createElement("div");
+  el.className = `tt-msg tt-msg-${who}`;
+  el.innerHTML = html;
+  chat.appendChild(el);
+  chat.scrollTop = chat.scrollHeight;
+  return el;
+}
+
+function updateComposer() {
+  const n = words(input.value), max = opts?.maxWords ?? 1000;
+  $("chat-count").textContent = `${n} / ${max} words`;
+  $("chat-count").classList.toggle("tt-over", n > max);
+  send.disabled = building || !opts || n === 0 || n > max;
+  localStorage.setItem(LS_DRAFT, input.value);
+}
+
+function openWorkshop() {
+  showSheet("scr-design");
+  if (!opts) { say("The workshop is offline right now, so new tanks can't be built. Try again later."); return; }
+  if (!greeted) {
+    greeted = true;
+    say(`Hi! I'm your crew chief. <b>Tell me how your tank should fight</b>: when to attack, when to hide, how to use its shells and mines. Plain English, up to ${opts.maxWords} words.`);
+    if (me?.active) say(`This builds a new tank. <b>${esc(me.active.name)}</b> stays in My tanks.`);
+    const pending = JSON.parse(localStorage.getItem(LS_PENDING) || "null");
+    if (pending) showBuilt(pending, true);
+  }
+  setTimeout(() => input.focus({ preventScroll: true }), 50);
+}
+
+async function build(e) {
+  e.preventDefault();
+  if (send.disabled) return;
+  const text = input.value.trim();
+  building = true;
+  updateComposer();
+  $("namer").hidden = true;
+  say(esc(text).replace(/\n/g, "<br>"), "me");
+  const wait = say(`<span class="tt-dots"><i></i><i></i><i></i></span> Building your tank… <span class="tt-dim" data-s>0 s</span>`);
+  const t0 = Date.now();
+  const timer = setInterval(() => { wait.querySelector("[data-s]").textContent = `${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
+  try {
+    const r = await api("/build", { method: "POST", body: { instructions: text } });
+    if (!validate(r.tactics).tactics) throw new Error("Your tank came back broken. Try building it again.");
+    wait.remove();
+    const pending = { id: r.id, tags: r.tags };
+    localStorage.setItem(LS_PENDING, JSON.stringify(pending));
+    input.value = "";
+    showBuilt(pending, false);
+  } catch (err) {
+    wait.remove();
+    say(`<span class="tt-bad">${esc(err.message)}</span>`);
   } finally {
     clearInterval(timer);
     building = false;
-    updateDesigner();
+    updateComposer();
   }
 }
 
-function tacticsFor(key) {
-  if (key === "myai") return myAITactics;
-  if (key === "mine") return myTactics;
-  return validate(PRESETS[key]).tactics;
+function showBuilt(pending, resumed) {
+  say(`${resumed ? "Your last tank is still waiting for a name. " : "Done! "}Here's how your tank plays:<div class="tt-big-tags">${pending.tags.map((t) => `<span class="tt-tag">${esc(t)}</span>`).join("")}</div>Now give it a name. Not what you wanted? Describe it again and I'll rebuild.`);
+  const box = $("namer");
+  box.hidden = false;
+  $("composer").hidden = true;
+  makeNamer(box, {
+    extra: { label: "Describe it again", onClick: () => { box.hidden = true; $("composer").hidden = false; input.focus(); } },
+    onSet: async (first, second) => {
+      me = await api(`/tanks/${pending.id}/activate`, { method: "POST", body: { first, second } });
+      localStorage.removeItem(LS_PENDING);
+      box.hidden = true;
+      $("composer").hidden = false;
+      say(`<b>${esc(me.active.name)}</b> is now your active tank. Other players will meet it in battle.<div class="tt-msg-actions"><button type="button" class="tt-go" data-close>Back to base</button></div>`);
+      renderHome();
+    },
+  });
+  requestAnimationFrame(() => box.scrollIntoView({ block: "nearest", behavior: "smooth" }));
 }
 
-function fillSelects() {
-  const presetOpts = Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join("");
-  const mine = `<option value="myai">My AI</option>${DEV ? '<option value="mine">Rule editor</option>' : ""}`;
-  els.opp.innerHTML = mine + presetOpts;
-  els.opp.value = "rusher";
-  els.blue.innerHTML = mine + presetOpts;
-  els.blue.value = "myai";
-  els.preset.innerHTML = `<option value="">Load a preset…</option>${presetOpts}`;
-  els.map.innerHTML = Object.entries(MAPS).map(([k, m]) => `<option value="${k}">${m.name}</option>`).join("");
-  els.map.value = "twin_barriers";
-  const blurb = () => (els.mapBlurb.textContent = MAPS[els.map.value].blurb);
-  els.map.onchange = blurb;
-  blurb();
+input.value = localStorage.getItem(LS_DRAFT) || "";
+input.addEventListener("input", updateComposer);
+input.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) build(e); });
+$("composer").addEventListener("submit", build);
+
+// ================================================================ my tanks
+
+async function openTanks() {
+  showSheet("scr-tanks");
+  const list = $("tanks-list");
+  list.innerHTML = `<p class="tt-dim">Loading…</p>`;
+  try {
+    const { tanks } = await api("/tanks");
+    if (!tanks.length) { list.innerHTML = `<p class="tt-dim">No tanks yet. Design one in the workshop.</p>`; return; }
+    list.innerHTML = tanks.map((t) => `
+      <div class="tt-row-card${t.active ? " tt-row-active" : ""}">
+        <div>
+          <p class="tt-tank-name">${t.first ? esc(t.name) : '<span class="tt-dim">Unnamed tank</span>'}</p>
+          ${tagsHtml(t.tags)}
+          <p class="tt-small tt-dim">${recordText(t.record)} · built ${new Date(t.created).toLocaleDateString()}</p>
+        </div>
+        ${t.active ? '<span class="tt-badge">Active</span>'
+          : t.first ? `<button type="button" class="tt-pill" data-use="${t.id}">Use</button>`
+          : `<button type="button" class="tt-pill" data-name="${t.id}">Name it</button>`}
+      </div>`).join("");
+    list.onclick = async (e) => {
+      const use = e.target.closest("[data-use]"), name = e.target.closest("[data-name]");
+      if (use) {
+        use.disabled = true;
+        try { me = await api(`/tanks/${use.dataset.use}/activate`, { method: "POST", body: {} }); renderHome(); openTanks(); }
+        catch (err) { use.disabled = false; alertIn(list, err.message); }
+      }
+      if (name) nameTank(+name.dataset.name);
+    };
+  } catch (e) { list.innerHTML = `<p class="tt-bad">${esc(e.message)}</p>`; }
 }
 
-// ---------------------------------------------------------------- human input
+function nameTank(id) {
+  showSheet("scr-name");
+  makeNamer($("namer2"), {
+    onSet: async (first, second) => {
+      me = await api(`/tanks/${id}/activate`, { method: "POST", body: { first, second } });
+      const p = JSON.parse(localStorage.getItem(LS_PENDING) || "null");
+      if (p?.id === id) localStorage.removeItem(LS_PENDING);
+      renderHome();
+      openTanks();
+    },
+  });
+}
+
+function alertIn(el, msg) { const p = document.createElement("p"); p.className = "tt-bad tt-small"; p.textContent = msg; el.prepend(p); }
+
+// ================================================================ past battles
+
+async function openGames() {
+  showSheet("scr-games");
+  const list = $("games-list");
+  list.innerHTML = `<p class="tt-dim">Loading…</p>`;
+  try {
+    const { games } = await api("/games");
+    if (!games.length) { list.innerHTML = `<p class="tt-dim">No battles yet. Hit Battle!</p>`; return; }
+    list.innerHTML = games.map((g) => `
+      <div class="tt-row-card">
+        <span class="tt-result tt-result-${g.result}">${{ win: "Win", loss: "Loss", draw: "Draw" }[g.result]}</span>
+        <div>
+          <p><b>vs ${esc(g.oppName)}</b> <span class="tt-small tt-dim">on ${esc(MAPS[g.map]?.name || g.map)}</span></p>
+          <p class="tt-small tt-dim">${g.mode === "pilot" ? "You drove" : `Your tank ${esc(g.myName)} fought`} · ${when(g.created)}</p>
+        </div>
+        <button type="button" class="tt-pill" data-watch="${g.id}">Watch</button>
+      </div>`).join("");
+    list.onclick = (e) => { const w = e.target.closest("[data-watch]"); if (w) watchReplay(+w.dataset.watch); };
+  } catch (e) { list.innerHTML = `<p class="tt-bad">${esc(e.message)}</p>`; }
+}
+
+function when(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+// ================================================================ settings
+
+function openSettings() {
+  showSheet("scr-settings");
+  $("name-input").value = me?.name || "";
+  $("name-msg").textContent = "";
+  $("settings-record").textContent = me ? `${recordText(me.record)} · best streak ${me.bestStreak} · runs won ${me.runsWon}` : "";
+  $("dev-rules").hidden = !(DEV && me?.active);
+  if (DEV && me?.active) {
+    const t = validate(me.active.tactics).tactics;
+    $("dev-rules-list").innerHTML = t ? [...readableSetup(t), ...readable(t)].map((l) => `<li>${esc(l)}</li>`).join("") : "";
+  }
+}
+$("name-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    me = await api("/me", { method: "POST", body: { name: $("name-input").value } });
+    $("name-input").value = me.name;
+    $("name-msg").textContent = "Saved.";
+    renderHome();
+  } catch (err) { $("name-msg").textContent = err.message; }
+});
+
+// ================================================================ battle screen
+
+const renderer = new Renderer($("tt-arena"));
+const card = $("battle-card"), banner = $("tt-banner");
+const game = {
+  phase: "idle", // idle | matching | versus | ready | play | between | done | result
+  mode: null,    // pilot | tactics | replay
+  s: null, ais: [null, null], log: [], replay: null, wait: 0,
+  opp: null, names: ["", ""], speed: 1, paused: false, leaveArmed: 0,
+};
+
+async function enterBattleScreen() {
+  closeSheet();
+  $("scr-battle").hidden = false;
+  document.body.classList.add("tt-noscroll");
+  const el = $("scr-battle");
+  try { if (el.requestFullscreen && !document.fullscreenElement) await el.requestFullscreen({ navigationUI: "hide" }); } catch {}
+  try { await screen.orientation?.lock?.("landscape"); } catch {}
+}
+
+function leaveBattleScreen() {
+  game.phase = "idle";
+  game.s = null;
+  $("scr-battle").hidden = true;
+  card.hidden = true;
+  banner.hidden = true;
+  document.body.classList.remove("tt-noscroll");
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  refreshMe();
+}
+
+function showCard(html) {
+  card.innerHTML = `<div class="tt-card-pop">${html}</div>`;
+  card.hidden = false;
+}
+
+async function startBattle() {
+  await enterBattleScreen();
+  findOpponent();
+}
+
+async function findOpponent() {
+  game.phase = "matching";
+  game.s = null;
+  clearBar();
+  showCard(`<div class="tt-spinner"></div><p class="tt-card-title">Finding an opponent…</p>`);
+  try {
+    const o = await api(`/opponent${game.opp ? `?not=${encodeURIComponent(game.opp.opp)}` : ""}`);
+    o.t = validate(o.preset ? PRESETS[o.preset] : o.tactics).tactics;
+    if (!o.t) throw new Error("That opponent's tank is broken. Try again.");
+    game.opp = o;
+    showVersus();
+  } catch (e) {
+    showCard(`<p class="tt-card-title">Couldn't find an opponent</p><p>${esc(e.message)}</p>
+      <div class="tt-card-actions"><button type="button" class="tt-go" data-act="again">Try again</button><button type="button" class="tt-link" data-act="home">Back to base</button></div>`);
+  }
+}
+
+function showVersus() {
+  game.phase = "versus";
+  const o = game.opp, mine = me?.active;
+  const rate = o.winRate < 0 ? "New challenger" : `${Math.round(o.winRate * 100)}% wins · ${o.record.w + o.record.l + o.record.d} battles`;
+  showCard(`
+    <p class="tt-kicker">Battle ${(me?.streak ?? 0) + 1} of ${me?.streakGoal ?? 5}</p>
+    <div class="tt-pips tt-pips-small">${pips(me?.streak ?? 0, me?.streakGoal ?? 5)}</div>
+    <div class="tt-vs">
+      <div class="tt-vs-side tt-vs-me">
+        <p class="tt-small">${esc(me?.name || "You")}</p>
+        <p class="tt-tank-name">${mine ? esc(mine.name) : "No tank yet"}</p>
+        ${mine ? tagsHtml(mine.tags) : ""}
+      </div>
+      <div class="tt-vs-badge">VS</div>
+      <div class="tt-vs-side tt-vs-them">
+        <p class="tt-small">${o.preset ? "House tank" : "Another player's tank"}</p>
+        <p class="tt-tank-name">${esc(o.name)}</p>
+        ${tagsHtml(o.tags)}
+        <p class="tt-small">${rate}</p>
+      </div>
+    </div>
+    <p class="tt-small tt-dim">Arena: ${esc(MAPS[o.map].name)}. ${esc(MAPS[o.map].blurb)}</p>
+    <div class="tt-card-actions">
+      <button type="button" class="tt-go tt-go-blue" data-act="pilot">Drive it yourself</button>
+      <button type="button" class="tt-go" data-act="tactics" ${mine ? "" : "disabled"}>${mine ? `Send ${esc(mine.name)}` : "Design a tank to send it"}</button>
+    </div>
+    <button type="button" class="tt-link" data-act="home">Back to base</button>`);
+}
+
+card.addEventListener("click", (e) => {
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (!act) return;
+  if (act === "pilot" || act === "tactics") beginMatch(act);
+  else if (act === "again" || act === "next") findOpponent();
+  else if (act === "home") leaveBattleScreen();
+});
+
+function beginMatch(mode) {
+  const o = game.opp;
+  game.mode = mode;
+  game.s = createMatch(o.map, o.seed);
+  game.log = [];
+  game.replay = null;
+  const mine = mode === "tactics" ? validate(me.active.tactics).tactics : null;
+  game.ais = [mine ? new TacticsAI(mine, 0, o.seed) : null, new TacticsAI(o.t, 1, o.seed)];
+  game.names = [mode === "tactics" ? me.active.name : (me?.name || "You"), o.name];
+  $("bar-opp-rate").textContent = o.winRate < 0 ? "new" : `${Math.round(o.winRate * 100)}% wins`;
+  startPlaying();
+}
+
+function startPlaying() {
+  card.hidden = true;
+  game.paused = false;
+  game.speed = 1;
+  const pilot = game.mode === "pilot";
+  $("scr-battle").classList.toggle("tt-pilot", pilot && human.device === "mobile");
+  $("scr-battle").classList.toggle("tt-aiming", pilot);
+  $("replay-bar").hidden = game.mode !== "replay";
+  $("replay-pause").textContent = "Pause";
+  $("replay-speed").textContent = "1×";
+  $("bar-me-name").textContent = game.names[0];
+  $("bar-opp-name").textContent = game.names[1];
+  requestAnimationFrame(() => { renderer.resize(game.s.map); renderer.newRound(); });
+  ready();
+}
+
+function ready() {
+  game.phase = "ready";
+  game.wait = 60;
+  showBanner(`Round ${game.s.round}`, game.mode === "replay" ? "Replay" : "Get ready!");
+}
+
+function showBanner(title, sub) {
+  banner.hidden = false;
+  banner.innerHTML = `<strong>${esc(title)}</strong>${sub ? `<span>${esc(sub)}</span>` : ""}`;
+}
+
+function roundText(r) {
+  if (r === "draw") return "Draw";
+  return r === 0 ? `${game.names[0]} wins` : `${game.names[1]} wins`;
+}
+
+function tick() {
+  const s = game.s;
+  if (game.phase === "ready") {
+    if (--game.wait <= 0) { game.phase = "play"; banner.hidden = true; }
+    return;
+  }
+  if (game.phase === "between") {
+    if (--game.wait <= 0) {
+      if (s.over) return finish();
+      startRound(s);
+      renderer.newRound();
+      ready();
+    }
+    return;
+  }
+  if (game.phase !== "play") return;
+  let in0;
+  if (game.mode === "pilot") {
+    in0 = human.sample(s);
+    game.log.push([in0.mx, in0.my, in0.aim, in0.fire ? 1 : 0, in0.mine ? 1 : 0]);
+  } else if (game.replay?.inputs) {
+    const e = game.replay.inputs[game.replay.i++] || [0, 0, 0, 0, 0];
+    in0 = { mx: e[0], my: e[1], aim: e[2], fire: !!e[3], mine: !!e[4] };
+  } else {
+    in0 = game.ais[0].input(s);
+  }
+  step(s, [in0, game.ais[1].input(s)]);
+  renderer.events(s);
+  if (s.roundOver) {
+    game.phase = "between";
+    game.wait = 110;
+    const r = s.roundResult;
+    const how = r === "draw" && s.tick >= T.roundTicks ? "Time's up" : "Both destroyed";
+    showBanner(r === "draw" ? how : roundText(r), `${s.wins[0]} – ${s.wins[1]}`);
+  }
+}
+
+async function finish() {
+  const s = game.s;
+  game.phase = "done";
+  banner.hidden = true;
+  const r = s.matchResult;
+  if (game.mode === "replay") {
+    showCard(`<p class="tt-card-title">${r === "draw" ? "Draw" : `${esc(game.names[r])} won`}</p><p>${s.wins[0]} – ${s.wins[1]}</p>
+      <div class="tt-card-actions"><button type="button" class="tt-go" data-act="home">Close replay</button></div>`);
+    return;
+  }
+  await report(r === 0 ? "win" : r === 1 ? "loss" : "draw");
+}
+
+// Send the result; then the result card with the streak.
+async function report(result, forfeit = false) {
+  const s = game.s;
+  game.phase = "result";
+  game.leaveArmed = 0;
+  $("btn-leave").textContent = "Leave";
+  const before = me?.streak ?? 0;
+  const title = { win: "Victory!", loss: forfeit ? "Forfeit" : "Defeat", draw: "Draw" }[result];
+  showCard(`<p class="tt-card-title tt-result-${result}">${title}</p><p>${s.wins[0]} – ${s.wins[1]}</p><p class="tt-dim tt-small">Saving…</p>`);
+  let saved = null, err = "";
+  try {
+    saved = await api("/games", {
+      method: "POST",
+      body: {
+        opp: game.opp.opp, mode: game.mode, map: game.opp.map, seed: game.opp.seed, simVersion: SIM_VERSION,
+        result, rounds: s.results.map(String), inputs: game.mode === "pilot" ? game.log : undefined, device: human.device,
+      },
+    });
+    me = saved.me;
+  } catch (e) { err = e.message; }
+  const goal = me?.streakGoal ?? 5;
+  let streakLine;
+  if (!saved) streakLine = `<p class="tt-bad tt-small">This battle wasn't saved: ${esc(err)}</p>`;
+  else if (saved.runComplete) streakLine = `<p class="tt-run">Run complete! ${goal} wins in a row.</p><div class="tt-pips tt-pips-small tt-pips-done">${pips(goal, goal)}</div>`;
+  else if (result === "loss" && before > 0) streakLine = `<p>Streak reset. You'd won ${before} in a row.</p><div class="tt-pips tt-pips-small">${pips(0, goal)}</div>`;
+  else streakLine = `<p>${me.streak} of ${goal} in a row</p><div class="tt-pips tt-pips-small">${pips(me.streak, goal)}</div>`;
+  showCard(`<p class="tt-card-title tt-result-${result}">${title}</p>
+    <p>${esc(game.names[0])} ${s.wins[0]} – ${s.wins[1]} ${esc(game.names[1])}</p>
+    ${streakLine}
+    <div class="tt-card-actions"><button type="button" class="tt-go" data-act="next">Next battle</button><button type="button" class="tt-link" data-act="home">Back to base</button></div>`);
+  if (saved?.runComplete) card.querySelector(".tt-card-pop").classList.add("tt-confetti");
+}
+
+// Leave: during a battle the first press arms it, the second forfeits.
+$("btn-leave").addEventListener("click", () => {
+  if (game.phase === "ready" || game.phase === "play" || game.phase === "between") {
+    if (game.mode === "replay") return leaveBattleScreen();
+    if (Date.now() - game.leaveArmed < 3000) { report("loss", true); return; }
+    game.leaveArmed = Date.now();
+    $("btn-leave").textContent = "Tap again to forfeit";
+    setTimeout(() => { $("btn-leave").textContent = "Leave"; }, 3000);
+    return;
+  }
+  if (game.phase === "result" || game.phase === "versus" || game.phase === "matching" || game.phase === "done") leaveBattleScreen();
+});
+
+// ================================================================ replays
+
+async function watchReplay(id) {
+  let g;
+  try { g = await api(`/games/${id}`); } catch (e) { alertIn($("games-list"), e.message); return; }
+  if (g.simVersion !== SIM_VERSION) { alertIn($("games-list"), "This battle was played on an older version of the game and can't be replayed."); return; }
+  const oppT = validate(g.oppTactics ?? PRESETS[g.opp.replace(/^p:/, "")]).tactics;
+  const myT = g.mode === "tactics" ? validate(g.myTactics).tactics : null;
+  if (!oppT || (g.mode === "tactics" && !myT) || (g.mode === "pilot" && !g.inputs)) { alertIn($("games-list"), "This battle can't be replayed."); return; }
+  await enterBattleScreen();
+  game.mode = "replay";
+  game.opp = { opp: g.opp, map: g.map, seed: g.seed };
+  game.s = createMatch(g.map, g.seed);
+  game.ais = [myT ? new TacticsAI(myT, 0, g.seed) : null, new TacticsAI(oppT, 1, g.seed)];
+  game.replay = g.mode === "pilot" ? { inputs: g.inputs, i: 0 } : {};
+  game.names = [g.myName, g.oppName];
+  $("bar-opp-rate").textContent = "replay";
+  startPlaying();
+}
+$("replay-pause").onclick = () => { game.paused = !game.paused; $("replay-pause").textContent = game.paused ? "Play" : "Pause"; };
+$("replay-speed").onclick = () => { game.speed = game.speed === 4 ? 1 : game.speed * 2; $("replay-speed").textContent = `${game.speed}×`; };
+
+// ================================================================ HUD
+
+function clearBar() {
+  for (const id of ["bar-me-name", "bar-opp-name", "bar-me-wins", "bar-opp-wins", "bar-round", "bar-time", "bar-ammo", "bar-opp-rate"]) $(id).textContent = "";
+}
+
+function hud() {
+  const s = game.s;
+  $("bar-round").textContent = `Round ${s.round}`;
+  $("bar-me-wins").innerHTML = pips(s.wins[0], 2);
+  $("bar-opp-wins").innerHTML = pips(s.wins[1], 2);
+  const left = Math.max(0, Math.ceil((T.roundTicks - s.tick) / TPS));
+  $("bar-time").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  $("bar-time").classList.toggle("tt-hurry", left <= 10);
+  if (game.mode !== "pilot") { $("bar-ammo").innerHTML = ""; return; }
+  const rdy = shellsReady(s, 0), flying = bulletsOut(s, 0), reloading = T.bulletCap - rdy - flying;
+  const m = T.mineCap - minesOut(s, 0);
+  $("bar-ammo").innerHTML =
+    `${"<i class='tt-shell'></i>".repeat(rdy)}${"<i class='tt-shell tt-reload'></i>".repeat(reloading)}${"<i class='tt-shell tt-used'></i>".repeat(flying)}` +
+    ` ${"<i class='tt-minei'></i>".repeat(m)}${"<i class='tt-minei tt-used'></i>".repeat(T.mineCap - m)}`;
+}
+
+// ================================================================ human input
+
 const human = {
   keys: new Set(), mouse: null, aim: 0, fireReq: false, mineReq: false, pending: 0,
   device: matchMedia("(pointer: coarse)").matches ? "mobile" : "pc",
@@ -236,31 +601,32 @@ const human = {
   },
 };
 
+const piloting = () => game.mode === "pilot" && (game.phase === "play" || game.phase === "ready");
 const GAME_KEYS = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", " "]);
 addEventListener("keydown", (e) => {
-  if (game.phase === "menu" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
+  if (!piloting()) return;
   const k = e.key.toLowerCase();
   if (GAME_KEYS.has(k)) e.preventDefault();
   if (k === " " && !e.repeat) human.mineReq = true;
-  if (k === "escape") stopMatch();
   human.keys.add(k);
   human.device = "pc";
 });
 addEventListener("keyup", (e) => human.keys.delete(e.key.toLowerCase()));
 addEventListener("blur", () => human.keys.clear());
 
-els.cv.addEventListener("pointermove", (e) => {
+const cv = $("tt-arena"), touch = $("tt-touch"), mineBtn = $("tt-mine-btn");
+cv.addEventListener("pointermove", (e) => {
   if (e.pointerType !== "mouse") return;
-  const r = els.cv.getBoundingClientRect();
+  const r = cv.getBoundingClientRect();
   human.mouse = renderer.toWorld(e.clientX - r.left, e.clientY - r.top);
 });
-els.cv.addEventListener("pointerdown", (e) => {
-  if (e.pointerType !== "mouse" || game.phase === "menu") return;
+cv.addEventListener("pointerdown", (e) => {
+  if (e.pointerType !== "mouse" || !piloting()) return;
   human.device = "pc";
   if (e.button === 0) human.fireReq = true;
   if (e.button === 2) human.mineReq = true;
 });
-els.cv.addEventListener("contextmenu", (e) => e.preventDefault());
+cv.addEventListener("contextmenu", (e) => e.preventDefault());
 
 // Touch: floating left stick moves, right stick aims, releasing fires,
 // dragging back to the centre before release cancels.
@@ -268,243 +634,68 @@ function stickFrom(e, base) { const dx = e.clientX - base.x, dy = e.clientY - ba
 function drawStick(el, st) {
   if (!st) { el.hidden = true; return; }
   el.hidden = false;
-  const r = els.touch.getBoundingClientRect();
+  const r = touch.getBoundingClientRect();
   el.style.left = st.x - r.left + "px";
   el.style.top = st.y - r.top + "px";
   const m = Math.min(st.mag, 50), k = st.mag ? m / st.mag : 0;
   el.firstElementChild.style.transform = `translate(${st.dx * k}px, ${st.dy * k}px)`;
-  el.classList.toggle("tt-cancel", el === els.stickR && st.mag <= 14);
+  el.classList.toggle("tt-cancel", el.id === "tt-stick-r" && st.mag <= 14);
 }
-els.touch.addEventListener("pointerdown", (e) => {
-  if (e.pointerType === "mouse" || e.target === els.mineBtn || e.target === els.exit) return;
+touch.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse" || e.target === mineBtn) return;
   e.preventDefault();
   human.device = "mobile";
-  els.touch.setPointerCapture(e.pointerId);
-  const r = els.touch.getBoundingClientRect();
+  touch.setPointerCapture(e.pointerId);
+  const r = touch.getBoundingClientRect();
   const base = { id: e.pointerId, x: e.clientX, y: e.clientY, mag: 0, ang: 0, dx: 0, dy: 0 };
-  if (e.clientX - r.left < r.width / 2) { human.lstick = base; drawStick(els.stickL, base); }
-  else { human.rstick = base; drawStick(els.stickR, base); }
+  if (e.clientX - r.left < r.width / 2) { human.lstick = base; drawStick($("tt-stick-l"), base); }
+  else { human.rstick = base; drawStick($("tt-stick-r"), base); }
 });
-els.touch.addEventListener("pointermove", (e) => {
-  if (human.lstick?.id === e.pointerId) { human.lstick = stickFrom(e, human.lstick); drawStick(els.stickL, human.lstick); }
-  if (human.rstick?.id === e.pointerId) { human.rstick = stickFrom(e, human.rstick); drawStick(els.stickR, human.rstick); }
+touch.addEventListener("pointermove", (e) => {
+  if (human.lstick?.id === e.pointerId) { human.lstick = stickFrom(e, human.lstick); drawStick($("tt-stick-l"), human.lstick); }
+  if (human.rstick?.id === e.pointerId) { human.rstick = stickFrom(e, human.rstick); drawStick($("tt-stick-r"), human.rstick); }
 });
 function touchEnd(e) {
-  if (human.lstick?.id === e.pointerId) { human.lstick = null; drawStick(els.stickL, null); }
+  if (human.lstick?.id === e.pointerId) { human.lstick = null; drawStick($("tt-stick-l"), null); }
   if (human.rstick?.id === e.pointerId) {
     if (human.rstick.mag > 14 && e.type === "pointerup") { human.aim = human.rstick.ang; human.fireReq = true; }
-    human.rstick = null; drawStick(els.stickR, null);
+    human.rstick = null; drawStick($("tt-stick-r"), null);
   }
 }
-els.touch.addEventListener("pointerup", touchEnd);
-els.touch.addEventListener("pointercancel", touchEnd);
-els.mineBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); human.mineReq = true; human.device = "mobile"; });
+touch.addEventListener("pointerup", touchEnd);
+touch.addEventListener("pointercancel", touchEnd);
+mineBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); human.mineReq = true; human.device = "mobile"; });
 
-// ---------------------------------------------------------------- match control
-const game = { phase: "menu", s: null, ais: [null, null], keys: [null, null], names: ["", ""], humanSide: false, log: [], wait: 0, seed: 0, oppKey: "" };
-
-function newSeed() { return (crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0; }
-
-function beginMatch(watch) {
-  const red = tacticsFor(els.opp.value);
-  const blue = watch ? tacticsFor(els.blue.value) : null;
-  if (!red || (watch && !blue)) { flash(els.opp.value === "myai" || els.blue.value === "myai" ? "Build your AI first." : "Fix the errors in the rule editor first."); return; }
-  game.seed = newSeed(); // the server will issue this in the online version
-  game.s = createMatch(els.map.value, game.seed);
-  game.humanSide = !watch;
-  game.ais = [watch ? new TacticsAI(blue, 0, game.seed) : null, new TacticsAI(red, 1, game.seed)];
-  game.tactics = red;
-  game.oppKey = els.opp.value;
-  game.keys = [watch ? els.blue.value : null, els.opp.value];
-  game.names = [watch ? blue.name : "You", red.name];
-  game.log = [];
-  game.mapId = els.map.value;
-  renderer.resize(game.s.map);
-  renderer.newRound();
-  els.verify.textContent = "";
-  els.stage.classList.toggle("tt-human", game.humanSide);
-  if (human.device === "mobile" && game.humanSide) document.body.classList.add("tt-full");
-  requestAnimationFrame(() => { renderer.resize(game.s.map); });
-  ready();
-}
-
-function ready() {
-  game.phase = "ready";
-  game.wait = 50;
-  showBanner(`Round ${game.s.round}`, game.humanSide ? `vs ${game.names[1]}` : `${game.names[0]} vs ${game.names[1]}`);
-}
-
-function stopMatch() {
-  game.phase = "menu";
-  document.body.classList.remove("tt-full");
-  showBanner("Tank Tactics", "Pick an opponent and a map, then Fight.", true);
-}
-
-function showBanner(title, sub, persistent = false) {
-  els.banner.hidden = false;
-  els.banner.innerHTML = `<strong>${esc(title)}</strong>${sub ? `<span>${esc(sub)}</span>` : ""}`;
-  els.banner.dataset.persistent = persistent ? "1" : "";
-}
-const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-function flash(msg) { showBanner(msg, "", true); }
-
-function resultText(r) {
-  if (r === "draw") return "Draw";
-  if (game.humanSide) return r === 0 ? "You win" : `${game.names[1]} wins`;
-  return `${game.names[r]} wins`;
-}
-
-function tick() {
-  const s = game.s;
-  if (game.phase === "ready") {
-    if (--game.wait <= 0) { game.phase = "play"; els.banner.hidden = true; }
-    return;
-  }
-  if (game.phase === "between") {
-    if (--game.wait <= 0) {
-      if (s.over) return finish();
-      startRound(s);
-      renderer.newRound();
-      ready();
-    }
-    return;
-  }
-  if (game.phase !== "play") return;
-  const in0 = game.humanSide ? human.sample(s) : game.ais[0].input(s);
-  const in1 = game.ais[1].input(s);
-  if (game.humanSide) game.log.push([in0.mx, in0.my, in0.aim, in0.fire ? 1 : 0, in0.mine ? 1 : 0]);
-  step(s, [in0, in1]);
-  renderer.events(s);
-  if (s.roundOver) {
-    game.phase = "between";
-    game.wait = 110;
-    const r = s.roundResult;
-    const how = r === "draw" && s.tick >= T.roundTicks ? "Time's up" : "";
-    showBanner(r === "draw" ? (how || "Both destroyed") : `Round ${s.round}: ${resultText(r)}`, `${s.wins[0]} – ${s.wins[1]}${s.draws ? ` (${s.draws} drawn)` : ""}`);
-  }
-}
-
-function finish() {
-  const s = game.s;
-  game.phase = "done";
-  document.body.classList.remove("tt-full");
-  const r = s.matchResult;
-  showBanner(`Match: ${resultText(r)}`, `${s.wins[0]} – ${s.wins[1]} · press Fight for a rematch`, true);
-  if (!game.humanSide) return;
-  const rec = JSON.parse(localStorage.getItem(LS_REC) || "{}");
-  const key = game.names[1];
-  const row = (rec[key] ||= { w: 0, l: 0, d: 0, pc: 0, mobile: 0 });
-  if (r === 0) row.w++; else if (r === 1) row.l++; else row.d++;
-  row[human.device]++;
-  localStorage.setItem(LS_REC, JSON.stringify(rec));
-  drawRecord();
-  verifyMatch(r);
-}
-
-// Same check the server will do: re-simulate from seed + inputs.
-function verifyMatch(claimed) {
-  const bytes = JSON.stringify(game.log).length;
-  els.verify.textContent = `Verifying: re-simulating ${game.log.length} ticks (${(bytes / 1024).toFixed(0)} KB input log)…`;
-  const w = new Worker(new URL("./verify-worker.js", import.meta.url), { type: "module" });
-  w.onmessage = (ev) => {
-    const v = ev.data;
-    w.terminate();
-    if (!v.ok) { els.verify.textContent = "Verification failed: " + v.reason; return; }
-    const same = v.matchResult === claimed && JSON.stringify(v.results) === JSON.stringify(game.s.results);
-    els.verify.textContent = same
-      ? `Verified: replay agrees (${v.results.join(", ")}) in ${v.ms} ms. Device: ${human.device}.`
-      : `Desync: replay says ${v.matchResult} (${v.results.join(", ")}), client said ${claimed}.`;
-    els.verify.className = same ? "tt-ok" : "tt-bad";
-  };
-  w.postMessage({ mapId: game.mapId, seed: game.seed, tactics: game.tactics, inputs: game.log, simVersion: SIM_VERSION });
-}
-
-function drawRecord() {
-  const rec = JSON.parse(localStorage.getItem(LS_REC) || "{}");
-  const rows = Object.entries(rec);
-  if (!rows.length) { els.record.innerHTML = `<tr><td colspan="4" class="tt-muted">No matches yet.</td></tr>`; return; }
-  els.record.innerHTML = rows.map(([name, r]) => {
-    const n = r.w + r.l + r.d;
-    return `<tr><td>${esc(name)}</td><td>${r.w}–${r.l}–${r.d}</td><td>${n ? Math.round((100 * r.w) / n) : 0}%</td><td>${r.pc} / ${r.mobile}</td></tr>`;
-  }).join("");
-}
-
-// ---------------------------------------------------------------- HUD + loop
-function hud() {
-  const s = game.s;
-  if (!s) return;
-  els.round.textContent = `Round ${s.round}/${T.rounds}`;
-  els.score.innerHTML = `<span class="tt-blue">${esc(game.names[0])} ${s.wins[0]}</span> – <span class="tt-red">${s.wins[1]} ${esc(game.names[1])}</span>`;
-  const left = Math.max(0, Math.ceil((T.roundTicks - s.tick) / TPS));
-  els.time.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-  els.time.classList.toggle("tt-hurry", left <= 10);
-  const ready = shellsReady(s, 0), flying = bulletsOut(s, 0), reloading = T.bulletCap - ready - flying;
-  const m = T.mineCap - minesOut(s, 0);
-  const det = m === 0 ? (s.tanks[0].detonateCooldown ? " tt-det-wait" : " tt-det") : "";
-  els.ammo.innerHTML = game.humanSide
-    ? `<span title="shells: ready / reloading / in the air">${"<i class='tt-shell'></i>".repeat(ready)}${"<i class='tt-shell tt-reload'></i>".repeat(reloading)}${"<i class='tt-shell tt-used'></i>".repeat(flying)}</span>` +
-      `<span class="tt-mines${det}" title="${m ? "mines" : "both mines out: mine button detonates the older one"}">${"<i class='tt-minei'></i>".repeat(m)}${"<i class='tt-minei tt-used'></i>".repeat(T.mineCap - m)}</span>`
-    : "";
-  if (els.showThink.checked && game.phase === "play") {
-    const lines = [];
-    game.ais.forEach((ai, i) => {
-      if (!ai || ai.lastRule < 0) return;
-      if (game.keys[i] === "myai") {
-        lines.push(`<div class="${i ? "tt-red" : "tt-blue"}"><b>${esc(game.names[i])}</b> <span class="tt-muted">${esc((myAI?.tags || []).join(" · "))}</span></div>`);
-        return;
-      }
-      const txt = readable(ai.t)[ai.lastRule];
-      const mode = ai.mode !== "default" ? ` [${ai.mode} mode]` : "";
-      const vars = Object.entries(ai.vars).map(([n, v]) => `${n}=${Math.round(v * 100) / 100}`).join(" ");
-      lines.push(`<div class="${i ? "tt-red" : "tt-blue"}"><b>${esc(game.names[i])}</b> rule ${ai.lastRule + 1}${esc(mode)}: ${esc(txt)}${vars ? ` <span class="tt-vars">${esc(vars)}</span>` : ""}</div>`);
-    });
-    els.think.innerHTML = lines.join("");
-  } else if (!els.showThink.checked) els.think.innerHTML = "";
-}
+// ================================================================ loop
 
 let acc = 0, last = performance.now();
 const DT = 1000 / TPS;
 function frame(now) {
-  acc += Math.min(now - last, 100);
+  acc += Math.min(now - last, 100) * (game.mode === "replay" ? (game.paused ? 0 : game.speed) : 1);
   last = now;
   while (acc >= DT) { if (game.s) tick(); acc -= DT; }
-  if (game.s) {
-    renderer.draw(game.s, { aimFor: game.humanSide && game.phase === "play" ? 0 : null, aimAt: human.aim });
+  if (game.s && game.phase !== "idle") {
+    renderer.draw(game.s, { aimFor: game.mode === "pilot" && game.phase === "play" ? 0 : null, aimAt: human.aim });
     hud();
   }
   requestAnimationFrame(frame);
 }
+addEventListener("resize", () => { if (game.s) renderer.resize(game.s.map); });
+document.addEventListener("fullscreenchange", () => { if (game.s) requestAnimationFrame(() => renderer.resize(game.s.map)); });
 
-// ---------------------------------------------------------------- wire up
-fillSelects();
-els.dev.hidden = !DEV;
-loadEditor();
-loadMyAI();
-els.instr.value = draft.instructions;
-els.instr.addEventListener("input", () => { draft.instructions = els.instr.value; saveDraft(); updateDesigner(); });
-els.build.onclick = buildAI;
-loadOptions();
-drawRecord();
-els.check.onclick = checkEditor;
-els.editor.addEventListener("input", () => { clearTimeout(els.editor._t); els.editor._t = setTimeout(checkEditor, 400); });
-els.preset.onchange = () => {
-  const k = els.preset.value;
-  if (!k) return;
-  els.editor.value = JSON.stringify(PRESETS[k], null, 2);
-  els.preset.value = "";
-  showSource(k);
-  checkEditor();
-};
-els.fight.onclick = () => beginMatch(false);
-els.watch.onclick = () => beginMatch(true);
-els.exit.onclick = stopMatch;
-els.opp.onchange = () => {};
-addEventListener("resize", () => game.s && renderer.resize(game.s.map));
+// ================================================================ wire up
 
-// idle arena behind the menu
-game.s = createMatch(els.map.value, 1);
-game.names = ["You", "—"];
-els.map.addEventListener("change", () => { if (game.phase === "menu" || game.phase === "done") { game.s = createMatch(els.map.value, 1); renderer.resize(game.s.map); renderer.newRound(); } });
-renderer.resize(game.s.map);
-stopMatch();
+$("btn-design").onclick = openWorkshop;
+$("btn-tanks").onclick = openTanks;
+$("btn-games").onclick = openGames;
+$("btn-settings").onclick = openSettings;
+$("home-player").onclick = openSettings;
+$("btn-battle").onclick = startBattle;
+
+(async () => {
+  updateComposer();
+  refreshMe();
+  try { opts = await api("/options"); } catch { opts = null; }
+  updateComposer();
+})();
 requestAnimationFrame(frame);

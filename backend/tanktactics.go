@@ -468,7 +468,13 @@ func handleTTBuild(w http.ResponseWriter, r *http.Request) {
 		ttError(w, http.StatusBadRequest, "Bad request.")
 		return
 	}
-	if !ttContains(ttFirstWords, req.First) || !ttContains(ttSecondWords, req.Second) {
+	playerID := r.Header.Get("X-Player-ID")
+	if !isValidPlayerID(playerID) {
+		ttError(w, http.StatusBadRequest, "Missing player ID.")
+		return
+	}
+	// The name is optional here: players usually name the tank after seeing its tags.
+	if (req.First != "" || req.Second != "") && (!ttContains(ttFirstWords, req.First) || !ttContains(ttSecondWords, req.Second)) {
 		ttError(w, http.StatusBadRequest, "Pick both words of the name from the word banks.")
 		return
 	}
@@ -502,7 +508,7 @@ func handleTTBuild(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	started := time.Now()
 	rec := ttBuildRecord{First: req.First, Second: req.Second, Instructions: instr, Usage: usage,
-		IP: getClientIP(r), UA: r.Header.Get("User-Agent"),
+		IP: getClientIP(r), UA: r.Header.Get("User-Agent"), Player: playerID,
 		Model: ttModel(), Effort: string(ttCompileEffort())}
 	fail := func(err error) {
 		rec.Status, rec.Error, rec.Took = "error", err.Error(), time.Since(started)
@@ -529,7 +535,7 @@ func handleTTBuild(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"id":      id,
-		"name":    req.First + " " + req.Second,
+		"name":    strings.TrimSpace(req.First + " " + req.Second),
 		"tags":    tags,
 		"tactics": json.RawMessage(raw),
 	})
@@ -537,6 +543,7 @@ func handleTTBuild(w http.ResponseWriter, r *http.Request) {
 
 func registerTankTacticsRoutes() {
 	ttOpenDB()
+	registerTankTacticsPlayRoutes()
 	http.HandleFunc("/tank-tactics/options", cors(handleTTOptions))
 	registerRoute("GET", "/tank-tactics/options", "Tank Tactics name words and tags")
 	http.HandleFunc("/tank-tactics/build", cors(handleTTBuild))

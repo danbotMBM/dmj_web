@@ -2,12 +2,13 @@
 
 import { T } from "./sim.js";
 
+const INK = "#2b2118";
 const COL = {
-  floor: "#dcc6a0", floorLine: "rgba(120, 90, 50, 0.08)",
-  wall: "#8a6a45", wallTop: "#a98559", wallEdge: "#5e4529",
+  floor: "#f3dfb4", floorLine: "rgba(150, 110, 60, 0.12)",
+  wall: "#d9924a", wallTop: "#f2b66d", wallEdge: "#a4612a",
   tank: [
-    { body: "#3e6fb5", dark: "#24487d", turret: "#5c8fd6" },
-    { body: "#c2463a", dark: "#7f2a22", turret: "#e06a5c" },
+    { body: "#3d7fe0", dark: "#2455a6", turret: "#6aa3f5" },
+    { body: "#ef4b3c", dark: "#b42b1f", turret: "#ff7a6b" },
   ],
   bullet: "#f8f4ea", bulletEdge: "#3a3128",
   mine: "#e8c547", mineArmed: "#d6452f",
@@ -81,12 +82,15 @@ export class Renderer {
         x = Math.max(x, -1); y = Math.max(y, -1);
         ww = Math.min(w.x + w.w, map.W + 1) - x; h = Math.min(w.y + w.h, map.H + 1) - y;
       }
+      // toy blocks: a dark base for depth, a lighter top face, a thick outline
+      c.fillStyle = INK;
+      c.fillRect(x - 0.03, y - 0.03, ww + 0.06, h + 0.2);
       c.fillStyle = COL.wallEdge;
-      c.fillRect(x, y + 0.12, ww, h);
+      c.fillRect(x, y + 0.14, ww, h);
       c.fillStyle = COL.wall;
-      c.fillRect(x, y, ww, h - 0.06);
+      c.fillRect(x, y, ww, h - 0.02);
       c.fillStyle = COL.wallTop;
-      c.fillRect(x + 0.06, y + 0.05, ww - 0.12, Math.min(0.18, h * 0.3));
+      c.fillRect(x + 0.08, y + 0.07, ww - 0.16, Math.min(0.22, h * 0.32));
     }
 
     // mines
@@ -152,18 +156,23 @@ export class Renderer {
       c.beginPath(); c.ellipse(0.06, 0.1, 0.52, 0.46, 0, 0, Math.PI * 2); c.fill();
       c.save();
       c.rotate(t.body);
+      c.strokeStyle = INK; c.lineWidth = 0.07; c.lineJoin = "round";
       c.fillStyle = pal.dark;
-      c.fillRect(-0.48, -0.46, 0.96, 0.2);   // treads
-      c.fillRect(-0.48, 0.26, 0.96, 0.2);
+      rrect(c, -0.5, -0.48, 1.0, 0.22, 0.08); c.fill(); c.stroke();   // treads
+      rrect(c, -0.5, 0.26, 1.0, 0.22, 0.08); c.fill(); c.stroke();
       c.fillStyle = pal.body;
-      c.fillRect(-0.4, -0.3, 0.8, 0.6);
+      rrect(c, -0.42, -0.32, 0.84, 0.64, 0.12); c.fill(); c.stroke();
+      c.fillStyle = "rgba(255,255,255,0.28)";
+      rrect(c, -0.34, -0.26, 0.5, 0.14, 0.06); c.fill();
       c.restore();
       c.rotate(t.turret);
+      c.strokeStyle = INK; c.lineWidth = 0.07;
       c.fillStyle = pal.dark;
-      c.fillRect(0, -0.08, 0.62, 0.16);
+      rrect(c, 0.05, -0.09, 0.62, 0.18, 0.05); c.fill(); c.stroke();
       c.fillStyle = pal.turret;
-      c.beginPath(); c.arc(0, 0, 0.24, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = pal.dark; c.lineWidth = 0.05; c.stroke();
+      c.beginPath(); c.arc(0, 0, 0.26, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = "rgba(255,255,255,0.35)";
+      c.beginPath(); c.arc(-0.07, -0.08, 0.08, 0, Math.PI * 2); c.fill();
       c.restore();
     }
 
@@ -196,4 +205,15 @@ export class Renderer {
       c.beginPath(); c.arc(f.x, f.y, f.r * (0.4 + p), 0, Math.PI * 2); c.fill();
     }
   }
+}
+
+// rounded rectangle path
+function rrect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
 }
