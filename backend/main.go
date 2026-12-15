@@ -99,6 +99,7 @@ func main() {
 	startDailyReportScheduler()
 	registerScoreRoutes()
 	registerHoldemAnalyticsRoutes()
+	registerTankTacticsRoutes()
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -140,10 +141,27 @@ func loadSecret() {
 	}
 }
 
+// allowedOrigin returns the CORS origin to send. CORS_ORIGIN may be a
+// comma-separated list (handy for local testing from several addresses);
+// then the request's Origin is echoed back if it is on the list.
+func allowedOrigin(r *http.Request) string {
+	if !strings.Contains(corsOrigin, ",") {
+		return corsOrigin
+	}
+	origin := r.Header.Get("Origin")
+	for _, o := range strings.Split(corsOrigin, ",") {
+		if strings.TrimSpace(o) == origin && origin != "" {
+			return origin
+		}
+	}
+	return strings.TrimSpace(strings.Split(corsOrigin, ",")[0])
+}
+
 // cors wraps a handler with CORS headers
 func cors(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", corsOrigin)
+		w.Header().Set("Access-Control-Allow-Origin", allowedOrigin(r))
+		w.Header().Add("Vary", "Origin")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Player-ID")
 

@@ -1,0 +1,136 @@
+---
+title: Tank Tactics · prototype · danbot lab
+description: "Tell your tank how to fight, then see who can beat it. A top-down tank duel against AI tanks driven by plain rule lists."
+noindex: true
+extraCss:
+  - /games/tank-tactics/tank-tactics.css
+---
+{% extends "layouts/base.njk" %}
+
+{% block content %}
+<main class="tt">
+  <header class="tt-head">
+    <h1>Tank Tactics</h1>
+    <p>Tell your tank how to fight, then see who can beat it. <span class="tt-muted">Offline prototype: you against a stored Tactics, all running in your browser.</span></p>
+  </header>
+
+  <section class="tt-stage" id="tt-stage">
+    <div class="tt-hud">
+      <span id="hud-round"></span>
+      <span id="hud-score"></span>
+      <span id="hud-ammo"></span>
+      <span id="hud-time"></span>
+    </div>
+    <div class="tt-canvas-wrap">
+      <canvas id="tt-arena"></canvas>
+      <div class="tt-banner" id="tt-banner" hidden></div>
+      <div class="tt-touch" id="tt-touch">
+        <div class="tt-stick" id="tt-stick-l" hidden><i></i></div>
+        <div class="tt-stick tt-stick-aim" id="tt-stick-r" hidden><i></i></div>
+        <button type="button" class="tt-mine-btn" id="tt-mine-btn">Mine</button>
+        <button type="button" class="tt-exit" id="tt-exit">Exit</button>
+        <div class="tt-rotate">Turn your phone sideways to play.</div>
+      </div>
+    </div>
+    <div class="tt-think" id="tt-think"></div>
+  </section>
+
+  <aside class="tt-side">
+    <div class="tt-card">
+      <h2>Fight</h2>
+      <label>Opponent (red) <select id="tt-opp"></select></label>
+      <label>Map <select id="tt-map"></select></label>
+      <p class="tt-muted tt-small" id="tt-map-blurb"></p>
+      <div class="tt-buttons">
+        <button type="button" class="tt-primary" id="tt-fight">Fight</button>
+        <button type="button" id="tt-watch">Watch AI vs AI</button>
+      </div>
+      <label id="tt-blue-row" class="tt-small">Blue side when watching <select id="tt-blue"></select></label>
+      <label class="tt-check"><input type="checkbox" id="tt-show-think" checked> Show which rule each AI is running</label>
+      <p class="tt-small" id="tt-verify"></p>
+    </div>
+
+    <div class="tt-card">
+      <h2>Controls</h2>
+      <table class="tt-keys">
+        <tr><th>Move</th><td>WASD / arrows</td><td>left stick</td></tr>
+        <tr><th>Aim</th><td>mouse</td><td>drag right stick</td></tr>
+        <tr><th>Fire</th><td>left click</td><td>release right stick</td></tr>
+        <tr><th>Mine</th><td>Space / right click</td><td>Mine button</td></tr>
+        <tr><th>Detonate</th><td colspan="2">press Mine again with both out: blows up the older one</td></tr>
+        <tr><th>Cancel shot</th><td>–</td><td>drag back to centre</td></tr>
+      </table>
+      <p class="tt-muted tt-small">One hit kills, including your own shells. Shells bounce once and fly over mines. Five shells at most, and a spent shell's slot takes a quarter second to come back. Two mines out at most: they stay until an enemy drives near or you detonate them, and they never hurt you. Best of three, and a round that times out is a draw.</p>
+    </div>
+
+    <div class="tt-card">
+      <h2>Your record</h2>
+      <table class="tt-rec"><thead><tr><th>Opponent</th><th>W–L–D</th><th>Win</th><th>PC / mobile</th></tr></thead><tbody id="tt-record"></tbody></table>
+    </div>
+  </aside>
+
+  <section class="tt-card tt-author">
+    <h2>Design your AI</h2>
+    <p class="tt-small">Name your tank, then tell it how to fight in your own words. Claude turns your instructions into the rules it plays by. Then fight it yourself, or watch it take on the house AIs.</p>
+    <div class="tt-design">
+      <div>
+        <h3>Name</h3>
+        <p class="tt-name-preview" id="tt-name-preview">Pick one word from each row</p>
+        <div class="tt-words" id="tt-words-1"></div>
+        <div class="tt-words" id="tt-words-2"></div>
+      </div>
+      <div>
+        <h3>Instructions</h3>
+        <textarea id="tt-instr" spellcheck="true" placeholder="For example: Stay in cover until they've wasted a few shots, then flank them. If they rush me, back off and drop a mine. Never let more than two of my shells be in the air."></textarea>
+        <div class="tt-instr-foot">
+          <span class="tt-small tt-muted" id="tt-wordcount"></span>
+          <button type="button" class="tt-primary" id="tt-build" disabled>Build my AI</button>
+        </div>
+        <p class="tt-small" id="tt-build-status"></p>
+        <div class="tt-myai" id="tt-myai" hidden>
+          <p class="tt-src-label">Your AI</p>
+          <p class="tt-myai-name" id="tt-myai-name"></p>
+          <p class="tt-tags" id="tt-myai-tags"></p>
+          <p class="tt-small tt-muted">Pick it as the opponent to fight it, or as the blue side to watch it play.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="tt-dev" id="tt-dev" hidden>
+    <h2>Rule editor <span class="tt-muted tt-small">(dev)</span></h2>
+    <p class="tt-small">The compiled form directly. Each decision tick (10 a second) the tank runs <b>the first rule whose conditions are all true</b>.</p>
+    <div class="tt-author-grid">
+      <div>
+        <div class="tt-row">
+          <select id="tt-preset"></select>
+          <button type="button" id="tt-check">Check</button>
+        </div>
+        <div class="tt-source" id="tt-source" hidden></div>
+        <textarea id="tt-editor" spellcheck="false" autocomplete="off"></textarea>
+        <ul class="tt-notes" id="tt-notes"></ul>
+      </div>
+      <div>
+        <h3>What your tank will do</h3>
+        <ol class="tt-readable" id="tt-readable"></ol>
+        <details class="tt-vocab">
+          <summary>Vocabulary</summary>
+          <p><b>Conditions:</b> can_see_enemy, can_bank_hit_enemy, enemy_can_see_me, enemy_closer_than {tiles}, enemy_farther_than {tiles}, enemy_bullets_out {at_least, at_most}, my_bullets_out {at_least, at_most}, bullet_about_to_hit_me, i_am_in_cover, enemy_in_cover, enemy_coming_at_me, enemy_near_my_mine, i_can_place_mine, time_left_under {seconds}, round_is {n}, i_am_winning, i_am_losing, tied, in_mode {name}, <code>check</code> {expression}</p>
+          <p><b>Actions:</b> shoot, bank_shot, lead_shot, block_bullet, dodge, take_cover, peek, charge {style: direct | flank_left | flank_right}, back_off, hold, place_mine {where: here | in_the_gap | at_cover}, bait, switch_mode {name}, move_to {x, y, within}, move_dir {angle}, keep_distance {tiles}, strafe {dir: left | right}, aim {angle}, fire {angle}, fire_at {x, y}, detonate_mine</p>
+          <p>A rule can add <code>"then"</code>, a second action whose movement, aim or mine is used for whatever the first action leaves unset (for example, shoot then charge). Up to 24 rules and 4 modes. Every tank starts in <code>default</code> mode; a mode switch is skipped if the tank is already in that mode or switched less than 2 s ago.</p>
+          <p><b>Variables.</b> <code>"vars": {"aggro": 0, "style": {"start": 2, "keep": "match"}}</code> declares up to 16 numbers. They reset each round unless <code>keep</code> is <code>match</code>. <code>"update": {"aggro": expr}</code> runs before the rules at every decision (10 a second). A rule's <code>"set": {"aggro": expr}</code> runs when the rule is chosen, after its action. A rule with <code>set</code> and no <code>do</code> doesn't stop the rule list: it updates and the next rule is checked.</p>
+          <p><b>Expressions</b> can go in <code>check</code>, <code>update</code>, <code>set</code>, and in place of any number in a condition or action. An expression is a number, a name, or one operator object such as <code>{"&gt;": ["aggro", {"+": [3, "style"]}]}</code>. True is 1, false is 0. Distances are in tiles, speeds in tiles/s, times in seconds, and angles in degrees (0 = right, 90 = down).</p>
+          <p><b>Operators:</b> add +, sub −, mul *, div /, mod, neg, abs, min, max, clamp, round, floor, ceil, sqrt, sin, cos, atan2, angle_diff, dist [x1,y1,x2,y2], angle_to [x1,y1,x2,y2], lt &lt;, gt &gt;, le &lt;=, ge &gt;=, eq ==, ne !=, and, or, not, if [cond, then, else], between, random [lo, hi], in_mode "name", is {condition}, los [x1,y1,x2,y2], wall_near [x, y, r], hidden_from_enemy [x, y], path_dist [x, y], shot_hits [angle]</p>
+          <p><b>Lists:</b> count, any, all, sum, avg, min_of, max_of, best, each over bullets, my_bullets, enemy_bullets, mines, my_mines, enemy_mines or gaps, e.g. <code>{"count": {"of": "enemy_bullets", "where": {"&lt;": ["it.distance", 4]}}}</code> or <code>{"best": {"of": "my_mines", "by": "it.age", "highest": true, "value": "it.enemy_distance"}}</code>. Inside, <code>it.</code> x, y, vx, vy, distance, enemy_distance, bearing, heading, mine, age, armed, visible, time_to_hit_me.</p>
+          <p><b>Readings:</b> me. x, y, vx, vy, speed, heading, turret, home_x, home_y, shots_ready, bullets_out, reloading, mines_out, mines_left, can_detonate, in_cover, visible, shots_fired, last_shot_ago · enemy. x, y, vx, vy, speed, heading, turret, alive, distance, bearing, approach, aim_off, visible, in_cover, bullets_out, mines_out, shots_fired, last_shot_ago, seen_ago, last_seen_x, last_seen_y · threat. count, soonest · bank. possible, angle, time · round. n, time, time_left · score. me, enemy · map. w, h · mode.time · rule. last, time. What you know about the enemy is 200 ms old, as for every AI.</p>
+          <p><b>Limits.</b> There are no loops or user functions, and list operators can't be nested, so every decision ends. Each expression is limited to 80 parts and 12 levels deep. The validator adds up the worst-case work of the whole Tactics and refuses it if that goes over 6000 units a decision: path_dist costs 400, a bank reading 300, a shot trace 120, and a list operator costs its body times the list's maximum length. Dividing by zero gives 0, and every result is kept within ±1,000,000.</p>
+        </details>
+      </div>
+    </div>
+    </div>
+  </section>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="/games/tank-tactics/main.js"></script>
+{% endblock %}
