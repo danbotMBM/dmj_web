@@ -4,7 +4,7 @@
 // cards.njk macro renders them at build time from this data.
 const cards = {
   metro: {
-    title: "Metro Checklist",
+    title: "Metro List",
     href: "/games/metro/",
     description:
       "Mark off every WMATA metro stop you have visited. I found that I had already visited 30% of the stations in just 3 years. Just passing through does not count, you gotta get out and do something.",
