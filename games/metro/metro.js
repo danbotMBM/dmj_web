@@ -1017,10 +1017,10 @@ shareBtn.addEventListener("click", async () => {
     try {
         const blob = await buildShareCard();
         const file = new File([blob], "metro-list.png", { type: "image/png" });
-        const text = `I've visited ${state.visited.size} of ${TOTAL} DC Metro stations.`;
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
             try {
-                await navigator.share({ files: [file], title: "My Metro List", text });
+                // Just the image and a link back to the page: no message text.
+                await navigator.share({ files: [file], url: `${location.origin}/games/metro/` });
             } catch (e) {
                 if (e.name !== "AbortError") throw e;
             }
