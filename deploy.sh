@@ -79,6 +79,9 @@ else
         --exclude='backend/trivia_analytics.db-wal' \
         --exclude='backend/trivia_analytics.db-shm' \
         --exclude='backend/motion_recordings/' \
+        --exclude='backend/tank_tactics.db' \
+        --exclude='backend/tank_tactics.db-wal' \
+        --exclude='backend/tank_tactics.db-shm' \
         "$SRC_DIR/" "$DEST_DIR/"
 
     # Copy backend binary
