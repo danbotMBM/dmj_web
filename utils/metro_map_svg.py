@@ -28,6 +28,10 @@ from pathlib import Path
 MAP_URL = "https://www.wmata.com/content/dam/wmata-com/maps/system-map-rail.pdf"
 OUT = Path(__file__).resolve().parent.parent / "games" / "metro" / "map.svg"
 STATIONS_JS = OUT.parent / "stations.js"
+# Sample station markers in the map's key (top right: "Station in Service",
+# "Transfer Station"), as (x, y, marker diameter). Not real stations, so not
+# in stations.js, but they should look like the stations on the map.
+LEGEND_MARKERS = [(943.2, 134.8, 13.6), (976.5, 171.2, 14.9), (943.2, 171.0, 13.6)]
 
 # pdftocairo colour -> CSS variable. Light values are the originals.
 NEUTRALS = {
@@ -115,6 +119,7 @@ def keep_station_colours(svg: str) -> str:
     paper through, so each station also gets a white disc underneath."""
     stations = [tuple(map(float, m)) for m in
                 re.findall(r"x: ([\d.]+), y: ([\d.]+), d: ([\d.]+)", STATIONS_JS.read_text())]
+    stations += LEGEND_MARKERS
     underlaid = set()
     pinned = 0
 
