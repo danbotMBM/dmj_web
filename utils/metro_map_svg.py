@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Build games/metro/map.svg from WMATA's official Metrorail system map PDF.
+"""Build games/metro/map-light.svg and map-dark.svg from WMATA's official
+Metrorail system map PDF.
 
     python3 utils/metro_map_svg.py [path/to/system-map-rail.pdf]
 
@@ -9,8 +10,11 @@ With no path it downloads the PDF from wmata.com. Needs `pdftocairo`
 The PDF is converted with pdftocairo, which keeps the PDF's coordinate space
 (1080x1312 pt), so the station positions in games/metro/stations.js still line
 up. Then the map's handful of neutral colours (paper white, text black, road
-grey, park green, river blue...) are swapped for CSS custom properties, with a
-prefers-color-scheme block, so the map follows the page's light/dark theme.
+grey, park green, river blue...) are swapped for CSS custom properties, and
+two copies are written with those pinned to the light and the dark palette.
+The page picks one with <picture> and a prefers-color-scheme media query. (A
+single SVG with its own prefers-color-scheme block doesn't work: iPhone Safari
+sometimes draws an SVG shown as an image in light mode on a dark page.)
 Line colours are left alone. White *lettering* (route bullets, labels on
 coloured shapes) stays white in both themes.
 
@@ -26,8 +30,8 @@ import urllib.request
 from pathlib import Path
 
 MAP_URL = "https://www.wmata.com/content/dam/wmata-com/maps/system-map-rail.pdf"
-OUT = Path(__file__).resolve().parent.parent / "games" / "metro" / "map.svg"
-STATIONS_JS = OUT.parent / "stations.js"
+OUT_DIR = Path(__file__).resolve().parent.parent / "games" / "metro"
+STATIONS_JS = OUT_DIR / "stations.js"
 # Sample station markers in the map's key (top right: "Station in Service",
 # "Transfer Station"), as (x, y, marker diameter). Not real stations, so not
 # in stations.js, but they should look like the stations on the map.
@@ -45,18 +49,12 @@ NEUTRALS = {
     "rgb(58.351135%, 73.84491%, 30.879211%)": "park-ink",
 }
 
-STYLE = """<style>
-:root {
-  --paper: #ffffff; --ink: #231f20; --ink-soft: #7b7678; --road: #c4cec1;
-  --park: #cce994; --water: #84c2ec; --park-ink: #95bd4f;
+PALETTES = {
+    "light": "--paper: #ffffff; --ink: #231f20; --ink-soft: #7b7678; --road: #c4cec1;\n"
+             "  --park: #cce994; --water: #84c2ec; --park-ink: #95bd4f;",
+    "dark": "--paper: #16181c; --ink: #e9e9ec; --ink-soft: #9a9aa2; --road: #3b423d;\n"
+            "  --park: #263a1f; --water: #1d3f5c; --park-ink: #6f9a3a;",
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #16181c; --ink: #e9e9ec; --ink-soft: #9a9aa2; --road: #3b423d;
-    --park: #263a1f; --water: #1d3f5c; --park-ink: #6f9a3a;
-  }
-}
-</style>"""
 
 
 def round_numbers(svg: str) -> str:
@@ -169,12 +167,16 @@ def main() -> None:
     svg = re.sub(r'\s*fill-opacity="1"', "", svg)
     svg = re.sub(r'\s*stroke-opacity="1"', "", svg)
     svg = re.sub(r"\n\s*", "\n", svg)
-    svg = svg.replace(">", ">" + STYLE, 1)  # right after the opening <svg ...>
     svg = svg.replace("<svg ", "<svg role=\"img\" aria-label=\"WMATA Metrorail system map\" ", 1)
-    svg = "<!-- Metrorail system map (c) WMATA, from wmata.com/schedules/maps. Recoloured for dark mode. -->\n" + svg
 
-    OUT.write_text(svg)
-    print(f"Wrote {OUT} ({OUT.stat().st_size // 1024} KB)")
+    for name, palette in PALETTES.items():
+        style = f"<style>\n:root {{\n  {palette}\n}}\n</style>"
+        out_svg = svg.replace(">", ">" + style, 1)  # right after the opening <svg ...>
+        out_svg = (f"<!-- Metrorail system map (c) WMATA, from wmata.com/schedules/maps. "
+                   f"Recoloured ({name} theme). -->\n" + out_svg)
+        out = OUT_DIR / f"map-{name}.svg"
+        out.write_text(out_svg)
+        print(f"Wrote {out} ({out.stat().st_size // 1024} KB)")
 
 
 if __name__ == "__main__":

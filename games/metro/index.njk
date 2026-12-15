@@ -23,13 +23,17 @@ description: "Check off every Washington DC Metro station you've ridden to. A fu
         "/games/metro/stations.js": "{{ '/games/metro/stations.js' | v }}"
     } }</script>
     <link rel="stylesheet" href="{{ '/games/metro/metro.css' | v }}">
-    <link rel="preload" href="{{ '/games/metro/map.svg' | v }}" as="image" type="image/svg+xml">
+    <link rel="preload" href="{{ '/games/metro/map-light.svg' | v }}" as="image" type="image/svg+xml" media="not all and (prefers-color-scheme: dark)">
+    <link rel="preload" href="{{ '/games/metro/map-dark.svg' | v }}" as="image" type="image/svg+xml" media="(prefers-color-scheme: dark)">
 </head>
 
 <body>
     <div id="viewport" role="application" aria-label="Washington Metrorail map. Tap a station to mark it visited.">
         <div id="stage">
-            <img id="map" src="{{ '/games/metro/map.svg' | v }}" width="1080" height="1312" alt="" draggable="false" decoding="async">
+            <picture>
+                <source srcset="{{ '/games/metro/map-dark.svg' | v }}" media="(prefers-color-scheme: dark)" type="image/svg+xml">
+                <img id="map" src="{{ '/games/metro/map-light.svg' | v }}" width="1080" height="1312" alt="" draggable="false" decoding="async">
+            </picture>
             <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
         </div>
     </div>

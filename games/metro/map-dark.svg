@@ -1,14 +1,8 @@
-<!-- Metrorail system map (c) WMATA, from wmata.com/schedules/maps. Recoloured for dark mode. -->
+<!-- Metrorail system map (c) WMATA, from wmata.com/schedules/maps. Recoloured (dark theme). -->
 <svg role="img" aria-label="WMATA Metrorail system map" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="1312" viewBox="0 0 1080 1312"><style>
 :root {
-  --paper: #ffffff; --ink: #231f20; --ink-soft: #7b7678; --road: #c4cec1;
-  --park: #cce994; --water: #84c2ec; --park-ink: #95bd4f;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #16181c; --ink: #e9e9ec; --ink-soft: #9a9aa2; --road: #3b423d;
-    --park: #263a1f; --water: #1d3f5c; --park-ink: #6f9a3a;
-  }
+  --paper: #16181c; --ink: #e9e9ec; --ink-soft: #9a9aa2; --road: #3b423d;
+  --park: #263a1f; --water: #1d3f5c; --park-ink: #6f9a3a;
 }
 </style>
 <defs>

@@ -63,7 +63,11 @@ html, body {
     left: 0;
     transform-origin: 0 0;
     background: var(--paper);
+    /* Hidden until metro.js has fitted it to the screen and the map has
+       loaded, so a refresh never flashes it at its raw size and position. */
+    visibility: hidden;
 }
+#stage.ready { visibility: visible; }
 /* Its own GPU layer, so pans and zooms only re-composite. metro.js drops and
    re-adds the class to redraw it sharp after a big zoom change. */
 #stage.layer { will-change: transform; }

@@ -263,10 +263,10 @@ function renderOverlay() {
     overlay.appendChild(fxLayer);
 }
 
-// The map is a static SVG (games/metro/map.svg, built from WMATA's PDF by
-// utils/metro_map_svg.py). Being vector, the browser re-rasterizes it crisply
-// at whatever zoom it settles on; its own prefers-color-scheme block
-// switches it between light and dark.
+// The map is a static SVG (games/metro/map-light.svg and map-dark.svg, built
+// from WMATA's PDF by utils/metro_map_svg.py). Being vector, the browser
+// re-rasterizes it crisply at whatever zoom it settles on; the <picture>
+// swaps between the light and dark files with the system theme.
 async function loadMap() {
     try {
         if (!mapImg.complete) {
@@ -278,6 +278,7 @@ async function loadMap() {
         if (!mapImg.naturalWidth) throw new Error("map image is empty");
         await mapImg.decode().catch(() => {});
         loadingEl.classList.add("hidden");
+        stage.classList.add("ready");
     } catch (e) {
         console.error("Metro map failed to load", e);
         loadingEl.innerHTML = "";
@@ -993,22 +994,14 @@ function toast(msg) {
     toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2600);
 }
 
-// map.svg switches theme with prefers-color-scheme; for the card, pin it
-// to the theme the page is showing right now so it's deterministic.
+// The map comes in a light and a dark file (the <picture> picks one); for
+// the card, load the one for the theme the page is showing right now.
 async function themedMapImage(dark) {
-    const text = await (await fetch(mapImg.src)).text();
-    const media = text.match(/@media \(prefers-color-scheme: dark\) \{\s*(:root \{[^}]*\})\s*\}/);
-    const svg = media ? text.replace(media[0], dark ? media[1] : "") : text;
-    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-    try {
-        const img = new Image();
-        img.src = url;
-        await img.decode();
-        return img;
-    } finally {
-        // Safe once decoded: drawImage uses the decoded image.
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
+    const src = dark ? document.querySelector("#stage picture source").srcset : mapImg.src;
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    return img;
 }
 
 function roundRect(ctx, x, y, w, h, r) {
