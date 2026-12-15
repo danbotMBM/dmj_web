@@ -1,0 +1,123 @@
+---
+title: Paper Plane · danbot lab
+description: "Throw a paper plane with a flick of your phone, then steer it by tilting."
+extraCss:
+  - /games/paper-plane/paper-plane.css
+---
+{% extends "layouts/base.njk" %}
+
+{% block head %}
+<script type="importmap">
+{ "imports": { "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js" } }
+</script>
+<script src="/games/motion/qrcode.js"></script>
+{% endblock %}
+
+{% block content %}
+<main class="pp">
+  <canvas id="stage" aria-label="Paper Plane"></canvas>
+  <canvas id="confetti" class="pp-confetti"></canvas>
+
+  <div class="pp-result hidden" id="result" aria-live="polite">
+    <p class="pp-result-head" id="res-head"></p>
+    <p class="pp-result-n"><b id="res-n"></b><span>rings</span></p>
+  </div>
+
+  <button type="button" class="pp-cog" id="cog" aria-label="Settings" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
+  <div class="pp-menu hidden" id="menu" role="menu">
+    <a href="/" role="menuitem">← danbot lab home</a>
+    <div class="pp-levels" role="group" aria-label="Level">
+      <span>Level</span>
+      <button type="button" data-level="0" role="menuitemradio" aria-checked="true">1</button>
+      <button type="button" data-level="1" role="menuitemradio" aria-checked="false">2</button>
+      <button type="button" data-level="2" role="menuitemradio" aria-checked="false">3</button>
+    </div>
+    <button type="button" id="m-pair" role="menuitem">Pair a phone</button>
+    <button type="button" id="m-full" role="menuitem">Full screen</button>
+    <label><input type="checkbox" id="m-invert"> Invert pitch</label>
+    <label><input type="checkbox" id="m-debug"> Show debug info</label>
+  </div>
+
+  <div class="pp-modal" id="pair" role="dialog" aria-modal="true" aria-labelledby="pair-title">
+    <div class="pp-pair">
+      <h1 id="pair-title">Paper Plane</h1>
+      <p>Scan with your phone to throw and steer the plane.</p>
+      <div class="pp-qr" id="qr"></div>
+      <p class="pp-small">or open <b>danbotlab.com/games/paper-plane/pad.html</b> and type <b class="pp-code" id="code">····</b></p>
+      <p class="pp-status"><span class="pp-dot" id="dot"></span><span id="status">Connecting…</span></p>
+      <button type="button" class="pp-btn" id="nophone">No phone? Use mouse &amp; keyboard</button>
+      <p class="pp-small">Drag the plane and flick it forward; steer with the arrow keys.</p>
+    </div>
+  </div>
+
+  <div class="pp-modal pp-setup hidden" id="setup" aria-live="polite">
+    <div class="pp-pair">
+      <div class="pp-table" aria-hidden="true">
+        <div class="pp-tableplane">
+          <div class="pp-spot"></div>
+          <div class="pp-phone" id="phone3d">
+            <div class="pp-phone-back"></div>
+            <div class="pp-phone-front"><svg viewBox="0 0 40 60"><path d="M20 8 L31 46 L20 41 L9 46 Z" fill="#f6f1e4" stroke="#8a6a48" stroke-width="1"/><path d="M20 8 L20 41" stroke="#8a6a48" stroke-width=".8"/></svg></div>
+          </div>
+        </div>
+      </div>
+      <p class="pp-setup-msg" id="setup-msg">Tap Start on your phone</p>
+      <p class="pp-small" id="setup-sub">Your phone is connected.</p>
+    </div>
+  </div>
+
+  <aside class="pp-debug hidden" id="debug">
+    <div class="pp-card">
+      <h2>Flight</h2>
+      <p><b id="f-msg">–</b></p>
+      <p class="pp-sub" id="f-now"></p>
+    </div>
+
+    <div class="pp-card">
+      <h2>Tilt</h2>
+      <div class="pp-tilt">
+        <canvas id="level" width="96" height="96"></canvas>
+        <div><p id="t-status">–</p><p id="t-sticks" class="pp-sub">–</p></div>
+      </div>
+    </div>
+
+    <div class="pp-card">
+      <h2>Last flick</h2>
+      <table class="pp-read" id="read">
+        <tr><th>Verdict</th><td id="r-verdict">–</td></tr>
+        <tr><th>Finger speed</th><td id="r-speed">–</td></tr>
+        <tr><th class="pp-sub">fit · lift · peak</th><td id="r-parts">–</td></tr>
+        <tr><th>Flick angle</th><td id="r-angle">–</td></tr>
+        <tr><th>Slingshot aim</th><td id="r-aim">–</td></tr>
+        <tr><th>Heading</th><td id="r-heading">–</td></tr>
+        <tr><th>Curve → bank</th><td id="r-curve">–</td></tr>
+        <tr><th>Launch</th><td id="r-launch">–</td></tr>
+        <tr><th class="pp-sub">samples · still before lift</th><td id="r-samples">–</td></tr>
+      </table>
+      <canvas class="pp-trace" id="trace" width="300" height="150"></canvas>
+    </div>
+
+    <div class="pp-card">
+      <h2>Flicks</h2>
+      <table class="pp-log"><thead><tr><th>#</th><th>m/s</th><th>angle</th><th>bank</th><th>launch</th><th>result</th></tr></thead><tbody id="log"></tbody></table>
+    </div>
+
+    <details class="pp-card">
+      <summary>Flight &amp; tilt tuning</summary>
+      <div id="fsliders"></div>
+      <button type="button" class="pp-btn" id="freset">Reset flight tuning</button>
+    </details>
+
+    <details class="pp-card" id="tune">
+      <summary>Flick tuning</summary>
+      <div id="sliders"></div>
+      <label class="pp-check"><input type="checkbox" id="save"> Save flicks to the server <span id="savestat"></span></label>
+      <button type="button" class="pp-btn" id="reset">Reset tuning</button>
+    </details>
+  </aside>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="/games/paper-plane/lab.js"></script>
+{% endblock %}

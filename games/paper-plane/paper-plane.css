@@ -1,0 +1,103 @@
+/* Paper Plane: a full-screen 3D view; a cog, a pairing card and (optionally) debug cards over it. */
+.site-header { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #e9dcc4; }
+
+.pp { position: fixed; inset: 0; color: #3b2a1c; font-family: ui-rounded, "Avenir Next", system-ui, sans-serif; }
+.pp > canvas#stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.pp > canvas#stage:active { cursor: grabbing; }
+.pp-confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.hidden { display: none !important; }
+
+/* buttons */
+.pp-btn { font: inherit; font-weight: 700; background: #c8402e; color: #fff8ec; border: 0; border-radius: 4px; padding: 8px 14px;
+  box-shadow: 0 2px 0 #8a2a1e; cursor: pointer; }
+.pp-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 #8a2a1e; }
+
+/* the cog and its menu */
+.pp-cog { position: absolute; top: 14px; right: 14px; z-index: 6; width: 42px; height: 42px; border-radius: 50%; border: 0;
+  display: grid; place-items: center; background: rgba(246, 241, 228, .82); color: #5a4030; cursor: pointer;
+  box-shadow: 0 2px 0 rgba(60, 40, 20, .25); transition: transform .25s; }
+.pp-cog:hover, .pp-cog[aria-expanded="true"] { background: #f6f1e4; transform: rotate(40deg); }
+.pp-cog:focus-visible { outline: 2px solid #c8402e; outline-offset: 2px; }
+.pp-menu { position: absolute; top: 64px; right: 14px; z-index: 6; min-width: 220px; padding: 8px; border-radius: 4px;
+  background: #f6f1e4; box-shadow: 0 3px 0 rgba(60, 40, 20, .25), 0 10px 30px rgba(60, 40, 20, .18);
+  display: flex; flex-direction: column; gap: 2px; font-size: 15px; }
+.pp-menu a, .pp-menu button, .pp-menu label { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 3px;
+  color: #3b2a1c; text-decoration: none; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; }
+.pp-menu a:hover, .pp-menu button:hover, .pp-menu label:hover { background: #ebe1cc; }
+.pp-menu input { accent-color: #c8402e; width: 16px; height: 16px; margin: 0; }
+
+/* pairing card */
+.pp-modal { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 20px;
+  background: rgba(233, 220, 196, .55); backdrop-filter: blur(3px); }
+.pp-pair { width: min(380px, 100%); text-align: center; padding: 24px 26px 18px; border-radius: 4px; transform: rotate(-.6deg);
+  background: #f6f1e4; box-shadow: 0 4px 0 rgba(60, 40, 20, .25), 0 18px 50px rgba(60, 40, 20, .25); }
+.pp-pair h1 { margin: 0 0 4px; font-size: 30px; color: #c8402e; border: 0; padding: 0; }
+.pp-pair p { margin: 6px 0; font-size: 15px; }
+.pp-qr { width: 240px; margin: 14px auto 10px; background: #fff; padding: 6px; border-radius: 3px; }
+.pp-qr svg { display: block; width: 100%; height: auto; }
+.pp-small { font-size: 12.5px !important; color: #6b5440; }
+.pp-code { font-size: 16px; letter-spacing: .12em; color: #3b2a1c; }
+.pp-status { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 10px 0 14px !important; }
+.pp-dot { width: 10px; height: 10px; border-radius: 50%; background: #c8902e; flex: none; }
+.pp-dot.on { background: #4f8a4b; } .pp-dot.bad { background: #c8402e; }
+
+/* landing result */
+.pp-result { position: absolute; left: 50%; top: 22%; z-index: 4; transform: translateX(-50%) rotate(-1.5deg); pointer-events: none;
+  background: #f6f1e4; padding: 14px 30px 12px; border-radius: 4px; text-align: center;
+  box-shadow: 0 4px 0 rgba(60, 40, 20, .25), 0 12px 30px rgba(60, 40, 20, .2); animation: pp-pop .35s cubic-bezier(.3, 1.6, .5, 1); }
+.pp-result p { margin: 0; }
+.pp-result-head { font-size: 26px; font-weight: 800; color: #c8402e; }
+.pp-result-head:empty { display: none; }
+.pp-result-n { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+.pp-result-n b { font-size: 44px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pp-result-n span { font-size: 18px; color: #6b5440; }
+@keyframes pp-pop { from { transform: translateX(-50%) rotate(-1.5deg) scale(.6); opacity: 0; } }
+
+/* debug cards (Settings → Show debug info) */
+.pp-debug { position: absolute; top: 64px; right: 14px; bottom: 14px; width: 330px; z-index: 2; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
+.pp-card { background: #f6f1e4; border-radius: 4px; padding: 12px 14px; box-shadow: 0 3px 0 rgba(60, 40, 20, .22); opacity: .95;
+  background-image: repeating-linear-gradient(#f6f1e4 0 23px, #dfe6ef 23px 24px); }
+.pp-card h2, .pp-card summary { margin: 0 0 8px; font-size: 16px; font-weight: 700; color: #c8402e; border: 0; padding: 0; }
+.pp-card summary { cursor: pointer; margin: 0; }
+.pp-card[open] summary { margin-bottom: 8px; }
+.pp-card p { margin: 6px 0; font-size: 13px; }
+.pp table { width: 100%; border-collapse: collapse; font-size: 13px; display: table; margin: 0; }
+.pp th, .pp td { padding: 2px 4px; border: 0; background: none; text-align: left; font-weight: 500; }
+.pp-read th { color: #6b5440; width: 55%; }
+.pp-read td { font-variant-numeric: tabular-nums; font-weight: 700; }
+.pp-sub { font-size: 11px; padding-left: 12px !important; }
+.pp-log th { color: #6b5440; font-size: 11px; }
+.pp-log td { font-variant-numeric: tabular-nums; }
+.pp-ok { color: #4f8a4b; } .pp-bad { color: #c8402e; }
+.pp-trace { display: block; width: 100%; height: auto; margin-top: 8px; background: #fffaf0; border-radius: 3px; }
+.pp-slider { display: grid; grid-template-columns: 1fr 64px; gap: 0 8px; font-size: 12px; margin: 4px 0 8px; align-items: center; }
+.pp-slider span { grid-column: 1 / -1; color: #6b5440; }
+.pp-slider input { width: 100%; accent-color: #c8402e; }
+.pp-slider output { font-variant-numeric: tabular-nums; text-align: right; font-weight: 700; }
+.pp-check { display: block; font-size: 13px; margin: 10px 0; }
+.pp-tilt { display: flex; gap: 12px; align-items: center; }
+.pp-tilt canvas { flex: none; background: #fffaf0; border-radius: 50%; }
+.pp-tilt p { margin: 2px 0; }
+
+/* setup: a phone that copies the real one, until it is laid flat */
+.pp-table { width: 260px; height: 230px; margin: 0 auto; perspective: 800px; display: grid; place-items: center; }
+.pp-tableplane { position: relative; width: 200px; height: 200px; transform-style: preserve-3d; transform: rotateX(52deg); }
+.pp-spot { position: absolute; inset: 22px 52px; border: 2px dashed rgba(90, 64, 48, .45); border-radius: 14px; transition: border-color .3s, background .3s; }
+.pp-phone { position: absolute; left: 60px; top: 30px; width: 80px; height: 140px; transform-style: preserve-3d; }
+.pp-phone-front, .pp-phone-back { position: absolute; inset: 0; border-radius: 12px; backface-visibility: hidden; }
+.pp-phone-front { transform: translateZ(4px); background: #c49a68; border: 5px solid #2f2620; box-sizing: border-box; display: grid; place-items: center; }
+.pp-phone-front svg { width: 44px; }
+.pp-phone-back { transform: translateZ(-4px) rotateY(180deg); background: #6b5440; border: 2px solid #2f2620; box-sizing: border-box; }
+.pp-setup-msg { font-size: 22px !important; font-weight: 800; margin: 4px 0 2px !important; }
+.pp-setup.is-flat .pp-spot { border-color: #4f8a4b; background: rgba(79, 138, 75, .12); }
+.pp-setup.is-ready .pp-spot { border-color: #4f8a4b; border-style: solid; background: rgba(79, 138, 75, .18); }
+.pp-setup.is-ready .pp-setup-msg { color: #4f8a4b; }
+.pp-setup.is-start .pp-phone { animation: pp-bob 2.4s ease-in-out infinite; }
+@keyframes pp-bob { 0%, 100% { transform: translateZ(40px) rotateX(-35deg) rotateY(-8deg); } 50% { transform: translateZ(48px) rotateX(-28deg) rotateY(8deg); } }
+
+.pp-levels { display: flex; align-items: center; gap: 6px; padding: 6px 10px 8px; border-bottom: 1px solid #e3d8c2; margin-bottom: 4px; }
+.pp-levels span { flex: 1; }
+.pp-menu .pp-levels button { width: 32px; height: 32px; padding: 0; justify-content: center; border-radius: 50%; font-weight: 700; background: #ebe1cc; }
+.pp-menu .pp-levels button[aria-checked="true"] { background: #c8402e; color: #fff8ec; }

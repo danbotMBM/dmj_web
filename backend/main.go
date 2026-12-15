@@ -92,6 +92,7 @@ func main() {
 	registerPhotosRoutes()
 	registerTriviaRoutes()
 	registerHoldemRoutes()
+	registerMotionRoutes()
 	initAnalyticsDB()
 	initPageAnalytics()
 	registerAnalyticsRoutes()
@@ -100,6 +101,7 @@ func main() {
 	registerScoreRoutes()
 	registerHoldemAnalyticsRoutes()
 	registerTankTacticsRoutes()
+	registerMetroRoutes()
 
 	port := os.Getenv("PORT")
 	if port == "" {

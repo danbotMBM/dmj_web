@@ -4,6 +4,7 @@ go 1.25.8
 
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.22.0
+	github.com/coder/websocket v1.8.14
 	golang.org/x/crypto v0.52.0
 	modernc.org/sqlite v1.46.0
 )

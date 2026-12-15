@@ -1,4 +1,4 @@
-import { API_BASE } from "/utils.js";
+import { API_BASE, setPlayerId, bindRevealButton } from "/utils.js";
 
 let gridData = null;
 let state = null;
@@ -640,7 +640,7 @@ function copyResults() {
 }
 
 function openSettings() {
-    document.getElementById("settings-player-id").textContent = playerId;
+    setPlayerId(document.getElementById("settings-player-id"), playerId);
     document.getElementById("settings-id-input").value = "";
     const nameInput = document.getElementById("settings-name-input");
     nameInput.value = localStorage.getItem(NAME_KEY) || "";
@@ -685,13 +685,13 @@ async function syncFromId() {
             playerId = input;
             saveHistory(remote.history);
             localStorage.setItem(STATS_UPDATED_KEY, remote.last_updated);
-            document.getElementById("settings-player-id").textContent = playerId;
+            setPlayerId(document.getElementById("settings-player-id"), playerId);
             statusEl.style.color = "#22c55e";
             statusEl.textContent = "Synced! Stats imported from the other browser.";
         } else if (resp.status === 404) {
             localStorage.setItem("dmj-player-id", input);
             playerId = input;
-            document.getElementById("settings-player-id").textContent = playerId;
+            setPlayerId(document.getElementById("settings-player-id"), playerId);
             statusEl.style.color = "#22c55e";
             statusEl.textContent = "ID adopted. Future completed games will sync to this ID.";
         } else {
@@ -775,6 +775,7 @@ async function init() {
     // Settings
     document.getElementById("settings-btn").addEventListener("click", openSettings);
     document.getElementById("settings-close-btn").addEventListener("click", closeSettings);
+    bindRevealButton(document.getElementById("settings-player-id"), document.getElementById("settings-reveal-id-btn"));
     document.getElementById("settings-copy-id-btn").addEventListener("click", () => {
         navigator.clipboard.writeText(playerId).then(() => {
             const el = document.getElementById("settings-copy-confirm");

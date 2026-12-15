@@ -1,0 +1,425 @@
+:root {
+    --bg: #f6f4ef;
+    --fg: #1d1d1f;
+    --muted: #6b6b70;
+    --surface: #ffffff;
+    --border: #d9d6cf;
+    --gold: #e6b422;
+    --gold-deep: #9a7400;
+    --gold-text: #8a6500;
+    --map-bg: #e7e5e0;
+    --paper: #ffffff;
+    --shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+    color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #121418;
+        --fg: #e9e9ec;
+        --muted: #9a9aa2;
+        --surface: #1d2026;
+        --border: #34373f;
+        --gold: #f2c230;
+        --gold-deep: #b88a00;
+        --gold-text: #f5cd4a;
+        --map-bg: #0d0e11;
+        --paper: #16181c; /* matches map.svg's dark paper */
+        --shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+    }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+    overscroll-behavior: none;
+}
+
+/* ---------------- Map ---------------- */
+
+#viewport {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+    background: var(--map-bg);
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+#viewport.dragging { cursor: grabbing; }
+
+#stage {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+    background: var(--paper);
+    /* Hidden until metro.js has fitted it to the screen and the map has
+       loaded, so a refresh never flashes it at its raw size and position. */
+    visibility: hidden;
+}
+#stage.ready { visibility: visible; }
+/* Its own GPU layer, so pans and zooms only re-composite. metro.js drops and
+   re-adds the class to redraw it sharp after a big zoom change. */
+#stage.layer { will-change: transform; }
+/* The station overlay gets its own layer too, so the gleam animations only
+   repaint the dots, never the map underneath. Dropped and re-added together
+   with the stage's when it's redrawn after a big zoom. */
+#stage.layer #overlay { will-change: transform; }
+#stage img, #stage svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+#map { pointer-events: none; user-select: none; -webkit-user-drag: none; }
+#overlay { overflow: visible; }
+.gleam { pointer-events: none; }
+.gleam-bar { fill: #fff; opacity: 0.85; }
+
+.station { cursor: pointer; }
+.station .hit { fill: transparent; }
+.station .mark {
+    fill: transparent;
+    stroke: transparent;
+    stroke-width: 1.6;
+    transition: fill 0.15s, stroke 0.15s;
+}
+@media (hover: hover) {
+    .station:hover .mark { stroke: var(--gold); }
+}
+.station.visited .mark {
+    fill: var(--gold);
+    stroke: var(--gold-deep);
+    filter: drop-shadow(0 0 2.5px rgba(230, 180, 34, 0.9));
+}
+
+.pulse {
+    fill: none;
+    stroke: var(--gold);
+    stroke-width: 2;
+    animation: pulse 1.6s ease-out forwards;
+    pointer-events: none;
+}
+@keyframes pulse {
+    from { r: 7px; opacity: 1; }
+    to { r: 30px; opacity: 0; }
+}
+
+.loading {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    display: grid;
+    place-content: center;
+    gap: 8px;
+    text-align: center;
+    padding: 24px;
+    color: var(--muted);
+    font-size: 15px;
+    pointer-events: none;
+}
+.loading p { margin: 0; padding: 10px 16px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
+.loading a { pointer-events: auto; color: var(--fg); }
+
+/* ---------------- Search ---------------- */
+
+.search {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 15px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+    transition: width 0.22s ease;
+}
+.search.open {
+    width: min(300px, calc(100vw - 24px));
+    height: auto;
+}
+
+.search-btn {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.search-btn:hover, .search.open .search-btn { color: var(--fg); }
+
+#search-input {
+    display: none;
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: 15px;
+    outline: none;
+    padding: 0 10px 0 0;
+}
+.search.open #search-input { display: block; }
+#search-input::-webkit-search-cancel-button { display: none; }
+
+#search-results {
+    flex-basis: 100%;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 60vh;
+    max-height: 50dvh;
+    -webkit-overflow-scrolling: touch;
+    overflow-y: auto;
+}
+#search-results:not(:empty) {
+    border-top: 1px solid var(--border);
+    padding: 4px 0;
+}
+
+#search-results li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px 7px 10px;
+    font-size: 14px;
+    cursor: pointer;
+}
+#search-results li.empty { color: var(--muted); cursor: default; }
+#search-results li.active { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+#search-results .dots { display: flex; gap: 2px; flex: none; width: 34px; }
+#search-results .line-dot { width: 8px; height: 8px; border-radius: 50%; }
+#search-results .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#search-results li.visited .name { color: var(--gold-text); font-weight: 600; }
+
+#search-results .check {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid var(--muted);
+    background: transparent;
+    cursor: pointer;
+}
+#search-results li.visited .check {
+    background: var(--gold);
+    border-color: var(--gold-deep);
+}
+
+/* ---------------- Counter + panel ---------------- */
+
+.top-right {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    z-index: 10;
+    display: flex;
+    gap: 8px;
+}
+
+.share-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--fg);
+    box-shadow: var(--shadow);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.share-btn:disabled { opacity: 0.6; cursor: progress; }
+.share-btn svg { margin-top: -1px; }
+
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 30;
+    padding: 9px 16px;
+    border-radius: 18px;
+    background: var(--fg);
+    color: var(--bg);
+    font-size: 14px;
+    box-shadow: var(--shadow);
+    pointer-events: none;
+}
+
+.count {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 15px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--fg);
+    box-shadow: var(--shadow);
+    font: 600 13px/1 inherit;
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+
+.panel-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgba(0, 0, 0, 0.35);
+}
+.hidden { display: none !important; }
+
+.panel {
+    position: relative;
+    width: min(400px, 100%);
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    padding: 20px;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    font-size: 14px;
+}
+.panel h2 { margin: 0 0 2px; font-size: 20px; }
+.panel h3 { margin: 18px 0 4px; font-size: 15px; }
+.panel .total { margin: 0 0 12px; color: var(--muted); }
+.panel .hint { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+
+.panel-close {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.line-row {
+    display: grid;
+    grid-template-columns: 56px 1fr 44px;
+    align-items: center;
+    gap: 8px;
+    margin: 5px 0;
+}
+.line-row .bar {
+    height: 8px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--fg) 10%, transparent);
+    overflow: hidden;
+}
+.line-row .fill { display: block; height: 100%; border-radius: 4px; transition: width 0.3s; }
+.line-row .line-num { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+
+.id-row { display: flex; gap: 8px; margin: 6px 0; }
+.id-row code, .id-row input {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 9px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--fg);
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 13px;
+}
+.id-row code { user-select: all; }
+.id-row code.id-masked { user-select: none; color: var(--muted); letter-spacing: 0.08em; }
+
+.panel button:not(.panel-close) {
+    padding: 7px 12px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
+    cursor: pointer;
+}
+.panel button:not(.panel-close):hover { border-color: var(--muted); }
+.panel button.danger { color: #d33; }
+
+.status { min-height: 1.2em; margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.status.ok { color: #1f9d55; }
+.status.err { color: #d33; }
+
+.panel-actions { display: flex; justify-content: space-between; margin-top: 16px; }
+.footer { margin: 16px 0 0; font-size: 12px; color: var(--muted); }
+.footer a { color: inherit; }
+
+/* ---------------- Touch screens & phones ---------------- */
+
+button, input { -webkit-tap-highlight-color: transparent; }
+
+@media (pointer: coarse) {
+    .search { width: 42px; height: 42px; border-radius: 21px; }
+    .search.open { width: min(340px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); }
+    .search-btn { width: 40px; height: 40px; }
+    .search-btn svg { width: 20px; height: 20px; }
+    #search-input { height: 40px; font-size: 16px; } /* 16px stops iOS zoom-on-focus */
+
+    #search-results li { min-height: 48px; padding: 6px 8px 6px 12px; font-size: 16px; }
+    #search-results .check { width: 30px; height: 30px; }
+    #search-results .line-dot { width: 9px; height: 9px; }
+
+    .count { height: 42px; padding: 0 16px; border-radius: 21px; font-size: 15px; }
+    .share-btn { width: 42px; height: 42px; }
+    .share-btn svg { width: 20px; height: 20px; }
+
+    .panel-close { top: 6px; right: 6px; width: 44px; height: 44px; font-size: 28px; }
+    .id-row code, .id-row input { font-size: 16px; padding: 10px; }
+    .panel button:not(.panel-close) { min-height: 44px; padding: 8px 14px; }
+}
+
+/* Phones: the panel becomes a bottom sheet. */
+@media (max-width: 520px) {
+    .panel-backdrop { place-items: end stretch; padding: 0; }
+    .panel {
+        width: 100%;
+        max-height: 85dvh;
+        border-radius: 16px 16px 0 0;
+        border-bottom: 0;
+        padding: 22px 18px calc(18px + env(safe-area-inset-bottom));
+        animation: sheet-up 0.22s ease-out;
+        overscroll-behavior: contain;
+    }
+    .panel h2 { padding-right: 40px; }
+    .panel-actions { gap: 10px; }
+    .panel-actions button { flex: 1; }
+}
+@keyframes sheet-up {
+    from { transform: translateY(100%); }
+    to { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .panel { animation: none; }
+}

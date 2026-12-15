@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#c49a68">
+<meta name="robots" content="noindex">
+<title>Paper Plane · phone</title>
+<link rel="icon" href="/favicon.ico">
+<script type="importmap">
+{ "imports": { "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js" } }
+</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #c49a68; }
+  body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none;
+         font: 600 15px/1.35 ui-rounded, "Avenir Next", system-ui, sans-serif; color: #3b2a1c; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  #ov { pointer-events: none; }
+  .tag { position: fixed; left: 50%; transform: translateX(-50%) rotate(-1deg); top: max(12px, env(safe-area-inset-top));
+         background: #f6f1e4; padding: 6px 14px; border-radius: 3px; box-shadow: 0 2px 0 rgba(60,40,20,.25);
+         white-space: nowrap; pointer-events: none; }
+  .tag .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #c8902e; margin-right: 7px; vertical-align: 1px; }
+  .tag .dot.on { background: #4f8a4b; } .tag .dot.bad { background: #c8402e; }
+  .tag.hidden { display: none; }
+  #confetti { pointer-events: none; z-index: 3; }
+  .result { position: fixed; left: 50%; top: 18%; z-index: 4; transform: translateX(-50%) rotate(-1.5deg); pointer-events: none;
+            background: #f6f1e4; padding: 12px 26px 10px; border-radius: 4px; text-align: center; white-space: nowrap;
+            box-shadow: 0 4px 0 rgba(60,40,20,.25), 0 12px 30px rgba(60,40,20,.2); animation: pop .35s cubic-bezier(.3,1.6,.5,1); }
+  .result.hidden { display: none; }
+  .result p { margin: 0; }
+  .result .head { font-size: 22px; font-weight: 800; color: #c8402e; }
+  .result .head:empty { display: none; }
+  .result .n b { font-size: 40px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .result .n span { font-size: 17px; color: #6b5440; margin-left: 6px; font-weight: 500; }
+  @keyframes pop { from { transform: translateX(-50%) rotate(-1.5deg) scale(.6); opacity: 0; } }
+  .cover { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(196,154,104,.94); z-index: 5; padding: 24px; text-align: center; }
+  .cover.hidden { display: none; }
+  .card { background: #f6f1e4; padding: 22px 22px 18px; border-radius: 4px; box-shadow: 0 3px 0 rgba(60,40,20,.3); max-width: 340px; transform: rotate(.6deg); }
+  .card h1 { margin: 0 0 6px; font-size: 26px; }
+  .card p { margin: 0 0 14px; font-weight: 500; }
+  button, input { font: inherit; }
+  .btn { background: #c8402e; color: #fff8ec; border: 0; border-radius: 4px; padding: 14px 22px; font-size: 19px; font-weight: 700; width: 100%; box-shadow: 0 3px 0 #8a2a1e; }
+  .join { display: flex; gap: 8px; }
+  .join input { flex: 1; min-width: 0; font-size: 24px; letter-spacing: .15em; text-transform: uppercase; padding: 8px 10px; border: 2px solid #3b2a1c; border-radius: 4px; background: #fffaf0; }
+  .join .btn { width: auto; }
+  .level { width: 120px; height: 120px; margin: 4px auto 14px; border-radius: 50%; position: relative; background: #fffaf0;
+           border: 3px solid #3b2a1c; box-shadow: inset 0 0 0 28px #f6ecd8; }
+  .level::after { content: ''; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; border-radius: 50%; border: 2px dashed #8a6a48; }
+  .bubble { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: #c8402e; transition: background .2s; }
+  .flat .bubble { background: #4f8a4b; }
+  .ready h1 { color: #4f8a4b; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<canvas id="ov"></canvas>
+<div class="tag" id="tag"><span class="dot" id="dot"></span><span id="status">Connecting…</span></div>
+<canvas id="confetti"></canvas>
+<div class="result hidden" id="result"><p class="head" id="res-head"></p><p class="n"><b id="res-n"></b><span>rings</span></p></div>
+
+<div class="cover hidden" id="nojoin">
+  <div class="card">
+    <h1>Paper Plane</h1>
+    <p>Scan the QR code on the computer, or type the code shown there.</p>
+    <form class="join" id="joinform">
+      <input id="codein" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code" placeholder="CODE">
+      <button class="btn">Join</button>
+    </form>
+  </div>
+</div>
+<div class="cover hidden" id="startcover">
+  <div class="card">
+    <h1>Paper Plane</h1>
+    <p>Hold your phone flat, screen up, with the top pointing at the computer.</p>
+    <p>Grab the plane, pull back to aim, and flick it forward. Then tilt the phone to steer.</p>
+    <button class="btn" id="start">Start</button>
+  </div>
+</div>
+
+<div class="cover hidden" id="flatcover">
+  <div class="card">
+    <div class="level" id="flatlevel"><div class="bubble" id="bubble"></div></div>
+    <h1 id="flat-h">Lay your phone flat</h1>
+    <p id="flat-p">Screen up, with the top pointing at the computer.</p>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { createPad } from '/games/motion/link.js';
+import { FlickTracker, mapThrow, updateAim, DEFAULTS, MM_PER_PX } from '/games/paper-plane/flick.js';
+import { makePlane, floorTexture, cardboardTexture, addLights } from '/games/paper-plane/craft.js';
+import { tiltFromOri, shape, TILT } from '/games/paper-plane/flight.js';
+import { Confetti } from '/games/paper-plane/confetti.js';
+
+const $ = id => document.getElementById(id);
+const DEG = Math.PI / 180;
+const room = location.hash.slice(1).toUpperCase().replace(/[^A-Z0-9]/g, '');
+// The status tag shows only while not linked; once linked the screen is just the game.
+const setS = (t, cls) => { $('status').textContent = t; $('dot').className = 'dot ' + (cls || ''); $('tag').classList.toggle('hidden', cls === 'on'); };
+let debug = false;                       // the computer's Settings → Show debug info
+const confetti = new Confetti($('confetti'));
+let resultShown = false;
+function showResult(got, of) {
+  resultShown = true;
+  $('res-head').textContent = got === of ? (FL.last === false ? `Level ${(FL.lvl ?? 0) + 1} done!` : 'All the rings!') : '';
+  $('res-n').textContent = `${got} / ${of}`;
+  $('result').classList.remove('hidden');
+  if (got === of) { confetti.burst(110); navigator.vibrate?.([40, 60, 40, 60, 80]); }
+}
+
+if (room.length < 4) {
+  $('nojoin').classList.remove('hidden');
+  setS('No room', 'bad');
+  $('joinform').addEventListener('submit', e => {
+    e.preventDefault();
+    const c = $('codein').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (c.length >= 4) { location.hash = c; location.reload(); }
+  });
+}
+
+// ---------------------------------------------------------------- scene
+// Top-down orthographic view of a patch of desk. Screen up = world -Z = forward.
+const VIEW_W = 0.6;                    // metres of desk across the screen width
+const REST = { x: 0, z: 0 };           // set in resize(): the plane's resting spot
+const GRIP = 0.07;                     // the plane sits this far ahead of the finger (finger on the tail)
+const renderer = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+cam.position.set(0, 3, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
+const sun = addLights(scene, { shadowSize: 1 });
+sun.position.set(-0.6, 3, 0.9);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshStandardMaterial({ map: floorTexture(12), roughness: 1 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+// a pencil arrow on the desk pointing forward (toward the computer)
+const arrow = new THREE.Line(new THREE.BufferGeometry().setFromPoints(
+  [[-0.03, -0.16], [0, -0.2], [0.03, -0.16], [0, -0.2], [0, -0.05]].map(([x, z]) => new THREE.Vector3(x, 0.001, z))),
+  new THREE.LineBasicMaterial({ color: 0x5a4030, transparent: true, opacity: 0.45 }));
+scene.add(arrow);
+
+// ---- flight view: the world seen from above the plane, heading-up, at 1:SCALE.
+// fworld turns with the plane's heading; fground (inside it) slides with its position.
+const SCALE = 0.022;              // phone metres per world metre: ~27 m across the screen
+const fworld = new THREE.Group(), fground = new THREE.Group();
+fworld.add(fground); fground.scale.setScalar(SCALE); fworld.visible = false; scene.add(fworld);
+{
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ map: floorTexture(125), roughness: 1 }));
+  g.rotation.x = -Math.PI / 2; g.receiveShadow = true; fground.add(g);
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(5, 0.2, 5), new THREE.MeshStandardMaterial({ map: cardboardTexture(1), roughness: 1 }));
+  tower.position.set(0, 0.1, 1.2); fground.add(tower);
+}
+const ringMarks = new THREE.Group(); fground.add(ringMarks);
+const sceneryMarks = new THREE.Group(); fground.add(sceneryMarks);
+const treeTop = new THREE.MeshStandardMaterial({ color: 0x6f8f50, roughness: 1 });
+const boxTop = new THREE.MeshStandardMaterial({ map: cardboardTexture(1), roughness: 1 });
+function setScenery(list) {
+  if (sceneryMarks.children.length) return;          // the world does not change between flights
+  for (const [kind, x, z, size] of list) {
+    const m = kind === 't'
+      ? new THREE.Mesh(new THREE.ConeGeometry(size, size * 1.2, 7), treeTop)
+      : new THREE.Mesh(new THREE.BoxGeometry(size, size * 0.6, size), boxTop);
+    m.position.set(x, kind === 't' ? size * 0.6 : size * 0.3, z); m.castShadow = true; sceneryMarks.add(m);
+  }
+}
+function setCourse(list) {
+  ringMarks.clear();
+  for (const [x, , z, r, yaw] of list) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(r * 2, 0.3, 0.5), new THREE.MeshStandardMaterial({ color: 0xc8402e, roughness: 0.9 }));
+    bar.position.set(x, 0.3, z); bar.rotation.y = -yaw * Math.PI / 180; bar.castShadow = true; ringMarks.add(bar);
+  }
+}
+const FL = { has: false, x: 0, y: 0, z: 0, psi: 0, phi: 0, gamma: 0, v: 0, rings: 0, of: 0, landed: false };
+let flTilt = { ...TILT }, neutral = null, phoneOri = null;
+
+const plane = makePlane(0.28); scene.add(plane);
+const P = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, roll: 0, h: 0.03, alpha: 1 };   // shown plane state
+
+function resize() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false);
+  const vh = VIEW_W * h / w;
+  cam.left = -VIEW_W / 2; cam.right = VIEW_W / 2; cam.top = vh / 2; cam.bottom = -vh / 2; cam.updateProjectionMatrix();
+  REST.x = 0; REST.z = vh * 0.02;
+  arrow.position.z = REST.z - 0.02;
+  if (mode === 'rest') { P.x = REST.x; P.z = REST.z; }
+}
+const toWorld = (cx, cy) => {
+  const vh = VIEW_W * innerHeight / innerWidth;
+  return { x: (cx / innerWidth - 0.5) * VIEW_W, z: (cy / innerHeight - 0.5) * vh };
+};
+
+// ---------------------------------------------------------------- link
+let cfg = { ...DEFAULTS };
+let link = null;
+if (room.length >= 4) {
+  const ua = navigator.userAgent;
+  const os = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iOS' : /Android/.test(ua) ? 'Android' : 'other';
+  link = createPad(room, {
+    info: { os, ua: ua.slice(0, 160), w: screen.width, h: screen.height, dpr: devicePixelRatio, page: 'paper-plane' },
+    onStatus(s, d) {
+      if (s === 'connecting') setS('Connecting…', '');
+      else if (s === 'waiting-host') setS('Waiting for the computer (' + room + ')', '');
+      else if (s === 'linked') { setS('Linked · ' + room, 'on'); $('startcover').classList.toggle('hidden', started); }
+      else if (s === 'error') setS(d === 'no-room' ? 'No screen with code ' + room : 'Error: ' + d, 'bad');
+    },
+    onMessage(m) {
+      if (m.k === 'cfg' && m.cfg) cfg = { ...DEFAULTS, ...m.cfg };
+      else if (m.k === 'debug') debug = !!m.on;
+      else if (m.k === 'ack' && pending && m.n === pending.n) pending = null;
+      else if (m.k === 'ready' && mode === 'flying') backToRest();
+      else if (m.k === 'course') { setCourse(m.rings || []); setScenery(m.scenery || []); if (m.tilt) flTilt = { ...TILT, ...m.tilt }; }
+      else if (m.k === 'fl' && mode === 'flying') {
+        Object.assign(FL, m); FL.has = true;
+        if (FL.landed && !resultShown) showResult(FL.rings, FL.of);
+        clearTimeout(readyTimer); readyTimer = setTimeout(backToRest, 5000);
+      }
+      else if (m.k === 'vibe') navigator.vibrate?.(m.ms || 30);
+    },
+  });
+}
+
+// ---------------------------------------------------------------- start (iOS motion permission + wake lock)
+let started = false, motionOn = false, mseq = 0;
+$('start').addEventListener('click', async () => {
+  try {
+    const reqs = [];
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') reqs.push(DeviceMotionEvent.requestPermission());
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') reqs.push(DeviceOrientationEvent.requestPermission());
+    const res = await Promise.all(reqs);
+    motionOn = isSecureContext && 'DeviceMotionEvent' in window && !res.some(r => r !== 'granted');
+  } catch { motionOn = false; }
+  try { await navigator.wakeLock?.request('screen'); } catch {}
+  started = true; $('startcover').classList.add('hidden');
+  if (motionOn) {
+    let ori = [0, 0, 0];
+    addEventListener('deviceorientation', e => { ori = [e.alpha ?? 0, e.beta ?? 0, e.gamma ?? 0]; phoneOri = ori; });
+    // Motion stream (motionlab packet format) for tilt steering later. Rates are sent as the
+    // browser reports them (remap flag 0); flight will steer from gravity, which needs no remap.
+    addEventListener('devicemotion', e => {
+      if (document.visibilityState !== 'visible' || !link) return;
+      const a = e.accelerationIncludingGravity || {}, l = e.acceleration || {}, r = e.rotationRate || {};
+      const r3 = v => Math.round((v ?? 0) * 1000) / 1000;
+      link.sendFrame([mseq++, Math.round(performance.now()), r3(e.interval), r3(a.x), r3(a.y), r3(a.z), r3(l.x), r3(l.y), r3(l.z),
+        r3(r.alpha), r3(r.beta), r3(r.gamma), r3(ori[0]), r3(ori[1]), r3(ori[2]), 0, screen.orientation?.angle ?? 0, 0]);
+    });
+  }
+  link?.sendCtl({ k: 'state', started: true, motion: motionOn });
+  if (motionOn) startFlatCheck();
+});
+
+// ---------------------------------------------------------------- setup: wait for the phone to lie flat
+// The computer shows a phone copying this one; here, a bubble level. Flat (within 8°) for
+// 0.7 s, then "Good to go!" for a couple of seconds, then play.
+function startFlatCheck() {
+  const cover = $('flatcover'), card = cover.firstElementChild;
+  cover.classList.remove('hidden'); card.classList.remove('ready', 'flat');
+  $('flat-h').textContent = 'Lay your phone flat'; $('flat-p').textContent = 'Screen up, with the top pointing at the computer.';
+  let flatSince = 0;
+  const tick = () => {
+    const [, b, g] = phoneOri || [0, 90, 0];
+    const R = 47, k = R / 30;                 // a bubble: it floats to the high side
+    $('bubble').style.transform = `translate(${Math.max(-R, Math.min(R, -g * k))}px, ${Math.max(-R, Math.min(R, -b * k))}px)`;
+    const flat = !!phoneOri && Math.abs(b) < 8 && Math.abs(g) < 8, now = performance.now();
+    card.classList.toggle('flat', flat);
+    if (!flat) flatSince = 0; else if (!flatSince) flatSince = now;
+    if (flatSince && now - flatSince > 700) {
+      card.classList.add('ready');
+      $('flat-h').textContent = 'Good to go!'; $('flat-p').textContent = 'Grab the plane, pull back to aim, flick to throw.';
+      link?.sendCtl({ k: 'setup', phase: 'ready' }); navigator.vibrate?.([30, 50, 30]);
+      setTimeout(() => { cover.classList.add('hidden'); link?.sendCtl({ k: 'setup', phase: 'done' }); }, 2200);
+      return;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+// ---------------------------------------------------------------- the grab, the aim, the flick
+let mode = 'rest';                 // rest | held | flying | returning
+let grab = null;                   // { id, ax, ay (anchor, metres of finger), tx, tz (target world) }
+let aim = 0;                       // degrees, + = nose right
+let tseq = 0, throwN = 0, pending = null;
+const tracker = new FlickTracker(cfg);
+const physical = e => ({ x: e.clientX * MM_PER_PX / 1000, y: e.clientY * MM_PER_PX / 1000 });
+
+const cv = $('cv');
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (grab || mode === 'flying') return;
+  try { cv.setPointerCapture(e.pointerId); } catch {}
+  const p = physical(e), w = toWorld(e.clientX, e.clientY);
+  tracker.cfg = cfg; tracker.screenH = innerHeight * MM_PER_PX / 1000; tracker.reset(); tracker.add(e.timeStamp, p.x, p.y);
+  grab = { id: e.pointerId, ax: p.x, ay: p.y, tx: w.x, tz: w.z - GRIP }; aim = 0;
+  trail = [{ t: e.timeStamp, x: e.clientX, y: e.clientY }]; shown = null;
+  mode = 'held'; navigator.vibrate?.(8);
+});
+cv.addEventListener('pointermove', e => {
+  if (!grab || e.pointerId !== grab.id) return;
+  const evs = e.getCoalescedEvents?.() || [];
+  for (const ce of (evs.length ? evs : [e])) {
+    const p = physical(ce); tracker.add(ce.timeStamp, p.x, p.y);
+    trail.push({ t: ce.timeStamp, x: ce.clientX, y: ce.clientY });
+  }
+  while (trail.length > 2 && trail[trail.length - 1].t - trail[0].t > 700) trail.shift();
+  const p = physical(e), w = toWorld(e.clientX, e.clientY);
+  grab.tx = w.x; grab.tz = w.z - GRIP;
+  aim = updateAim(aim, tracker, p.x - grab.ax, p.y - grab.ay, cfg);
+});
+const lift = e => {
+  if (!grab || e.pointerId !== grab.id) return;
+  const g = grab; grab = null;
+  if (e.type === 'pointercancel') return drop('cancelled');
+  const r = tracker.release(e.timeStamp);
+  const t = mapThrow(r, aim, cfg);
+  showTrail(r, t);
+  if (!t.ok) return drop(t.reason);
+  // Thrown. Tell the computer reliably (relay, resent until acked); fly off the top of the phone.
+  pending = {
+    k: 'throw', n: ++throwN, s: tseq, at: Date.now(),
+    vx: +r.vx.toFixed(4), vy: +r.vy.toFixed(4), speed: +r.speed.toFixed(4), look: +r.look.toFixed(4), lift: +r.lift.toFixed(4),
+    peak: +r.peak.toFixed(4), turn: +r.turn.toFixed(1), fast: r.fast, ruler: r.ruler && r.ruler.map(([t, x, y]) => [+t.toFixed(1), +(x * 1000).toFixed(2), +(y * 1000).toFixed(2)]), peakAt: +r.peakAt.toFixed(1), stoppedMs: +r.stoppedMs.toFixed(1), nS: r.n, aim: +aim.toFixed(2),
+    x: +(P.x - REST.x).toFixed(4), z: +(P.z - REST.z).toFixed(4), samples: tracker.recent(500),
+    grab: [+(g.ax * 1000).toFixed(1), +(g.ay * 1000).toFixed(1)],
+  };
+  sendPending(0);
+  mode = 'flying'; flyHeading = t.heading; flyBank = t.bank; flySpeed = 0.6 + t.power * 1.6;
+  FL.has = false; FL.landed = false;
+  neutral = phoneOri ? tiltFromOri(phoneOri[1], phoneOri[2]) : null;     // level = how it is held now
+  navigator.vibrate?.(25);
+  clearTimeout(readyTimer); readyTimer = setTimeout(backToRest, 6000);   // fallback if the computer never says ready
+};
+cv.addEventListener('pointerup', lift);
+cv.addEventListener('pointercancel', lift);
+
+let flyHeading = 0, flyBank = 0, flySpeed = 1, readyTimer = 0;
+
+// ---------------------------------------------------------------- flight HUD (bubble level + numbers)
+// The phone's own tilt, relative to how it was held at the throw, shaped like the computer does.
+function localSticks() {
+  if (!phoneOri || !neutral) return { roll: 0, pitch: 0, ok: false };
+  const t = tiltFromOri(phoneOri[1], phoneOri[2]);
+  return { roll: shape(t.roll - neutral.roll, flTilt), pitch: shape(t.pitch - neutral.pitch, flTilt) * (flTilt.invertPitch ? -1 : 1), ok: true };
+}
+function drawFlightHud() {
+  const W = innerWidth, H = innerHeight, R = 46, cx = W / 2, cy = H - R - Math.max(28, 12 + (parseFloat(getComputedStyle(document.body).paddingBottom) || 0)) - 58;
+  oc.fillStyle = 'rgba(246,241,228,0.85)'; oc.beginPath(); oc.arc(cx, cy, R + 6, 0, 7); oc.fill();
+  oc.strokeStyle = '#3b2a1c'; oc.lineWidth = 2; oc.beginPath(); oc.arc(cx, cy, R, 0, 7); oc.stroke();
+  oc.globalAlpha = 0.35; oc.beginPath(); oc.arc(cx, cy, R * flTilt.dead / flTilt.full, 0, 7); oc.stroke();
+  oc.beginPath(); oc.moveTo(cx - R, cy); oc.lineTo(cx + R, cy); oc.moveTo(cx, cy - R); oc.lineTo(cx, cy + R); oc.stroke(); oc.globalAlpha = 1;
+  const ls = localSticks();
+  if (ls.ok) { oc.fillStyle = '#c8402e'; oc.beginPath(); oc.arc(cx + ls.roll * R, cy - ls.pitch * R, 8, 0, 7); oc.fill(); }
+  oc.fillStyle = '#3b2a1c'; oc.font = '500 12px ui-rounded, system-ui, sans-serif'; oc.textAlign = 'center';
+  oc.fillText('tilt', cx, cy + R + 18);
+  oc.fillStyle = '#3b2a1c'; oc.font = '700 17px ui-rounded, system-ui, sans-serif'; oc.textAlign = 'right';
+  oc.fillText(`${FL.y.toFixed(1)} m`, cx - R - 16, cy - 4);
+  oc.font = '500 13px ui-rounded, system-ui, sans-serif'; oc.fillText('altitude', cx - R - 16, cy + 14);
+  oc.textAlign = 'left'; oc.font = '700 17px ui-rounded, system-ui, sans-serif';
+  oc.fillText(`${FL.rings}/${FL.of}`, cx + R + 16, cy - 4);
+  oc.font = '500 13px ui-rounded, system-ui, sans-serif'; oc.fillText('rings', cx + R + 16, cy + 14);
+  if (FL.stalled && !FL.landed) { oc.textAlign = 'center'; oc.fillStyle = '#c8402e'; oc.font = '700 26px ui-rounded, system-ui, sans-serif'; oc.fillText('Stall!', W / 2, H * 0.3); oc.fillStyle = '#3b2a1c'; }
+  if (FL.landed) { oc.textAlign = 'center'; oc.font = '700 24px ui-rounded, system-ui, sans-serif'; oc.fillText('Landed', W / 2, H * 0.3); }
+}
+
+// ---------------------------------------------------------------- the finger trail
+// While held: a faint pencil line of the last ~0.3 s. After a release: the whole stroke, with
+// the fast part (what sets direction and curve) in marker red and an arrow showing the throw.
+let trail = [], shown = null;
+const ov = $('ov'), oc = ov.getContext('2d');
+function showTrail(r, t) {
+  const end = trail.length ? trail[trail.length - 1].t : 0;
+  shown = { pts: trail.slice(), end, fast: r.fast, ruler: r.ruler, ok: t.ok, t, at: performance.now() };
+}
+function drawOverlay(now) {
+  const dpr = Math.min(devicePixelRatio, 2), W = innerWidth, H = innerHeight;
+  if (ov.width !== Math.round(W * dpr)) { ov.width = Math.round(W * dpr); ov.height = Math.round(H * dpr); }
+  oc.setTransform(dpr, 0, 0, dpr, 0, 0); oc.clearRect(0, 0, W, H);
+  oc.lineCap = oc.lineJoin = 'round';
+  if (grab && trail.length > 1) {
+    const t1 = trail[trail.length - 1].t;
+    oc.strokeStyle = 'rgba(59,42,28,0.35)'; oc.lineWidth = 3; oc.beginPath();
+    trail.filter(p => t1 - p.t < 300).forEach((p, i) => i ? oc.lineTo(p.x, p.y) : oc.moveTo(p.x, p.y)); oc.stroke();
+  }
+  if (!debug) { shown = null; return; }      // the rest is debug info: the tilt bubble, numbers, the flick read-back
+  if (mode === 'flying' && FL.has) drawFlightHud();
+  if (!shown) return;
+  const age = (now - shown.at) / 1000, alpha = Math.max(0, Math.min(1, 2.2 - age));
+  if (alpha <= 0) { shown = null; return; }
+  oc.globalAlpha = alpha;
+  const pts = shown.pts;
+  oc.strokeStyle = 'rgba(59,42,28,0.5)'; oc.lineWidth = 3; oc.beginPath();
+  pts.forEach((p, i) => i ? oc.lineTo(p.x, p.y) : oc.moveTo(p.x, p.y)); oc.stroke();
+  if (shown.fast) {
+    const [a, b] = shown.fast, fast = pts.filter(p => p.t - shown.end >= a - 12 && p.t - shown.end <= b + 12);
+    if (fast.length > 1) {
+      oc.strokeStyle = shown.ok ? '#c8402e' : '#8a6a48'; oc.lineWidth = 9; oc.beginPath();
+      fast.forEach((p, i) => i ? oc.lineTo(p.x, p.y) : oc.moveTo(p.x, p.y)); oc.stroke();
+      if (shown.ok) {
+        // throw arrow from the end of the fast part, along the throw angle, curling with the bank
+        // the arrow starts where the angle ruler ended (or the end of the fast part)
+        const toScr = ([, x, y]) => ({ x: x * 1000 / MM_PER_PX, y: y * 1000 / MM_PER_PX });
+        const tip = shown.ruler ? toScr(shown.ruler[1]) : fast[fast.length - 1];
+        const th = shown.t, a0 = th.heading * Math.PI / 180, len = 90;   // the heading: mostly the pull-back aim
+        const curl = th.bank * Math.PI / 180 * 0.8;
+        oc.strokeStyle = '#3b2a1c'; oc.lineWidth = 4; oc.beginPath(); oc.moveTo(tip.x, tip.y);
+        let x = tip.x, y = tip.y, ang = a0;
+        for (let i = 1; i <= 12; i++) { ang += curl / 12; x += Math.sin(ang) * len / 12; y -= Math.cos(ang) * len / 12; oc.lineTo(x, y); }
+        oc.stroke();
+        oc.beginPath(); oc.moveTo(x + Math.sin(ang) * 12, y - Math.cos(ang) * 12);
+        oc.lineTo(x + Math.sin(ang + 2.5) * 14, y - Math.cos(ang + 2.5) * 14);
+        oc.lineTo(x + Math.sin(ang - 2.5) * 14, y - Math.cos(ang - 2.5) * 14); oc.closePath();
+        oc.fillStyle = '#3b2a1c'; oc.fill();
+        oc.font = '600 15px ui-rounded, system-ui, sans-serif';
+        const right = tip.x < innerWidth / 2; oc.textAlign = right ? 'left' : 'right';
+        const bank = Math.abs(th.bank) < 1 ? 'no bank' : `bank ${th.bank > 0 ? 'right' : 'left'} ${Math.abs(th.bank).toFixed(0)}°`;
+        oc.fillText(`${th.launch.toFixed(1)} m/s`, tip.x + (right ? 16 : -16), tip.y + 4);
+        oc.fillText(bank, tip.x + (right ? 16 : -16), tip.y + 22);
+      }
+    }
+  }
+  oc.globalAlpha = 1;
+}
+function sendPending(tries) {
+  if (!pending || !link) return;
+  link.sendCtl(pending);
+  const n = pending.n;
+  if (tries < 8) setTimeout(() => { if (pending && pending.n === n) sendPending(tries + 1); }, 400);
+}
+function drop(reason) {
+  mode = 'returning'; aim = 0;
+  link?.sendCtl({ k: 'drop', s: tseq, reason });
+}
+function backToRest() {
+  clearTimeout(readyTimer);
+  FL.has = false; fworld.visible = false; floor.visible = arrow.visible = true;
+  mode = 'returning'; P.x = REST.x; P.z = REST.z + 0.25; P.alpha = 0; aim = 0; P.yaw = 0;
+  $('result').classList.add('hidden'); resultShown = false;
+}
+
+// ---------------------------------------------------------------- loop
+let last = performance.now(), lastSent = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (mode === 'held' && grab) {
+    // critically damped spring to the finger: catches up in ~60 ms, never teleports
+    const k = 1 - Math.exp(-dt / 0.022);
+    P.x += (grab.tx - P.x) * k; P.z += (grab.tz - P.z) * k;
+    P.h += (0.07 - P.h) * Math.min(1, dt * 14); P.alpha = 1;
+  } else if (mode === 'returning') {
+    const k = 1 - Math.exp(-dt / 0.09);
+    P.x += (REST.x - P.x) * k; P.z += (REST.z - P.z) * k;
+    P.h += (0.03 - P.h) * Math.min(1, dt * 10); P.alpha = Math.min(1, P.alpha + dt * 4);
+    if (Math.hypot(P.x - REST.x, P.z - REST.z) < 0.002 && P.alpha >= 1) mode = 'rest';
+  } else if (mode === 'flying' && FL.has) {
+    // Flight view: plane fixed a little below centre, nose up; the world turns and slides under it.
+    floor.visible = arrow.visible = false; fworld.visible = true;
+    const k = 1 - Math.exp(-dt / 0.05);
+    const dpsi = ((FL.psi - (fworld.userData.psi ?? FL.psi)) + 540) % 360 - 180;
+    fworld.userData.psi = (fworld.userData.psi ?? FL.psi) + dpsi * k;
+    fworld.rotation.y = fworld.userData.psi * DEG;
+    fground.position.x += (-FL.x * SCALE - fground.position.x) * k;
+    fground.position.z += (-FL.z * SCALE - fground.position.z) * k;
+    const flyZ = VIEW_W * innerHeight / innerWidth * 0.07;     // plane sits below centre: more of the way ahead shows
+    fworld.position.set(0, 0, flyZ);
+    P.x += (0 - P.x) * k; P.z += (flyZ - P.z) * k;
+    P.h += ((0.04 + Math.min(FL.y, 20) * 0.006) - P.h) * k; P.alpha = Math.min(1, P.alpha + dt * 3);
+  } else if (mode === 'flying') {
+    flyHeading += 9.81 * Math.tan(flyBank * DEG) / Math.max(flySpeed * 3, 1) / DEG * dt * 0.5;
+    P.x += Math.sin(flyHeading * DEG) * flySpeed * dt; P.z -= Math.cos(flyHeading * DEG) * flySpeed * dt;
+    P.h += dt * 0.25; P.alpha = Math.max(0, P.alpha - dt * 0.8);
+  }
+  const wantYaw = mode === 'flying' ? (FL.has ? 0 : flyHeading) : aim;
+  P.yaw += (wantYaw - P.yaw) * (1 - Math.exp(-dt / 0.06));
+  plane.position.set(P.x, P.h, P.z);
+  P.roll += ((mode === 'flying' ? (FL.has ? FL.phi : flyBank) : 0) - P.roll) * (1 - Math.exp(-dt / 0.08));
+  const pitchVis = mode === 'flying' && FL.has ? FL.gamma : 0;
+  plane.rotation.set(pitchVis * DEG, -P.yaw * DEG, -P.roll * DEG, 'YXZ');
+  plane.scale.setScalar(1 + (P.h - 0.03) * 1.5);
+  plane.visible = P.alpha > 0.02;
+
+  // Mirror to the computer at ~60 Hz (fast path; stale ones are dropped there).
+  if (link && (mode === 'held' || mode === 'returning') && now - lastSent > 15) {
+    lastSent = now;
+    link.sendFrame({ k: 'f', s: ++tseq, x: +(P.x - REST.x).toFixed(4), z: +(P.z - REST.z).toFixed(4), a: +P.yaw.toFixed(2), d: mode === 'held' ? 1 : 0 });
+  }
+  renderer.render(scene, cam);
+  drawOverlay(now);
+  confetti.draw(dt);
+  requestAnimationFrame(frame);
+}
+addEventListener('resize', resize);
+resize();
+P.x = REST.x; P.z = REST.z;
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
