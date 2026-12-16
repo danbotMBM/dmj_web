@@ -36,6 +36,14 @@ npm install --no-audit --no-fund
 rm -rf "$SRC_DIR/_site"
 npx @11ty/eleventy
 
+# Fail before anything ships if the build has broken or redirecting internal
+# links, or a sitemap page that's missing, noindex or wrongly canonical.
+echo "Checking the built site for SEO problems..."
+python3 "$SRC_DIR/utils/seo_check.py" "$SRC_DIR/_site" || {
+    echo "SEO check failed: fix the errors above and deploy again." >&2
+    exit 1
+}
+
 if [ "$DEV_MODE" = true ]; then
     echo "=== DMJ Web Dev Mode ==="
     echo "Static site built to $SRC_DIR/_site (nginx dev root)."
