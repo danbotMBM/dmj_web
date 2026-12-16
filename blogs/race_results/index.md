@@ -17,7 +17,7 @@ scripts:
 <div id="participant-search" class="participant-search"></div>
 <div id="stat-cards"></div>
 
-After [12 weeks of training](/blogs/running), I ran the PNC Alexandria Half Marathon.
+After [12 weeks of training](/blogs/running/), I ran the PNC Alexandria Half Marathon.
 I had a great time on race day with my friend Davis.
 It was a blast and I'm super glad I entered, even though I was very happy when the race was over.
 

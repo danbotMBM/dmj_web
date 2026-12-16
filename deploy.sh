@@ -31,6 +31,9 @@ done
 echo "Building static site with Eleventy..."
 cd "$SRC_DIR"
 npm install --no-audit --no-fund
+# Start from an empty _site: Eleventy never deletes output, so a page removed
+# from the source would otherwise keep shipping (and keep getting crawled).
+rm -rf "$SRC_DIR/_site"
 npx @11ty/eleventy
 
 if [ "$DEV_MODE" = true ]; then
