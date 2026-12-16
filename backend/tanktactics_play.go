@@ -127,21 +127,30 @@ func (rec ttRecord) rate() float64 {
 	return -1
 }
 
-// ttTankRecord counts a tank's battles: the ones it fought for its owner in
-// tactics mode, and the ones it defended as someone else's opponent.
-func ttTankRecord(db *sql.DB, opp string, tankID int64) ttRecord {
-	var rec ttRecord
+// ttTankStats splits a tank's battles in two. Defense: battles it fought as
+// someone else's opponent (the result is the challenger's, so it is flipped).
+// Offense: battles its owner sent it into. Battles the owner drove themselves
+// count for neither. Presets only ever defend.
+type ttTankStats struct {
+	Defense ttRecord `json:"defense"`
+	Offense ttRecord `json:"offense"`
+}
+
+func ttTankRecord(db *sql.DB, opp string, tankID int64) ttTankStats {
+	var st ttTankStats
 	rows, err := db.Query(`SELECT result, 0 FROM tt_games WHERE mode = 'tactics' AND my_tank = ? AND ? > 0
 		UNION ALL SELECT result, 1 FROM tt_games WHERE opp = ?`, tankID, tankID, opp)
 	if err != nil {
-		return rec
+		return st
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var res string
 		var asOpp int
 		rows.Scan(&res, &asOpp)
-		if asOpp == 1 { // the result is the challenger's; flip it
+		rec := &st.Offense
+		if asOpp == 1 {
+			rec = &st.Defense
 			res = map[string]string{"win": "loss", "loss": "win", "draw": "draw"}[res]
 		}
 		switch res {
@@ -153,18 +162,18 @@ func ttTankRecord(db *sql.DB, opp string, tankID int64) ttRecord {
 			rec.D++
 		}
 	}
-	return rec
+	return st
 }
 
 type ttTank struct {
-	ID      int64           `json:"id"`
-	Name    string          `json:"name"`
-	First   string          `json:"first"`
-	Second  string          `json:"second"`
-	Tags    []string        `json:"tags"`
-	Created string          `json:"created"`
-	Active  bool            `json:"active"`
-	Record  ttRecord        `json:"record"`
+	ID      int64    `json:"id"`
+	Name    string   `json:"name"`
+	First   string   `json:"first"`
+	Second  string   `json:"second"`
+	Tags    []string `json:"tags"`
+	Created string   `json:"created"`
+	Active  bool     `json:"active"`
+	ttTankStats
 	Tactics json.RawMessage `json:"tactics,omitempty"`
 }
 
@@ -186,7 +195,7 @@ func ttLoadTank(db *sql.DB, player string, id int64, withTactics bool) (*ttTank,
 		return nil, err
 	}
 	t.Tags = ttSplitTags(tags)
-	t.Record = ttTankRecord(db, "t:"+strconv.FormatInt(id, 10), id)
+	t.ttTankStats = ttTankRecord(db, "t:"+strconv.FormatInt(id, 10), id)
 	if withTactics {
 		t.Tactics = json.RawMessage(tactics)
 	}
@@ -344,8 +353,8 @@ type ttOpponent struct {
 	Name    string          `json:"name"`
 	Owner   string          `json:"owner,omitempty"` // the player's name, for player tanks
 	Tags    []string        `json:"tags"`
-	Record  ttRecord        `json:"record"`
-	WinRate float64         `json:"winRate"` // -1 when it hasn't fought yet
+	Defense ttRecord        `json:"defense"` // its record when challenged
+	WinRate float64         `json:"winRate"` // defensive win rate, -1 when it hasn't defended yet
 	Preset  string          `json:"preset,omitempty"`
 	Tactics json.RawMessage `json:"tactics,omitempty"`
 	Map     string          `json:"map"`
@@ -390,7 +399,7 @@ func handleTTOpponent(w http.ResponseWriter, r *http.Request) {
 				o.Name, o.Tags, o.Preset = p.Name, p.Tags, p.Key
 			}
 		}
-		o.Record = ttTankRecord(db, pick, 0)
+		o.Defense = ttTankRecord(db, pick, 0).Defense
 	} else {
 		id, _ := strconv.ParseInt(strings.TrimPrefix(pick, "t:"), 10, 64)
 		var tags, tactics string
@@ -401,9 +410,9 @@ func handleTTOpponent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		o.Tags, o.Tactics = ttSplitTags(tags), json.RawMessage(tactics)
-		o.Record = ttTankRecord(db, pick, id)
+		o.Defense = ttTankRecord(db, pick, id).Defense
 	}
-	o.WinRate = o.Record.rate()
+	o.WinRate = o.Defense.rate()
 	ttJSON(w, o)
 }
 

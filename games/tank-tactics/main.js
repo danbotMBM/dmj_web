@@ -20,6 +20,13 @@ const recordText = (r) => {
   const n = r.w + r.l + r.d;
   return n ? `${r.w}W ${r.l}L${r.d ? ` ${r.d}D` : ""} · ${Math.round((100 * r.w) / n)}% wins` : "No battles yet";
 };
+// A tank's stats lead with defense (how it does when challenged); offense
+// (battles its owner sent it into) is a small second line.
+const tankStats = (t) => {
+  const d = t.defense, o = t.offense, dn = d.w + d.l + d.d, on = o.w + o.l + o.d;
+  return `<p class="tt-def"><b>Defense</b> ${dn ? recordText(d) : "not challenged yet"}</p>` +
+    (on ? `<p class="tt-small tt-dim">Offense ${recordText(o)}</p>` : "");
+};
 const pips = (n, goal) => Array.from({ length: goal }, (_, i) => `<i class="${i < n ? "tt-on" : ""}"></i>`).join("");
 
 // ================================================================ home
@@ -41,7 +48,7 @@ function renderHome() {
   if (!me) { body.innerHTML = `<p class="tt-dim">Can't load your tank right now.</p>`; return; }
   const t = me.active;
   body.innerHTML = t
-    ? `<p class="tt-tank-name">${esc(t.name)}</p>${tagsHtml(t.tags)}<p class="tt-small tt-dim">${recordText(t.record)}</p>`
+    ? `<p class="tt-tank-name">${esc(t.name)}</p>${tagsHtml(t.tags)}${tankStats(t)}`
     : `<p class="tt-tank-name tt-dim">No tank yet</p><p class="tt-small">Design one to send it into battle, or drive yourself.</p>`;
   $("home-pips").innerHTML = pips(me.streak, me.streakGoal);
   $("home-streak-text").textContent =
@@ -201,7 +208,8 @@ async function openTanks() {
         <div>
           <p class="tt-tank-name">${t.first ? esc(t.name) : '<span class="tt-dim">Unnamed tank</span>'}</p>
           ${tagsHtml(t.tags)}
-          <p class="tt-small tt-dim">${recordText(t.record)} · built ${new Date(t.created).toLocaleDateString()}</p>
+          ${tankStats(t)}
+          <p class="tt-small tt-dim">Built ${new Date(t.created).toLocaleDateString()}</p>
         </div>
         ${t.active ? '<span class="tt-badge">Active</span>'
           : t.first ? `<button type="button" class="tt-pill" data-use="${t.id}">Use</button>`
@@ -381,7 +389,7 @@ async function findOpponent() {
 function showVersus() {
   game.phase = "versus";
   const o = game.opp, mine = me?.active;
-  const rate = o.winRate < 0 ? "New challenger" : `${Math.round(o.winRate * 100)}% wins · ${o.record.w + o.record.l + o.record.d} battles`;
+  const rate = o.winRate < 0 ? "New challenger" : `Defense: ${recordText(o.defense)}`;
   showCard(`
     <p class="tt-kicker">Battle ${(me?.streak ?? 0) + 1} of ${me?.streakGoal ?? 5}</p>
     <div class="tt-pips tt-pips-small">${pips(me?.streak ?? 0, me?.streakGoal ?? 5)}</div>
@@ -425,7 +433,7 @@ function beginMatch(mode) {
   game.ais = [mine ? new TacticsAI(mine, 0, o.seed) : null, new TacticsAI(o.t, 1, o.seed)];
   game.names = [mode === "tactics" ? me.active.name : (me?.name || "You"), o.name];
   const owner = o.preset ? "House tank" : (o.owner || "");
-  $("bar-opp-rate").textContent = [owner, o.winRate < 0 ? "new" : `${Math.round(o.winRate * 100)}% wins`].filter(Boolean).join(" · ");
+  $("bar-opp-rate").textContent = [owner, o.winRate < 0 ? "new" : `${Math.round(o.winRate * 100)}% defense`].filter(Boolean).join(" · ");
   startPlaying();
 }
 

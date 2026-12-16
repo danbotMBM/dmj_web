@@ -350,3 +350,4 @@ body.tt-noscroll { overflow: hidden; }
 .tt-board-rec { flex: none; display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .tt-board-rec b { font-size: 1.2rem; }
 .tt-board-search input { background: #fff; color: var(--ink); }
+.tt-def { margin: 4px 0 2px; font-size: 0.95rem; } .tt-def b { text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.05em; margin-right: 4px; }
