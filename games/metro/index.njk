@@ -1,6 +1,6 @@
 ---
-title: Metro List · danbot lab
-description: "Check off every Washington DC Metro station you've ridden to. A full-screen WMATA map that turns stations gold as you visit them, synced across devices."
+title: DC Metro Station Checklist & Pin Map · danbot lab
+description: "A free DC Metro pin map and station checklist. Tap each WMATA Metrorail station you've been to and watch it turn gold, track every line, and sync your map across devices."
 ---
 <!DOCTYPE html>
 <html lang="en">
@@ -17,6 +17,34 @@ description: "Check off every Washington DC Metro station you've ridden to. A fu
     <meta property="og:description" content="{{ description }}">
     <meta property="og:url" content="{{ site.url }}{{ page.url }}">
     <meta property="og:site_name" content="{{ site.name }}">
+    <meta property="og:image" content="{{ site.url }}/games/metro/og.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="DC Metro map with dozens of stations pinned gold">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ title }}">
+    <meta name="twitter:description" content="{{ description }}">
+    <meta name="twitter:image" content="{{ site.url }}/games/metro/og.jpg">
+    <script type="application/ld+json">{{ {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Metro List: DC Metro Station Checklist",
+        "alternateName": ["DC Metro pin map", "WMATA station tracker"],
+        "url": site.url + page.url,
+        "description": description,
+        "image": site.url + "/games/metro/og.jpg",
+        "applicationCategory": "TravelApplication",
+        "operatingSystem": "Any (web browser)",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "featureList": [
+            "Pin each of the " + metro.total + " WMATA Metrorail stations you have visited",
+            "Progress for every line: " + (metro.lineNames),
+            "Station search",
+            "Sync across devices"
+        ],
+        "author": { "@type": "Person", "name": site.author, "url": site.url + "/about/" }
+    } | dump | safe }}</script>
     {#- Versioned URLs, so a cached copy of an older script can never be mixed with this page. #}
     <script type="importmap">{ "imports": {
         "/utils.js": "{{ '/utils.js' | v }}",
@@ -86,6 +114,17 @@ description: "Check off every Washington DC Metro station you've ridden to. A fu
                 <button id="fit-btn" type="button">Show whole map</button>
                 <button id="clear-btn" type="button" class="danger">Clear all</button>
             </div>
+            {#- Collapsed by default, so the panel looks the same; the text is in the
+                page's HTML for search engines and for anyone who opens it. #}
+            <details class="about">
+                <summary>About this map</summary>
+                <p>Metro List is a free DC Metro pin map and station checklist. Tap any of the {{ metro.total }} WMATA Metrorail stations on the system map to pin it gold, and see how many you've been to on each line: {{ metro.lineNames }}. Your checklist is saved in this browser, and your player ID syncs it across devices.</p>
+                <h3>Every Metro station, by line</h3>
+                {%- for line in metro.lines %}
+                <h4><span class="line-dot" style="background: {{ line.color }}"></span>{{ line.name }} Line <span class="line-count">· {{ line.stations | length }} stations</span></h4>
+                <p class="line-stations">{{ line.stations | join(", ") }}</p>
+                {%- endfor %}
+            </details>
             <p class="footer"><a href="/games/">&larr; danbot lab games</a> · Map &copy; WMATA, adapted from the official system map at <a href="https://www.wmata.com/schedules/maps/" target="_blank" rel="noopener">wmata.com</a>. Not affiliated with WMATA.</p>
         </div>
     </div>
