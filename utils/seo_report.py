@@ -162,11 +162,11 @@ def performance(gsc, lines):
 def sitemap_status(gsc, lines):
     maps = gsc.sitemaps()
     if not maps:
-        lines.append("⚠️ **No sitemap submitted** in Search Console.")
+        lines.append("**Warning: no sitemap submitted** in Search Console.")
         return
     for m in maps:
         errs, warns = int(m.get("errors", 0)), int(m.get("warnings", 0))
-        flag = "⚠️ " if errs or warns or m.get("isPending") else ""
+        flag = "**Warning:** " if errs or warns or m.get("isPending") else ""
         last = (m.get("lastDownloaded") or "never")[:10]
         lines.append(f"{flag}Sitemap `{short(m['path'])}`: last read {last}, {errs} errors, {warns} warnings")
 
@@ -253,19 +253,19 @@ def post(lines, dry_run):
 
 def main():
     dry_run = "--dry-run" in sys.argv
-    lines = [f"📈 **Weekly SEO report — danbotlab.com** ({dt.date.today():%a %b %d})"]
+    lines = [f"**Weekly SEO report — danbotlab.com** ({dt.date.today():%a %b %d})"]
     sections = []
     try:
         gsc = GSC()
         sections += [lambda: performance(gsc, lines), lambda: sitemap_status(gsc, lines)]
     except Exception as e:  # still send the crawl, and say why GSC is missing
-        lines.append(f"⚠️ Search Console unavailable: {e}")
+        lines.append(f"**Warning:** Search Console unavailable: {e}")
         gsc = None
     urls = []
     try:
         urls = fetch_sitemap()
     except Exception as e:
-        lines.append(f"⚠️ Couldn't read the live sitemap: {e}")
+        lines.append(f"**Warning:** Couldn't read the live sitemap: {e}")
     if gsc and urls:
         sections.append(lambda: index_status(gsc, urls, lines))
     if urls:
@@ -275,7 +275,7 @@ def main():
         try:
             s()
         except Exception as e:
-            lines.append(f"⚠️ {e}")
+            lines.append(f"**Warning:** {e}")
     post(lines, dry_run)
 
 

@@ -377,7 +377,8 @@ html, body {
 
 /* "About this map": collapsed by default at the foot of the panel. */
 .about { margin: 16px 0 0; font-size: 13px; color: var(--muted); }
-.about summary { cursor: pointer; width: fit-content; }
+.about summary { cursor: pointer; width: fit-content; list-style: none; text-decoration: underline; text-underline-offset: 2px; }
+.about summary::-webkit-details-marker { display: none; }
 .about summary:hover { color: var(--fg); }
 .about p { margin: 8px 0; line-height: 1.45; }
 .about h3 { color: var(--fg); }
