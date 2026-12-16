@@ -14,7 +14,10 @@ extraCss:
   <section class="tt-home" id="scr-home">
     <header class="tt-home-top">
       <div class="tt-logo-wrap"><h1 class="tt-logo">Tank<span>Tactics</span></h1><span class="tt-wip">Work in progress</span></div>
-      <button type="button" class="tt-player" id="home-player" title="Settings">…</button>
+      <div class="tt-home-tools">
+        <a class="tt-back" href="/games/" title="Back to danbot lab games">← Games</a>
+        <button type="button" class="tt-player" id="home-player" title="Settings">…</button>
+      </div>
     </header>
 
     <div class="tt-home-grid">
@@ -109,7 +112,23 @@ extraCss:
           <input id="name-input" maxlength="20" autocomplete="nickname">
           <button type="submit" class="tt-go">Save</button>
         </div>
+        <p class="tt-small tt-dim">The same name shows on The Daily Board and across danbot lab.</p>
         <p class="tt-small" id="name-msg"></p>
+      </form>
+      <h3>Your player ID</h3>
+      <p class="tt-small tt-dim">One ID for the whole site: your tanks, battles, Daily Board scores and metro stations. Copy it to play as yourself on another device.</p>
+      <div class="tt-id-row">
+        <code id="pid"></code>
+        <button type="button" class="tt-pill" id="pid-reveal">Reveal</button>
+        <button type="button" class="tt-pill" id="pid-copy">Copy</button>
+      </div>
+      <form class="tt-field" id="pid-form">
+        <label for="pid-input">Use an ID from another device</label>
+        <div class="tt-field-row">
+          <input id="pid-input" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="16 letters and numbers">
+          <button type="submit" class="tt-go tt-go-blue">Use ID</button>
+        </div>
+        <p class="tt-small" id="pid-msg"></p>
       </form>
       <h3>Your record</h3>
       <p id="settings-record"></p>
@@ -124,7 +143,6 @@ extraCss:
       <h3>Rules</h3>
       <p class="tt-small">Every battle is best of three rounds. One hit destroys a tank, including your own shells. Shells bounce once and fly over mines. You have five shells; a spent one takes a quarter second to come back. Two mines at most: they stay until an enemy drives near, never hurt you, and with both down the mine button blows up the older one. A round that runs out of time is a draw.</p>
       <p class="tt-small">Win five battles in a row to complete a run. A loss resets your streak; a draw leaves it alone. Driving yourself and sending your tank both count.</p>
-      <p class="tt-small tt-dim">Your progress is tied to this browser.</p>
       <div id="dev-rules" hidden>
         <h3>Active tank rules <span class="tt-dim">(dev)</span></h3>
         <ol class="tt-readable" id="dev-rules-list"></ol>

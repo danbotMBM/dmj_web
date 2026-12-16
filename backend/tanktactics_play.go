@@ -214,11 +214,21 @@ type ttMe struct {
 	Active     *ttTank  `json:"active"`
 }
 
+// ttDisplayName is the player's site-wide display name (the one The Daily
+// Board uses, stored by savePlayerName), or a stand-in made from their ID.
+func ttDisplayName(player string) string {
+	if n := getPlayerName(player); n != "" {
+		return n
+	}
+	return "Player " + strings.ToUpper(player[:4])
+}
+
 func ttLoadMe(db *sql.DB, player string) ttMe {
 	me := ttMe{StreakGoal: ttStreakGoal}
 	var active sql.NullInt64
-	db.QueryRow(`SELECT name, streak, best_streak, runs_won, active_tank FROM tt_players WHERE id = ?`, player).
-		Scan(&me.Name, &me.Streak, &me.BestStreak, &me.RunsWon, &active)
+	db.QueryRow(`SELECT streak, best_streak, runs_won, active_tank FROM tt_players WHERE id = ?`, player).
+		Scan(&me.Streak, &me.BestStreak, &me.RunsWon, &active)
+	me.Name = ttDisplayName(player)
 	db.QueryRow(`SELECT COALESCE(SUM(result='win'),0), COALESCE(SUM(result='loss'),0), COALESCE(SUM(result='draw'),0)
 		FROM tt_games WHERE player_id = ?`, player).Scan(&me.Record.W, &me.Record.L, &me.Record.D)
 	if active.Valid {
@@ -244,33 +254,15 @@ func handleTTMe(w http.ResponseWriter, r *http.Request) {
 			ttError(w, http.StatusBadRequest, "Bad request.")
 			return
 		}
-		name := ttCleanName(req.Name)
-		if name == "" {
-			ttError(w, http.StatusBadRequest, "Pick a name with some letters or numbers in it.")
+		if _, status, err := savePlayerName(player, req.Name); err != nil {
+			ttError(w, status, err.Error())
 			return
 		}
-		db.Exec(`UPDATE tt_players SET name = ? WHERE id = ?`, name, player)
 	} else if r.Method != http.MethodGet {
 		ttError(w, http.StatusMethodNotAllowed, "GET or POST only")
 		return
 	}
 	ttJSON(w, ttLoadMe(db, player))
-}
-
-// ttCleanName keeps letters, digits, spaces and a little punctuation.
-func ttCleanName(s string) string {
-	var b strings.Builder
-	for _, c := range strings.TrimSpace(s) {
-		if c == ' ' || c == '-' || c == '_' || c == '.' || c == '\'' ||
-			(c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c > 127 && c < 0x2000 {
-			b.WriteRune(c)
-		}
-	}
-	out := strings.Join(strings.Fields(b.String()), " ")
-	if r := []rune(out); len(r) > ttMaxNameLen {
-		out = string(r[:ttMaxNameLen])
-	}
-	return strings.TrimSpace(out)
 }
 
 // ---------------------------------------------------------------- tanks
@@ -403,13 +395,16 @@ func handleTTOpponent(w http.ResponseWriter, r *http.Request) {
 	} else {
 		id, _ := strconv.ParseInt(strings.TrimPrefix(pick, "t:"), 10, 64)
 		var tags, tactics string
-		if err := db.QueryRow(`SELECT b.name, COALESCE(b.tags,''), b.tactics, COALESCE(p.name,'')
-			FROM tt_builds b LEFT JOIN tt_players p ON p.id = b.player_id WHERE b.id = ?`, id).
-			Scan(&o.Name, &tags, &tactics, &o.Owner); err != nil {
+		var owner string
+		if err := db.QueryRow(`SELECT name, COALESCE(tags,''), tactics, COALESCE(player_id,'') FROM tt_builds WHERE id = ?`, id).
+			Scan(&o.Name, &tags, &tactics, &owner); err != nil {
 			ttError(w, http.StatusInternalServerError, "Couldn't find an opponent.")
 			return
 		}
 		o.Tags, o.Tactics = ttSplitTags(tags), json.RawMessage(tactics)
+		if isValidPlayerID(owner) {
+			o.Owner = ttDisplayName(owner)
+		}
 		o.Defense = ttTankRecord(db, pick, id).Defense
 	}
 	o.WinRate = o.Defense.rate()
@@ -652,10 +647,10 @@ func handleTTLeaderboard(w http.ResponseWriter, r *http.Request) {
 	if len(q) > 40 {
 		q = q[:40]
 	}
-	like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.ToLower(q)) + "%"
+	q = strings.ToLower(q)
 	rows, err := db.Query(`
 		WITH board AS (
-			SELECT p.id AS pid, p.name AS player, b.name AS tank, COALESCE(b.tags,'') AS tags,
+			SELECT p.id AS pid, b.name AS tank, COALESCE(b.tags,'') AS tags,
 				COALESCE(SUM(g.result = 'loss'), 0) AS w,
 				COALESCE(SUM(g.result = 'win'), 0) AS l,
 				COALESCE(SUM(g.result = 'draw'), 0) AS d
@@ -666,9 +661,7 @@ func handleTTLeaderboard(w http.ResponseWriter, r *http.Request) {
 		), ranked AS (
 			SELECT *, RANK() OVER (ORDER BY w DESC, CAST(w AS REAL) / MAX(1, w + l + d) DESC, l ASC) AS rnk FROM board
 		)
-		SELECT rnk, pid, player, tank, tags, w, l, d FROM ranked
-		WHERE LOWER(player) LIKE ? ESCAPE '\'
-		ORDER BY rnk, tank LIMIT 100`, like)
+		SELECT rnk, pid, tank, tags, w, l, d FROM ranked ORDER BY rnk, tank`)
 	if err != nil {
 		ttError(w, http.StatusInternalServerError, "Couldn't load the leaderboard.")
 		return
@@ -678,16 +671,52 @@ func handleTTLeaderboard(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var row ttBoardRow
 		var pid, tags string
-		if rows.Scan(&row.Rank, &pid, &row.Player, &row.Tank, &tags, &row.Defense.W, &row.Defense.L, &row.Defense.D) != nil {
+		if rows.Scan(&row.Rank, &pid, &row.Tank, &tags, &row.Defense.W, &row.Defense.L, &row.Defense.D) != nil {
+			continue
+		}
+		// Names live in the site-wide store, so the search happens here.
+		row.Player = ttDisplayName(pid)
+		if q != "" && !strings.Contains(strings.ToLower(row.Player), q) {
 			continue
 		}
 		row.Tags, row.Rate, row.Mine = ttSplitTags(tags), row.Defense.rate(), pid == player
 		out = append(out, row)
+		if len(out) == 100 {
+			break
+		}
 	}
 	ttJSON(w, map[string]any{"tanks": out})
 }
 
+// ttMigrateNames copies names players set in Tank Tactics before it shared the
+// site-wide name over to that store, for players with no site-wide name yet.
+// Runs at startup, after the analytics DB is open; harmless to repeat.
+func ttMigrateNames(db *sql.DB) {
+	rows, err := db.Query(`SELECT id, name FROM tt_players WHERE name NOT LIKE 'Player %'`)
+	if err != nil {
+		return
+	}
+	var pending [][2]string
+	for rows.Next() {
+		var id, name string
+		if rows.Scan(&id, &name) == nil {
+			pending = append(pending, [2]string{id, name})
+		}
+	}
+	rows.Close()
+	for _, p := range pending {
+		if getPlayerName(p[0]) == "" {
+			if _, _, err := savePlayerName(p[0], p[1]); err == nil {
+				fmt.Printf("tank-tactics: moved %s's name to the site-wide name\n", p[0][:4])
+			}
+		}
+	}
+}
+
 func registerTankTacticsPlayRoutes() {
+	if db := ttOpenDB(); db != nil {
+		ttMigrateNames(db)
+	}
 	http.HandleFunc("/tank-tactics/leaderboard", cors(handleTTLeaderboard))
 	registerRoute("GET", "/tank-tactics/leaderboard", "Every player's active tank and its defensive record (?q= player name)")
 	http.HandleFunc("/tank-tactics/me", cors(handleTTMe))

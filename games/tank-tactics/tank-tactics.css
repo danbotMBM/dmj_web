@@ -351,3 +351,36 @@ body.tt-noscroll { overflow: hidden; }
 .tt-board-rec b { font-size: 1.2rem; }
 .tt-board-search input { background: #fff; color: var(--ink); }
 .tt-def { margin: 4px 0 2px; font-size: 0.95rem; } .tt-def b { text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.05em; margin-right: 4px; }
+
+/* ================================================================ full-screen home */
+/* The game takes the whole window: no site header, and the home screen fills it. */
+body:has(.tt-app) { margin: 0; overflow-x: hidden; }
+body:has(.tt-app) .site-header { display: none; }
+.tt-app { max-width: none; margin: 0; padding: 0; }
+.tt-home {
+  min-height: 100vh; min-height: 100dvh; box-sizing: border-box;
+  border: 0; border-radius: 0; box-shadow: none;
+  padding: clamp(14px, 3vw, 32px) max(clamp(14px, 3vw, 32px), calc((100vw - 1240px) / 2));
+  display: flex; flex-direction: column;
+}
+/* The grid sits in the middle of the window; both columns end level. */
+.tt-home-grid { flex: none; margin-block: auto; font-size: clamp(1rem, 0.6rem + 0.6vw, 1.25rem); }
+.tt-home-left > .tt-active-card, .tt-home-left > #home-active { flex: 1; }
+@media (min-width: 721px) {
+  .tt-home-grid .tt-battle-btn { min-height: clamp(260px, 42vh, 440px); }
+}
+.tt-home-tools { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tt-home-tools .tt-player { max-width: 40vw; }
+.tt-back {
+  flex: none; background: rgba(255, 255, 255, 0.85); color: var(--ink); text-decoration: none;
+  border: 3px solid var(--ink); border-radius: 999px; padding: 6px 12px; font-weight: 800; font-size: 0.9rem;
+  box-shadow: 0 3px 0 var(--ink);
+}
+.tt-back:hover { background: #fff; }
+.tt-back:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+@media (min-width: 721px) {
+  .tt-battle-btn b { font-size: clamp(3rem, 7vw, 6rem); }
+}
+.tt-id-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 12px; }
+.tt-id-row code { background: #fff; border: 3px solid var(--ink); border-radius: 10px; padding: 6px 10px; font-size: 1rem; letter-spacing: 0.06em; min-width: 12em; }
+.tt-app input, .tt-app textarea { background: #fff; color: var(--ink); }

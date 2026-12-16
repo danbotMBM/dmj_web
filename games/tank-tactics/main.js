@@ -4,7 +4,8 @@ import { createMatch, step, startRound, bulletsOut, minesOut, shellsReady, angle
 import { TacticsAI } from "./ai.js";
 import { PRESETS, validate, readable, readableSetup } from "./tactics.js";
 import { Renderer } from "./render.js";
-import { api } from "./api.js";
+import { api, PLAYER_ID } from "./api.js";
+import { setPlayerId, bindRevealButton } from "/utils.js";
 import { Dial } from "./dial.js";
 
 const $ = (id) => document.getElementById(id);
@@ -311,6 +312,9 @@ function openSettings() {
   showSheet("scr-settings");
   $("name-input").value = me?.name || "";
   $("name-msg").textContent = "";
+  setPlayerId($("pid"), PLAYER_ID);
+  $("pid-input").value = "";
+  $("pid-msg").textContent = "";
   $("settings-record").textContent = me ? `${recordText(me.record)} · best streak ${me.bestStreak} · runs won ${me.runsWon}` : "";
   $("dev-rules").hidden = !(DEV && me?.active);
   if (DEV && me?.active) {
@@ -324,6 +328,7 @@ $("name-form").addEventListener("submit", async (e) => {
     me = await api("/me", { method: "POST", body: { name: $("name-input").value } });
     $("name-input").value = me.name;
     $("name-msg").textContent = "Saved.";
+    try { localStorage.setItem("dmj-trivia-name", me.name); } catch { /* storage blocked */ }
     renderHome();
   } catch (err) { $("name-msg").textContent = err.message; }
 });
@@ -731,6 +736,27 @@ $("btn-design").onclick = openWorkshop;
 $("btn-tanks").onclick = openTanks;
 $("btn-games").onclick = openGames;
 $("btn-board").onclick = openBoard;
+// One player ID for the whole site (shared with The Daily Board and Metro List).
+bindRevealButton($("pid"), $("pid-reveal"));
+$("pid-copy").onclick = async () => {
+  try { await navigator.clipboard.writeText(PLAYER_ID); $("pid-msg").textContent = "Copied. Enter it on another device to play as yourself."; }
+  catch { $("pid-msg").textContent = "Couldn't copy. Reveal the ID and copy it by hand."; }
+};
+$("pid-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const id = $("pid-input").value.trim();
+  const msg = $("pid-msg");
+  msg.className = "tt-small";
+  if (!/^[A-Za-z0-9]{16}$/.test(id)) { msg.textContent = "An ID is exactly 16 letters and numbers."; msg.classList.add("tt-bad"); return; }
+  if (id === PLAYER_ID) { msg.textContent = "That's already your ID."; return; }
+  try {
+    localStorage.setItem("dmj-player-id", id);
+    localStorage.removeItem("dmj-trivia-name");
+    localStorage.removeItem(LS_PENDING);
+  } catch { msg.textContent = "This browser won't let the page save the ID."; msg.classList.add("tt-bad"); return; }
+  location.reload();
+});
+
 $("btn-settings").onclick = openSettings;
 $("home-player").onclick = openSettings;
 $("btn-battle").onclick = startBattle;

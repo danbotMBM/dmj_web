@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -47,6 +48,37 @@ func getPlayerName(playerID string) string {
 	return name
 }
 
+// savePlayerName validates and stores a player's display name. It is the one
+// name for the whole site (The Daily Board, Tank Tactics, ...), keyed by the
+// shared player ID. On failure it returns a message fit to show the player and
+// the HTTP status to send.
+func savePlayerName(playerID, raw string) (string, int, error) {
+	name := strings.TrimSpace(raw)
+	if name == "" || len([]rune(name)) > 20 {
+		return "", http.StatusBadRequest, errors.New("Name must be 1–20 characters.")
+	}
+	for _, c := range name {
+		if !unicode.IsPrint(c) {
+			return "", http.StatusBadRequest, errors.New("Name contains invalid characters.")
+		}
+	}
+	if isProfane(name) {
+		return "", http.StatusBadRequest, errors.New("That name isn't allowed.")
+	}
+	if analyticsDB == nil {
+		return "", http.StatusInternalServerError, errors.New("DB unavailable")
+	}
+	_, err := analyticsDB.Exec(`
+		INSERT INTO player_names (player_id, name, updated_at)
+		VALUES (?, ?, ?)
+		ON CONFLICT(player_id) DO UPDATE SET name=excluded.name, updated_at=excluded.updated_at
+	`, playerID, name, time.Now().UTC().Format(time.RFC3339))
+	if err != nil {
+		return "", http.StatusInternalServerError, errors.New("DB error")
+	}
+	return name, 0, nil
+}
+
 func handleTriviaName(w http.ResponseWriter, r *http.Request) {
 	playerID := r.Header.Get("X-Player-ID")
 	if !isValidPlayerID(playerID) {
@@ -68,33 +100,13 @@ func handleTriviaName(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		name := strings.TrimSpace(body.Name)
-		if name == "" || len([]rune(name)) > 20 {
-			writeJSONError(w, "Name must be 1–20 characters.", http.StatusBadRequest)
-			return
-		}
-		for _, c := range name {
-			if !unicode.IsPrint(c) {
-				writeJSONError(w, "Name contains invalid characters.", http.StatusBadRequest)
-				return
-			}
-		}
-		if isProfane(name) {
-			writeJSONError(w, "That name isn't allowed.", http.StatusBadRequest)
-			return
-		}
-
-		if analyticsDB == nil {
-			http.Error(w, "DB unavailable", http.StatusInternalServerError)
-			return
-		}
-		_, err := analyticsDB.Exec(`
-			INSERT INTO player_names (player_id, name, updated_at)
-			VALUES (?, ?, ?)
-			ON CONFLICT(player_id) DO UPDATE SET name=excluded.name, updated_at=excluded.updated_at
-		`, playerID, name, time.Now().UTC().Format(time.RFC3339))
+		name, status, err := savePlayerName(playerID, body.Name)
 		if err != nil {
-			http.Error(w, "DB error", http.StatusInternalServerError)
+			if status == http.StatusInternalServerError {
+				http.Error(w, err.Error(), status)
+			} else {
+				writeJSONError(w, err.Error(), status)
+			}
 			return
 		}
 
