@@ -384,3 +384,4 @@ body:has(.tt-app) .site-header { display: none; }
 .tt-id-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 12px; }
 .tt-id-row code { background: #fff; border: 3px solid var(--ink); border-radius: 10px; padding: 6px 10px; font-size: 1rem; letter-spacing: 0.06em; min-width: 12em; }
 .tt-app input, .tt-app textarea { background: #fff; color: var(--ink); }
+.tt-challenge { flex: none; background: var(--red); color: #fff; }

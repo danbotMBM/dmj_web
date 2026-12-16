@@ -292,10 +292,15 @@ async function loadBoard() {
           <b>${n ? `${Math.round(t.rate * 100)}%` : "–"}</b>
           <span class="tt-small tt-dim">${n ? `${d.w}W ${d.l}L${d.d ? ` ${d.d}D` : ""}` : "untested"}</span>
         </div>
+        ${t.mine ? "" : `<button type="button" class="tt-pill tt-challenge" data-challenge="${esc(t.opp)}" title="Challenge ${esc(t.tank)}">Challenge</button>`}
       </div>`;
     }).join("");
   } catch (e) { if (seq === boardSeq) list.innerHTML = `<p class="tt-bad">${esc(e.message)}</p>`; }
 }
+$("board-list").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-challenge]");
+  if (b) startBattle(b.dataset.challenge);
+});
 $("board-q").addEventListener("input", () => { clearTimeout(boardTimer); boardTimer = setTimeout(loadBoard, 250); });
 
 function when(iso) {
@@ -369,18 +374,22 @@ function showCard(html) {
   card.hidden = false;
 }
 
-async function startBattle() {
+// A battle against a random opponent, or a challenge against one picked from
+// the leaderboard (`challenge` is its t:<id>; challenges skip the streak).
+async function startBattle(challenge) {
   await enterBattleScreen();
-  findOpponent();
+  findOpponent(typeof challenge === "string" ? challenge : null);
 }
 
-async function findOpponent() {
+async function findOpponent(challenge = null) {
+  game.wanted = challenge;
   game.phase = "matching";
   game.s = null;
   clearBar();
-  showCard(`<div class="tt-spinner"></div><p class="tt-card-title">Finding an opponent…</p>`);
+  showCard(`<div class="tt-spinner"></div><p class="tt-card-title">${challenge ? "Getting their tank ready…" : "Finding an opponent…"}</p>`);
   try {
-    const o = await api(`/opponent${game.opp ? `?not=${encodeURIComponent(game.opp.opp)}` : ""}`);
+    const q = challenge ? `?opp=${encodeURIComponent(challenge)}` : game.opp ? `?not=${encodeURIComponent(game.opp.opp)}` : "";
+    const o = await api(`/opponent${q}`);
     o.t = validate(o.preset ? PRESETS[o.preset] : o.tactics).tactics;
     if (!o.t) throw new Error("That opponent's tank is broken. Try again.");
     game.opp = o;
@@ -396,8 +405,10 @@ function showVersus() {
   const o = game.opp, mine = me?.active;
   const rate = o.winRate < 0 ? "New challenger" : `Defense: ${recordText(o.defense)}`;
   showCard(`
-    <p class="tt-kicker">Battle ${(me?.streak ?? 0) + 1} of ${me?.streakGoal ?? 5}</p>
-    <div class="tt-pips tt-pips-small">${pips(me?.streak ?? 0, me?.streakGoal ?? 5)}</div>
+    ${o.challenge
+      ? `<p class="tt-kicker">Challenge</p><p class="tt-small tt-dim">Counts for both tanks' records, not your streak.</p>`
+      : `<p class="tt-kicker">Battle ${(me?.streak ?? 0) + 1} of ${me?.streakGoal ?? 5}</p>
+    <div class="tt-pips tt-pips-small">${pips(me?.streak ?? 0, me?.streakGoal ?? 5)}</div>`}
     <div class="tt-vs">
       <div class="tt-vs-side tt-vs-me">
         <p class="tt-small">${esc(me?.name || "You")}</p>
@@ -424,7 +435,9 @@ card.addEventListener("click", (e) => {
   const act = e.target.closest("[data-act]")?.dataset.act;
   if (!act) return;
   if (act === "pilot" || act === "tactics") beginMatch(act);
-  else if (act === "again" || act === "next") findOpponent();
+  else if (act === "again") findOpponent(game.wanted);
+  else if (act === "rematch") findOpponent(game.opp.opp);
+  else if (act === "next") findOpponent();
   else if (act === "home") leaveBattleScreen();
 });
 
@@ -540,6 +553,7 @@ async function report(result, forfeit = false) {
       body: {
         opp: game.opp.opp, mode: game.mode, map: game.opp.map, seed: game.opp.seed, simVersion: SIM_VERSION,
         result, rounds: s.results.map(String), inputs: game.mode === "pilot" ? game.log : undefined, device: human.device,
+        challenge: !!game.opp.challenge,
       },
     });
     me = saved.me;
@@ -547,13 +561,16 @@ async function report(result, forfeit = false) {
   const goal = me?.streakGoal ?? 5;
   let streakLine;
   if (!saved) streakLine = `<p class="tt-bad tt-small">This battle wasn't saved: ${esc(err)}</p>`;
+  else if (game.opp.challenge) streakLine = `<p class="tt-small tt-dim">Challenges don't count toward your streak (${me.streak} of ${goal}).</p>`;
   else if (saved.runComplete) streakLine = `<p class="tt-run">Run complete! ${goal} wins in a row.</p><div class="tt-pips tt-pips-small tt-pips-done">${pips(goal, goal)}</div>`;
   else if (result === "loss" && before > 0) streakLine = `<p>Streak reset. You'd won ${before} in a row.</p><div class="tt-pips tt-pips-small">${pips(0, goal)}</div>`;
   else streakLine = `<p>${me.streak} of ${goal} in a row</p><div class="tt-pips tt-pips-small">${pips(me.streak, goal)}</div>`;
   showCard(`<p class="tt-card-title tt-result-${result}">${title}</p>
     <p>${esc(game.names[0])} ${s.wins[0]} – ${s.wins[1]} ${esc(game.names[1])}</p>
     ${streakLine}
-    <div class="tt-card-actions"><button type="button" class="tt-go" data-act="next">Next battle</button><button type="button" class="tt-link" data-act="home">Back to base</button></div>`);
+    <div class="tt-card-actions">${game.opp.challenge
+      ? `<button type="button" class="tt-go" data-act="rematch">Rematch</button><button type="button" class="tt-go tt-go-blue" data-act="next">Random battle</button>`
+      : `<button type="button" class="tt-go" data-act="next">Next battle</button>`}<button type="button" class="tt-link" data-act="home">Back to base</button></div>`);
   if (saved?.runComplete) card.querySelector(".tt-card-pop").classList.add("tt-confetti");
 }
 

@@ -84,6 +84,9 @@ func ttCreatePlayTables(db *sql.DB) {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tank-tactics: create play tables: %v\n", err)
 	}
+	// A challenge is a battle the player picked from the leaderboard; it
+	// counts for both tanks' records but not for the streak.
+	db.Exec(`ALTER TABLE tt_games ADD COLUMN challenge INTEGER NOT NULL DEFAULT 0`)
 }
 
 // ---------------------------------------------------------------- helpers
@@ -351,6 +354,9 @@ type ttOpponent struct {
 	Tactics json.RawMessage `json:"tactics,omitempty"`
 	Map     string          `json:"map"`
 	Seed    uint32          `json:"seed"`
+	// Challenge is set when the player picked this opponent from the
+	// leaderboard: the battle won't count for their streak.
+	Challenge bool `json:"challenge,omitempty"`
 }
 
 // GET /tank-tactics/opponent?not=<opp>: a random opponent: another player's
@@ -358,6 +364,15 @@ type ttOpponent struct {
 func handleTTOpponent(w http.ResponseWriter, r *http.Request) {
 	player, db, ok := ttPlayer(w, r)
 	if !ok {
+		return
+	}
+	pick := r.URL.Query().Get("opp")
+	if pick != "" {
+		if !ttChallengeable(db, player, pick) {
+			ttError(w, http.StatusBadRequest, "That tank can't be challenged right now.")
+			return
+		}
+		ttSendOpponent(w, db, pick, true)
 		return
 	}
 	not := r.URL.Query().Get("not")
@@ -383,8 +398,33 @@ func handleTTOpponent(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	pick := pool[rand.IntN(len(pool))]
-	o := ttOpponent{Opp: pick, Map: ttMaps[rand.IntN(len(ttMaps))], Seed: rand.Uint32()}
+	ttSendOpponent(w, db, pool[rand.IntN(len(pool))], false)
+}
+
+// ttChallengeable: another player's active, named tank (what the leaderboard
+// lists), or a house tank.
+func ttChallengeable(db *sql.DB, player, opp string) bool {
+	if key, ok := strings.CutPrefix(opp, "p:"); ok {
+		for _, p := range ttPresets {
+			if p.Key == key {
+				return true
+			}
+		}
+		return false
+	}
+	id, err := strconv.ParseInt(strings.TrimPrefix(opp, "t:"), 10, 64)
+	if err != nil || !strings.HasPrefix(opp, "t:") {
+		return false
+	}
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM tt_players p JOIN tt_builds b ON b.id = p.active_tank
+		WHERE b.id = ? AND p.id != ? AND b.status = 'ok' AND b.first_word != ''`, id, player).Scan(&n)
+	return n > 0
+}
+
+// ttSendOpponent answers with one opponent on a random map and seed.
+func ttSendOpponent(w http.ResponseWriter, db *sql.DB, pick string, challenge bool) {
+	o := ttOpponent{Opp: pick, Map: ttMaps[rand.IntN(len(ttMaps))], Seed: rand.Uint32(), Challenge: challenge}
 	if key, isPreset := strings.CutPrefix(pick, "p:"); isPreset {
 		for _, p := range ttPresets {
 			if p.Key == key {
@@ -461,6 +501,7 @@ func handleTTGames(w http.ResponseWriter, r *http.Request) {
 		Rounds     []string        `json:"rounds"`
 		Inputs     json.RawMessage `json:"inputs"`
 		Device     string          `json:"device"`
+		Challenge  bool            `json:"challenge"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, ttMaxLogBytes)).Decode(&req); err != nil {
 		ttError(w, http.StatusBadRequest, "Bad request.")
@@ -514,10 +555,12 @@ func handleTTGames(w http.ResponseWriter, r *http.Request) {
 	// The streak: a win adds one, a loss resets it, a draw leaves it alone.
 	// Reaching the goal completes a run and starts a new one.
 	streak, runComplete := me.Streak, false
-	switch req.Result {
-	case "win":
+	switch {
+	case req.Challenge:
+		// Picked from the leaderboard: the streak stays where it was.
+	case req.Result == "win":
 		streak++
-	case "loss":
+	case req.Result == "loss":
 		streak = 0
 	}
 	best := max(me.BestStreak, streak)
@@ -531,10 +574,10 @@ func handleTTGames(w http.ResponseWriter, r *http.Request) {
 		device = ""
 	}
 	res, err := db.Exec(`INSERT INTO tt_games (created_at, player_id, mode, my_tank, my_name, my_tactics, opp, opp_tank,
-		opp_name, opp_tags, opp_tactics, map, seed, sim_version, result, rounds, inputs, device, streak_after)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		opp_name, opp_tags, opp_tactics, map, seed, sim_version, result, rounds, inputs, device, streak_after, challenge)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		ttNow(), player, req.Mode, myTank, myName, myTactics, req.Opp, oppTank, oppName, oppTags, oppTactics,
-		req.Map, req.Seed, req.SimVersion, req.Result, string(rounds), inputs, device, streak)
+		req.Map, req.Seed, req.SimVersion, req.Result, string(rounds), inputs, device, streak, req.Challenge)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tank-tactics: save game: %v\n", err)
 		ttError(w, http.StatusInternalServerError, "Couldn't save that battle.")
@@ -628,6 +671,7 @@ func handleTTGame(w http.ResponseWriter, r *http.Request) {
 
 type ttBoardRow struct {
 	Rank    int      `json:"rank"`
+	Opp     string   `json:"opp"` // t:<build id>, for challenging it
 	Player  string   `json:"player"`
 	Tank    string   `json:"tank"`
 	Tags    []string `json:"tags"`
@@ -650,7 +694,7 @@ func handleTTLeaderboard(w http.ResponseWriter, r *http.Request) {
 	q = strings.ToLower(q)
 	rows, err := db.Query(`
 		WITH board AS (
-			SELECT p.id AS pid, b.name AS tank, COALESCE(b.tags,'') AS tags,
+			SELECT p.id AS pid, b.id AS bid, b.name AS tank, COALESCE(b.tags,'') AS tags,
 				COALESCE(SUM(g.result = 'loss'), 0) AS w,
 				COALESCE(SUM(g.result = 'win'), 0) AS l,
 				COALESCE(SUM(g.result = 'draw'), 0) AS d
@@ -661,7 +705,7 @@ func handleTTLeaderboard(w http.ResponseWriter, r *http.Request) {
 		), ranked AS (
 			SELECT *, RANK() OVER (ORDER BY w DESC, CAST(w AS REAL) / MAX(1, w + l + d) DESC, l ASC) AS rnk FROM board
 		)
-		SELECT rnk, pid, tank, tags, w, l, d FROM ranked ORDER BY rnk, tank`)
+		SELECT rnk, pid, bid, tank, tags, w, l, d FROM ranked ORDER BY rnk, tank`)
 	if err != nil {
 		ttError(w, http.StatusInternalServerError, "Couldn't load the leaderboard.")
 		return
@@ -671,11 +715,12 @@ func handleTTLeaderboard(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var row ttBoardRow
 		var pid, tags string
-		if rows.Scan(&row.Rank, &pid, &row.Tank, &tags, &row.Defense.W, &row.Defense.L, &row.Defense.D) != nil {
+		var bid int64
+		if rows.Scan(&row.Rank, &pid, &bid, &row.Tank, &tags, &row.Defense.W, &row.Defense.L, &row.Defense.D) != nil {
 			continue
 		}
 		// Names live in the site-wide store, so the search happens here.
-		row.Player = ttDisplayName(pid)
+		row.Player, row.Opp = ttDisplayName(pid), "t:"+strconv.FormatInt(bid, 10)
 		if q != "" && !strings.Contains(strings.ToLower(row.Player), q) {
 			continue
 		}
