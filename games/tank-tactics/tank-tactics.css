@@ -243,9 +243,22 @@ body.tt-noscroll { overflow: hidden; }
 .tt-bar-mid b { font-size: 1.4rem; font-weight: 900; }
 .tt-hurry { color: var(--red); }
 .tt-ammo { display: inline-flex; align-items: center; gap: 3px; }
-.tt-shell { display: inline-block; width: 6px; height: 14px; border-radius: 3px 3px 1px 1px; background: var(--yellow); }
-.tt-shell.tt-reload { background: transparent; box-shadow: inset 0 0 0 1.5px var(--yellow); opacity: 0.6; }
-.tt-minei { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #e8c547; border: 2px solid var(--blue-d); margin-left: 3px; }
+.tt-ammo { gap: 4px; margin-left: 6px; }
+.tt-shell {
+  --p: 1;
+  display: inline-block; width: 11px; height: 22px; box-sizing: border-box;
+  border: 2px solid var(--cream); border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(to top, var(--yellow) calc(var(--p) * 100%), rgba(255, 255, 255, 0.08) 0);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.45);
+}
+.tt-shell.tt-reload { box-shadow: none; }
+.tt-shell.tt-empty { --p: 0; opacity: 0.5; box-shadow: none; }
+.tt-ammo-gap { width: 6px; }
+.tt-minei { display: inline-block; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; background: #e8c547; border: 3px solid var(--cream); }
+@media (max-width: 560px), (max-height: 480px) {
+  .tt-shell { width: 8px; height: 16px; border-width: 1.5px; }
+  .tt-minei { width: 12px; height: 12px; border-width: 2px; }
+}
 .tt-used { opacity: 0.2; }
 
 .tt-field-wrap { position: relative; flex: 1; min-height: 0; }

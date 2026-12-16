@@ -613,6 +613,7 @@ $("replay-speed").onclick = () => { game.speed = game.speed === 4 ? 1 : game.spe
 
 function clearBar() {
   for (const id of ["bar-me-name", "bar-opp-name", "bar-me-wins", "bar-opp-wins", "bar-round", "bar-time", "bar-ammo", "bar-opp-rate"]) $(id).textContent = "";
+  game.ammoHtml = "";
 }
 
 function hud() {
@@ -623,12 +624,19 @@ function hud() {
   const left = Math.max(0, Math.ceil((T.roundTicks - s.tick) / TPS));
   $("bar-time").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   $("bar-time").classList.toggle("tt-hurry", left <= 10);
-  if (game.mode !== "pilot") { $("bar-ammo").innerHTML = ""; return; }
-  const rdy = shellsReady(s, 0), flying = bulletsOut(s, 0), reloading = T.bulletCap - rdy - flying;
+  // Your shells: ready ones full, spent ones refilling over the reload time,
+  // ones still in the air empty. Then your mines.
+  const me0 = s.tanks[0], flying = bulletsOut(s, 0);
+  const refill = me0.reload.map((until) => 1 - Math.max(0, until - s.tick) / T.bulletReload).sort((x, y) => y - x);
+  const rdy = Math.max(0, T.bulletCap - flying - refill.length);
   const m = T.mineCap - minesOut(s, 0);
-  $("bar-ammo").innerHTML =
-    `${"<i class='tt-shell'></i>".repeat(rdy)}${"<i class='tt-shell tt-reload'></i>".repeat(reloading)}${"<i class='tt-shell tt-used'></i>".repeat(flying)}` +
-    ` ${"<i class='tt-minei'></i>".repeat(m)}${"<i class='tt-minei tt-used'></i>".repeat(T.mineCap - m)}`;
+  const html =
+    "<i class='tt-shell'></i>".repeat(rdy) +
+    refill.map((p) => `<i class='tt-shell tt-reload' style='--p:${p.toFixed(2)}'></i>`).join("") +
+    "<i class='tt-shell tt-empty'></i>".repeat(Math.min(flying, T.bulletCap)) +
+    `<span class='tt-ammo-gap'></span>` +
+    "<i class='tt-minei'></i>".repeat(m) + "<i class='tt-minei tt-used'></i>".repeat(T.mineCap - m);
+  if (html !== game.ammoHtml) $("bar-ammo").innerHTML = game.ammoHtml = html;
 }
 
 // ================================================================ human input
