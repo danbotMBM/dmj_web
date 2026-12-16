@@ -26,7 +26,7 @@ const t0 = performance.now();
 let total = 0;
 const table = {};
 for (const m of Object.keys(MAPS)) for (const a of names) for (const b of names) {
-  const r = play(m, PRESETS[a], PRESETS[b], 1234);
+  const r = play(m, validate(PRESETS[a]).tactics, validate(PRESETS[b]).tactics, 1234);
   total += r.ticks;
   table[`${m} ${a} v ${b}`] = `${r.result} [${r.rounds}] ${(r.ticks / 60).toFixed(0)}s`;
 }

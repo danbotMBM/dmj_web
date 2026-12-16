@@ -5,7 +5,7 @@
 // per-tick input format, whether a human or a Tactics produced it:
 //   { mx: -1|0|1, my: -1|0|1, aim: radians, fire: bool, mine: bool }
 
-export const SIM_VERSION = "0.1.0";
+export const SIM_VERSION = "0.2.0";
 export const TPS = 60;
 
 export const T = {
@@ -16,7 +16,8 @@ export const T = {
   bulletSpeed: 5.1 / TPS,
   bounces: 1,
   bulletCap: 5,
-  fireCooldown: 5,               // ticks
+  fireCooldown: 12,              // ticks between shots (0.2 s); a press during it is buffered
+  fireStall: 10,                 // ticks the tank stands still after firing (~0.17 s)
   turretTurn: (270 * Math.PI / 180) / TPS,
   mineCap: 2,
   mineArm: 60,                   // ticks
@@ -184,6 +185,8 @@ function newTank(i, spawn) {
     id: i, x: spawn.x, y: spawn.y, vx: 0, vy: 0,
     body: spawn.aim, turret: spawn.aim, alive: true,
     cooldown: 0, shots: 0,
+    fireBuf: 0,        // ticks a buffered fire press stays live
+    stall: 0,          // ticks the tank is halted by its own recoil
     reload: [],        // tick each spent shell's slot frees up again
     detonateCooldown: 0,
   };
@@ -300,7 +303,9 @@ export function step(s, inputs) {
       const d = angleDiff(t.turret, inp.aim);
       t.turret += Math.max(-T.turretTurn, Math.min(T.turretTurn, d));
     }
-    moveTank(s, t, Math.sign(inp.mx || 0), Math.sign(inp.my || 0));
+    // Recoil: for a moment after firing the tank ignores its tracks.
+    if (t.stall > 0) { t.stall--; moveTank(s, t, 0, 0); }
+    else moveTank(s, t, Math.sign(inp.mx || 0), Math.sign(inp.my || 0));
     if (t.cooldown > 0) t.cooldown--;
     if (t.detonateCooldown > 0) t.detonateCooldown--;
     t.reload = t.reload.filter((until) => until > s.tick);
@@ -317,7 +322,14 @@ export function step(s, inputs) {
         explode(s, oldest);
       }
     }
-    if (inp.fire && t.cooldown === 0 && shellsReady(s, t.id) > 0) {
+    // A press during the cooldown (or while every shell is out) is held for
+    // one cooldown's worth of ticks and fires as soon as it can.
+    if (inp.fire) t.fireBuf = T.fireCooldown + 1;
+    if (t.fireBuf > 0) t.fireBuf--;
+    if (t.fireBuf > 0 && t.cooldown === 0 && shellsReady(s, t.id) > 0) {
+      t.fireBuf = 0;
+      t.stall = T.fireStall;
+      t.vx = 0; t.vy = 0;
       const cx = Math.cos(t.turret), cy = Math.sin(t.turret);
       const bx = t.x + cx * T.muzzle, by = t.y + cy * T.muzzle;
       t.cooldown = T.fireCooldown;
@@ -422,7 +434,10 @@ function endRound(s, result) {
   if (result === "draw") s.draws++;
   else s.wins[result]++;
   const need = Math.floor(T.rounds / 2) + 1;
-  if (s.wins[0] >= need || s.wins[1] >= need || s.round >= T.rounds) {
+  // Two drawn rounds in a row end the battle early.
+  const n = s.results.length;
+  const twoDraws = n >= 2 && s.results[n - 1] === "draw" && s.results[n - 2] === "draw";
+  if (s.wins[0] >= need || s.wins[1] >= need || s.round >= T.rounds || twoDraws) {
     s.over = true;
     s.matchResult = s.wins[0] > s.wins[1] ? 0 : s.wins[1] > s.wins[0] ? 1 : "draw";
   }
