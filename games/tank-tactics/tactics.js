@@ -30,6 +30,7 @@ export const CONDITIONS = {
   enemy_in_cover: { params: {}, en: () => "they're hiding" },
   enemy_coming_at_me: { params: {}, en: () => "they rush me" },
   enemy_near_my_mine: { params: {}, en: () => "they're near my mine" },
+  can_shoot_mine: { params: { whose: ["theirs", "mine"] }, en: (p) => p.whose === "mine" ? "I can shoot my mine while they're in its blast" : "I can shoot one of their mines" },
   i_can_place_mine: { params: {}, en: () => "I have a mine available" },
   time_left_under: { params: { seconds: num(1, 90, 20) }, en: (p) => `less than ${p.seconds}s are left` },
   round_is: { params: { n: num(1, 3, 1) }, en: (p) => `it's round ${p.n}` },
@@ -62,6 +63,7 @@ export const ACTIONS = {
   fire: { params: { angle: num(-360, 360, 0) }, en: (p) => `fire at ${p.angle}°` },
   fire_at: { params: { x: num(0, 21, 10.5), y: num(0, 13, 6.5) }, en: (p) => `fire at (${p.x}, ${p.y})` },
   detonate_mine: { params: {}, en: () => "detonate my older mine" },
+  shoot_mine: { params: { whose: ["theirs", "mine"] }, en: (p) => p.whose === "mine" ? "shoot my mine to blow them up" : "shoot their mine out of the way" },
 };
 
 // Numbers stored as expressions are shown as their English.
@@ -298,6 +300,7 @@ export const PRESETS = {
     version: 1, name: "Rusher",
     rules: [
       { when: [{ bullet_about_to_hit_me: {} }], do: { dodge: {} } },
+      { when: [{ can_shoot_mine: { whose: "theirs" } }], do: { shoot_mine: { whose: "theirs" } }, then: { charge: { style: "direct" } } },
       { when: [{ can_see_enemy: {} }, { enemy_closer_than: { tiles: 8 } }], do: { lead_shot: {} }, then: { charge: { style: "direct" } } },
       { when: [{ can_see_enemy: {} }], do: { shoot: {} }, then: { charge: { style: "flank_left" } } },
       { when: [], do: { charge: { style: "flank_left" } } },
@@ -309,6 +312,7 @@ export const PRESETS = {
       { when: [{ bullet_about_to_hit_me: {} }], do: { dodge: {} } },
       { when: [{ enemy_coming_at_me: {} }, { i_can_place_mine: {} }], do: { place_mine: { where: "here" } }, then: { back_off: {} } },
       { when: [{ round_is: { n: 1 } }, { i_can_place_mine: {} }, { enemy_farther_than: { tiles: 7 } }], do: { place_mine: { where: "in_the_gap" } } },
+      { when: [{ can_shoot_mine: { whose: "mine" } }], do: { shoot_mine: { whose: "mine" } } },
       { when: [{ enemy_closer_than: { tiles: 5 } }], do: { back_off: {} } },
       { when: [{ can_see_enemy: {} }], do: { shoot: {} } },
       { when: [], do: { hold: {} } },

@@ -115,7 +115,16 @@ function heapPop(h) {
 
 // ---------------------------------------------------------------- skills
 // Fire a phantom shell with the real bullet physics and see what it hits first.
-function traceShot(map, from, angle, target, selfPos) {
+// The mine a shell at (x, y) would set off, if any.
+function mineAt(mines, x, y) {
+  if (!mines) return null;
+  for (const m of mines) if (Math.hypot(x - m.x, y - m.y) < T.bulletVsMine) return m;
+  return null;
+}
+
+// A shell that reaches a mine stops there and sets it off: that counts as a
+// hit if the target is in the blast, and as hitting myself if I am.
+function traceShot(map, from, angle, target, selfPos, mines) {
   const cx = Math.cos(angle), cy = Math.sin(angle);
   const b = { x: from.x + cx * T.muzzle, y: from.y + cy * T.muzzle, vx: cx * T.bulletSpeed, vy: cy * T.bulletSpeed, bounces: T.bounces };
   if (!lineOfSight(map, from.x, from.y, b.x, b.y, T.bulletWall)) return null;
@@ -124,18 +133,25 @@ function traceShot(map, from, angle, target, selfPos) {
     if (!stepBullet(map, b)) return null;
     if (Math.hypot(b.x - target.x, b.y - target.y) < hitR - 0.15) return { ticks: t, bounced: b.bounces < T.bounces };
     if (Math.hypot(b.x - selfPos.x, b.y - selfPos.y) < hitR + 0.1) return null; // would hit myself
+    const m = mineAt(mines, b.x, b.y);
+    if (m) {
+      if (dist(m, selfPos) < T.mineBlast + 0.2) return null;
+      return dist(m, target) < T.mineBlast - 0.2 ? { ticks: t, bounced: b.bounces < T.bounces, mine: true } : null;
+    }
   }
   return null;
 }
 
 // Would a shell fired from `from` at `angle` come back and hit me?
-function hitsSelf(map, from, angle) {
+function hitsSelf(map, from, angle, mines) {
   const cx = Math.cos(angle), cy = Math.sin(angle);
   const b = { x: from.x + cx * T.muzzle, y: from.y + cy * T.muzzle, vx: cx * T.bulletSpeed, vy: cy * T.bulletSpeed, bounces: T.bounces };
   if (!lineOfSight(map, from.x, from.y, b.x, b.y, T.bulletWall)) return true; // fizzles in the wall
   for (let t = 1; t <= AI_LIMITS.traceTicks; t++) {
     if (!stepBullet(map, b)) return false;
     if (t > 8 && Math.hypot(b.x - from.x, b.y - from.y) < T.tankHit + T.bulletHit + 0.1) return true;
+    const m = mineAt(mines, b.x, b.y);
+    if (m) return dist(m, from) < T.mineBlast + 0.2;
   }
   return false;
 }
@@ -290,9 +306,9 @@ export class TacticsAI {
   minePenalty(ctx) {
     const g = this.grid, p = new Float32Array(g.cols * g.rows);
     for (const m of ctx.v.mines) {
-      if (m.owner === this.me) continue; // my own mines can't hurt me
-      const R = T.mineBlast + 0.3;
-      for (let i = 0; i < p.length; i++) if (g.free[i] && dist(centre(g, i), m) < R) p[i] += 12;
+      // Every blast hurts me. My own mines only go off if shot or detonated, so they cost less.
+      const R = T.mineBlast + 0.3, w = m.owner === this.me ? 5 : 12;
+      for (let i = 0; i < p.length; i++) if (g.free[i] && dist(centre(g, i), m) < R) p[i] += w;
     }
     return p;
   }
@@ -320,6 +336,7 @@ export class TacticsAI {
         const toward = (ev.x * (me.x - enemy.x) + ev.y * (me.y - enemy.y)) / d;
         return d < 9 && toward > 0.6 * T.tankSpeed;
       }
+      case "can_shoot_mine": return !!this.mineShot(ctx, p.whose);
       case "enemy_near_my_mine": return v.mines.some((m) => m.owner === this.me && dist(m, enemy) < 2.5);
       case "i_can_place_mine": return minesOut(s, this.me) < T.mineCap;
       case "time_left_under": return (T.roundTicks - s.tick) / 60 < p.seconds;
@@ -356,7 +373,7 @@ export class TacticsAI {
       const off = this.rand() * ((2 * Math.PI) / n); // sample a different fan each time
       for (let k = 0; k < n; k++) {
         const ang = off + (k * 2 * Math.PI) / n;
-        const r = traceShot(ctx.map, ctx.me, ang, ctx.enemy, ctx.me);
+        const r = traceShot(ctx.map, ctx.me, ang, ctx.enemy, ctx.me, ctx.v.mines);
         if (r && r.bounced && (!best || r.ticks < best.ticks)) best = { angle: ang, ticks: r.ticks };
       }
     }
@@ -399,7 +416,7 @@ export class TacticsAI {
     switch (name) {
       case "shoot": {
         const aim = this.aimWithError(toEnemy);
-        return { aim, fire: !!traceShot(map, me, toEnemy, enemy, me) };
+        return { aim, fire: !!traceShot(map, me, toEnemy, enemy, me, ctx.v.mines) };
       }
       case "bank_shot": {
         const sol = this.bankSolution(ctx);
@@ -415,7 +432,7 @@ export class TacticsAI {
           p2.y = Math.max(0.5, Math.min(map.H - 0.5, p2.y));
         }
         const ang = Math.atan2(p2.y - me.y, p2.x - me.x);
-        return { aim: this.aimWithError(ang), fire: !!traceShot(map, me, ang, p2, me) };
+        return { aim: this.aimWithError(ang), fire: !!traceShot(map, me, ang, p2, me, ctx.v.mines) };
       }
       case "block_bullet": {
         const th = this.threats(ctx).find((x) => x.b.owner !== this.me);
@@ -495,14 +512,18 @@ export class TacticsAI {
       case "aim": return { aim: p.angle / DEG };
       case "fire": {
         const ang = p.angle / DEG;
-        return { aim: this.aimWithError(ang), fire: !hitsSelf(map, me, ang) };
+        return { aim: this.aimWithError(ang), fire: !hitsSelf(map, me, ang, ctx.v.mines) };
       }
       case "fire_at": {
         const ang = Math.atan2(p.y - me.y, p.x - me.x);
-        return { aim: this.aimWithError(ang), fire: !hitsSelf(map, me, ang) };
+        return { aim: this.aimWithError(ang), fire: !hitsSelf(map, me, ang, ctx.v.mines) };
       }
       case "detonate_mine":
-        return { mine: minesOut(s, this.me) >= T.mineCap && ctx.self.detonateCooldown === 0 };
+        return { mine: this.canDetonate(ctx) };
+      case "shoot_mine": {
+        const sol = this.mineShot(ctx, p.whose);
+        return sol ? { aim: this.aimWithError(sol.angle), fire: true } : {};
+      }
     }
     return {};
   }
@@ -562,7 +583,7 @@ export class TacticsAI {
       case "me.reloading": return self.reload.length;
       case "me.mines_out": return minesOut(s, this.me);
       case "me.mines_left": return T.mineCap - minesOut(s, this.me);
-      case "me.can_detonate": return minesOut(s, this.me) >= T.mineCap && self.detonateCooldown === 0 ? 1 : 0;
+      case "me.can_detonate": return this.canDetonate(ctx) ? 1 : 0;
       case "me.in_cover": return (c.meCover ??= this.cond(ctx, { i_am_in_cover: {} })) ? 1 : 0;
       case "me.visible": return (c.meVis ??= this.cond(ctx, { enemy_can_see_me: {} })) ? 1 : 0;
       case "me.shots_fired": return sn.myShots;
@@ -669,7 +690,7 @@ export class TacticsAI {
         return d;
       }
       case "shot_hits": {
-        const r = traceShot(map, me, a[0] / DEG, enemy, me);
+        const r = traceShot(map, me, a[0] / DEG, enemy, me, ctx.v.mines);
         return r ? r.ticks / TPS : 0;
       }
     }
@@ -688,7 +709,7 @@ export class TacticsAI {
       const res = { move: { path: this.exposedPath(ctx) } };
       if (shoots) {
         const toEnemy = Math.atan2(ctx.enemy.y - ctx.me.y, ctx.enemy.x - ctx.me.x);
-        if (traceShot(ctx.map, ctx.me, toEnemy, ctx.enemy, ctx.me)) {
+        if (traceShot(ctx.map, ctx.me, toEnemy, ctx.enemy, ctx.me, ctx.v.mines)) {
           res.aim = this.aimWithError(toEnemy);
           res.fire = true;
           this.phase.until = Math.min(this.phase.until, t + 12);
@@ -699,6 +720,40 @@ export class TacticsAI {
     return { move: { path: this.coverPath(ctx) } };
   }
 
+  // Remote detonation only when I'm clear of the older mine's blast.
+  canDetonate(ctx) {
+    if (minesOut(ctx.s, this.me) < T.mineCap || ctx.self.detonateCooldown > 0) return false;
+    const oldest = ctx.s.mines.find((m) => m.owner === this.me);
+    return !!oldest && dist(oldest, ctx.me) >= T.mineBlast + 0.2;
+  }
+
+  // A direct shot at a mine I'm clear of. "theirs": an enemy mine (clears the
+  // way; nearest first). "mine": one of my mines with them in its blast.
+  mineShot(ctx, whose) {
+    const key = "mineShot_" + whose;
+    if (key in ctx.cache) return ctx.cache[key];
+    let best = null;
+    for (const m of ctx.v.mines) {
+      if (whose === "mine" ? m.owner !== this.me : m.owner === this.me) continue;
+      if (whose === "mine" && !(ctx.enemy.alive && dist(m, ctx.enemy) < T.mineBlast - 0.2)) continue;
+      const d = dist(m, ctx.me);
+      if (d < T.mineBlast + 0.2 || (best && d >= best.d)) continue;
+      if (!lineOfSight(ctx.map, ctx.me.x, ctx.me.y, m.x, m.y, T.bulletWall)) continue;
+      const ang = Math.atan2(m.y - ctx.me.y, m.x - ctx.me.x);
+      // fly the shell: the first mine it reaches has to be this one
+      const cx = Math.cos(ang), cy = Math.sin(ang);
+      const b = { x: ctx.me.x + cx * T.muzzle, y: ctx.me.y + cy * T.muzzle, vx: cx * T.bulletSpeed, vy: cy * T.bulletSpeed, bounces: 0 };
+      let reached = null;
+      for (let t = 0; t < 60 && !reached; t++) {
+        reached = mineAt(ctx.v.mines, b.x, b.y);
+        if (!reached && !stepBullet(ctx.map, b)) break;
+      }
+      if (reached !== m) continue;
+      best = { angle: ang, d };
+    }
+    return (ctx.cache[key] = best);
+  }
+
   dodgeDir(ctx) {
     const th = this.threats(ctx);
     if (!th.length) return [0, 0];
@@ -707,11 +762,14 @@ export class TacticsAI {
     for (const [dx, dy] of dirs) {
       const k = dx && dy ? Math.SQRT1_2 : 1;
       let px = ctx.me.x, py = ctx.me.y, vx = ctx.self.vx, vy = ctx.self.vy, minClear = Infinity;
+      let stall = ctx.self.stall || 0; // still rooted by my last shot
       const bs = th.slice(0, 3).map((x) => ({ ...x.b }));
       for (let t = 1; t <= 40; t++) {
         // same easing as the sim: the tank has to shed its current momentum first
-        const tx = dx * k * T.tankSpeed, ty = dy * k * T.tankSpeed;
-        const ex = tx - vx, ey = ty - vy, e = Math.hypot(ex, ey), rate = dx || dy ? T.tankAccel : T.tankBrake;
+        const go = stall > 0 ? 0 : 1;
+        if (stall > 0) stall--;
+        const tx = go * dx * k * T.tankSpeed, ty = go * dy * k * T.tankSpeed;
+        const ex = tx - vx, ey = ty - vy, e = Math.hypot(ex, ey), rate = go && (dx || dy) ? T.tankAccel : T.tankBrake;
         if (e <= rate) { vx = tx; vy = ty; } else { vx += (ex / e) * rate; vy += (ey / e) * rate; }
         const nx = px + vx, ny = py + vy;
         if (!circleHitsWalls(ctx.map, nx, ny, T.tankBody)) { px = nx; py = ny; } else { vx = 0; vy = 0; }
@@ -722,7 +780,7 @@ export class TacticsAI {
         }
       }
       // avoid stepping onto mines while dodging
-      for (const m of ctx.v.mines) if (m.owner !== this.me && Math.hypot(m.x - px, m.y - py) < T.mineBlast) minClear -= 1;
+      for (const m of ctx.v.mines) if (Math.hypot(m.x - px, m.y - py) < T.mineBlast) minClear -= 1;
       if (minClear > bestScore + 1e-6) { bestScore = minClear; best = [dx, dy]; }
     }
     return best;

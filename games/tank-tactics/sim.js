@@ -5,7 +5,7 @@
 // per-tick input format, whether a human or a Tactics produced it:
 //   { mx: -1|0|1, my: -1|0|1, aim: radians, fire: bool, mine: bool }
 
-export const SIM_VERSION = "0.2.0";
+export const SIM_VERSION = "0.3.0";
 export const TPS = 60;
 
 export const T = {
@@ -25,6 +25,7 @@ export const T = {
   bulletReload: 15,              // ticks a spent shell's slot stays empty (0.25 s)
   mineTrigger: 1.0,              // enemy tank centre within this of an armed mine (owners don't set off their own)
   mineBlast: 1.75,
+  bulletVsMine: 0.4,             // a shell this close to a mine sets it off
   tankBody: 0.46,                // vs walls
   tankHit: 0.58,                 // vs bullets
   bulletHit: 0.32,               // vs tanks
@@ -272,8 +273,8 @@ function explode(s, m) {
   s.blasts.push({ x: m.x, y: m.y, ttl: 30 });
   s.events.push({ type: "blast", x: m.x, y: m.y });
   for (const t of s.tanks) {
-    // A mine never hurts the tank that laid it.
-    if (t.alive && t.id !== m.owner && Math.hypot(t.x - m.x, t.y - m.y) < T.mineBlast) {
+    // The blast hits every tank in range, the one that laid it included.
+    if (t.alive && Math.hypot(t.x - m.x, t.y - m.y) < T.mineBlast) {
       t.alive = false;
       s.events.push({ type: "kill", tank: t.id, by: "mine" });
     }
@@ -393,8 +394,15 @@ export function step(s, inputs) {
     }
   }
 
-  // Shells pass over mines: no bullet-vs-mine check.
+  // bullet vs mine: a shell that reaches a mine sets it off and is spent
+  const shotMines = [];
+  for (const bl of s.bullets) {
+    if (dead.has(bl)) continue;
+    const m = s.mines.find((o) => Math.hypot(bl.x - o.x, bl.y - o.y) < T.bulletVsMine);
+    if (m) { dead.add(bl); if (!shotMines.includes(m)) shotMines.push(m); }
+  }
   s.bullets = s.bullets.filter((bl) => !dead.has(bl));
+  for (const m of shotMines) if (s.mines.includes(m)) explode(s, m);
 
   // mines: arm, then wait (no fuse) for an enemy tank to come near
   for (const m of [...s.mines]) {
