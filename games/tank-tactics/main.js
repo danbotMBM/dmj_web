@@ -5,7 +5,7 @@ import { TacticsAI } from "./ai.js";
 import { PRESETS, validate, readable, readableSetup } from "./tactics.js";
 import { Renderer } from "./render.js";
 import { api, PLAYER_ID } from "./api.js";
-import { setPlayerId, bindRevealButton } from "/utils.js";
+import { setPlayerId, bindRevealButton, copyPlayerLink } from "/utils.js";
 import { Dial } from "./dial.js";
 
 const $ = (id) => document.getElementById(id);
@@ -766,6 +766,11 @@ bindRevealButton($("pid"), $("pid-reveal"));
 $("pid-copy").onclick = async () => {
   try { await navigator.clipboard.writeText(PLAYER_ID); $("pid-msg").textContent = "Copied. Enter it on another device to play as yourself."; }
   catch { $("pid-msg").textContent = "Couldn't copy. Reveal the ID and copy it by hand."; }
+};
+$("pid-link").onclick = async () => {
+  $("pid-msg").textContent = await copyPlayerLink(PLAYER_ID)
+    ? "Sign-in link copied. Open it on another device to play as yourself."
+    : "Couldn't copy. Your browser blocked the clipboard.";
 };
 $("pid-form").addEventListener("submit", (e) => {
   e.preventDefault();
