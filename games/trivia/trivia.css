@@ -259,7 +259,7 @@
 }
 
 #submit-btn, #continue-btn, #copy-btn, #close-gameover-btn, #reset-btn,
-#settings-copy-id-btn, #settings-reveal-id-btn, #settings-sync-btn, #settings-close-btn,
+#settings-copy-id-btn, #settings-copy-link-btn, #settings-reveal-id-btn, #settings-sync-btn, #settings-close-btn,
 #settings-name-btn, #gameover-name-btn {
     padding: 10px 24px;
     font-size: 1rem;
@@ -273,12 +273,12 @@
 }
 
 #submit-btn:hover, #continue-btn:hover, #copy-btn:hover, #close-gameover-btn:hover, #reset-btn:hover,
-#settings-copy-id-btn:hover, #settings-reveal-id-btn:hover, #settings-sync-btn:hover, #settings-close-btn:hover,
+#settings-copy-id-btn:hover, #settings-copy-link-btn:hover, #settings-reveal-id-btn:hover, #settings-sync-btn:hover, #settings-close-btn:hover,
 #settings-name-btn:hover, #gameover-name-btn:hover {
     background: #2563eb;
 }
 
-#settings-copy-id-btn, #settings-reveal-id-btn, #settings-sync-btn, #settings-name-btn, #gameover-name-btn {
+#settings-copy-id-btn, #settings-copy-link-btn, #settings-reveal-id-btn, #settings-sync-btn, #settings-name-btn, #gameover-name-btn {
     padding: 8px 16px;
     font-size: 0.9rem;
     white-space: nowrap;

@@ -1,0 +1,398 @@
+---
+title: Sign in with a link · danbot lab
+description: Switch this browser to a player account from a sign-in link.
+noindex: true
+---
+{% extends "layouts/base.njk" %}
+
+{% block head %}
+{% raw %}
+<style>
+    .link-page { max-width: 760px; }
+    .link-page .lede { font-size: 1.05rem; }
+    .link-page table { display: table; width: 100%; }
+    .link-page th, .link-page td { vertical-align: top; }
+    .link-page td.what { color: var(--fgColor-muted); font-size: 0.92rem; }
+    .link-page .id-tail { font-family: ui-monospace, monospace; font-weight: normal; color: var(--fgColor-muted); font-size: 0.85rem; }
+    .link-page .local-only { display: block; font-size: 0.82rem; color: var(--fgColor-muted); }
+    .link-page .empty { color: var(--fgColor-muted); }
+    .link-page .actions { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; margin: 1.25rem 0; }
+    .link-page button {
+        padding: 0.5rem 1rem;
+        border: 1px solid var(--borderColor-default, #d0d7de);
+        border-radius: 6px;
+        background: var(--bgColor-muted, #f6f8fa);
+        color: inherit;
+        font-size: 1rem;
+        cursor: pointer;
+    }
+    .link-page button.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+    .link-page button:disabled { opacity: 0.6; cursor: default; }
+    .link-page .msg { min-height: 1.4em; }
+    .link-page .msg.err { color: #d73a49; }
+    .link-page .msg.ok { color: #1a7f37; }
+    .link-page .keep-safe { border-left: 3px solid #d29922; padding: 0.5rem 0.9rem; background: rgba(210, 153, 34, 0.08); }
+    .link-page .hidden { display: none; }
+    @media (prefers-color-scheme: dark) {
+        .link-page button { background: #21262d; border-color: #30363d; }
+        .link-page button.primary { background: #1f6feb; border-color: #1f6feb; }
+        .link-page .msg.err { color: #f85149; }
+        .link-page .msg.ok { color: #3fb950; }
+    }
+</style>
+{% endraw %}
+{% endblock %}
+
+{% block content %}
+<article class="markdown-body link-page">
+    <h1 id="heading">Sign in with a link</h1>
+    <p id="lede" class="lede">Checking the link…</p>
+
+    <div id="compare" class="hidden">
+        <table>
+            <thead>
+                <tr>
+                    <th></th>
+                    <th id="col-current">This browser now</th>
+                    <th id="col-incoming">From the link</th>
+                    <th class="what-col">What happens</th>
+                </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+        </table>
+        <p id="not-merged" class="empty">Accounts are not merged. This browser swaps to the linked account, and your current account stays saved on the server under its own ID.</p>
+    </div>
+
+    <div id="confirm" class="actions hidden">
+        <button id="switch-btn" class="primary" type="button">Switch this browser</button>
+        <a href="/games/">Keep my current account</a>
+    </div>
+
+    <div id="keep-safe" class="keep-safe hidden">
+        <p><strong>Keep a way back to your previous account.</strong> Once this browser switches, the link below is the only way to reach it again.</p>
+        <div class="actions">
+            <button id="copy-back-btn" type="button">Copy a link back to it</button>
+        </div>
+    </div>
+
+    <p id="msg" class="msg"></p>
+    <p id="games-links" class="hidden">Go to <a href="/games/trivia/">The Daily Board</a>, <a href="/games/metro/">Metro List</a> or <a href="/games/tank-tactics/">Tank Tactics</a>. Reload any of them that are already open in another tab.</p>
+</article>
+{% endblock %}
+
+{% block scripts %}
+{% raw %}
+<script type="module">
+import { API_BASE, copyPlayerLink } from "/utils.js";
+import { STATIONS } from "/games/metro/stations.js";
+
+// Storage keys the games use. Everything tied to an account lives under these.
+const ID_KEY = "dmj-player-id";          // shared by every game
+const NAME_KEY = "dmj-trivia-name";      // cached display name
+const HIST_KEY = "dmj-trivia-history";   // Daily Board stats history
+const HIST_UPD = "dmj-stats-updated";
+const METRO_KEY = "dmj-metro-visited";   // Metro List checklist
+const TT_PENDING = "tt.pending.v1";      // Tank Tactics battle not yet sent
+const PENDING_KEY = "dmj-link-pending";  // this page's own: survives a reload
+
+const VALID = /^[A-Za-z0-9]{16}$/;
+const METRO_TOTAL = Object.keys(STATIONS).length;
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------- storage
+
+function get(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function json(k) { try { return JSON.parse(get(k) || "null"); } catch { return null; } }
+
+// This browser's local copies, which can be newer than the server's if a
+// sync didn't finish.
+function localData() {
+    const hist = json(HIST_KEY);
+    const metro = json(METRO_KEY);
+    return {
+        history: Array.isArray(hist) ? hist : [],
+        historyUpdated: get(HIST_UPD) || "",
+        metroVisited: metro && Array.isArray(metro.visited) ? metro.visited : [],
+        metroUpdated: metro ? String(metro.last_updated || "") : "",
+    };
+}
+
+function triviaFromHistory(history, updated) {
+    let pctSum = 0, pctN = 0, last = "";
+    for (const h of history) {
+        if (h.d > last) last = h.d;
+        if (h.m > 0) { pctSum += h.s / h.m * 100; pctN++; }
+    }
+    return { games: history.length, avg_pct: pctN ? pctSum / pctN : 0, last_played: last, last_updated: updated };
+}
+
+// ---------------------------------------------------------------- server
+
+async function summary(id) {
+    const r = await fetch(API_BASE + "/account/summary", { headers: { "X-Player-ID": id } });
+    if (!r.ok) throw new Error("summary " + r.status);
+    return r.json();
+}
+
+async function getOrNull(path) {
+    const r = await fetch(API_BASE + path);
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(path + " " + r.status);
+    return r.json();
+}
+
+async function post(path, body) {
+    const r = await fetch(API_BASE + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error(path + " " + r.status);
+}
+
+// ---------------------------------------------------------------- text
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function hasData(sum, game) {
+    if (game === "name") return !!sum.name;
+    if (game === "trivia") return !!(sum.trivia && sum.trivia.games);
+    if (game === "metro") return !!(sum.metro && sum.metro.visited);
+    return !!sum.tank_tactics;
+}
+
+function describe(sum, game) {
+    if (!hasData(sum, game)) return game === "name" ? "No name set" : "Nothing saved";
+    if (game === "name") return sum.name;
+    if (game === "trivia") {
+        const t = sum.trivia;
+        return `${plural(t.games, "game")}, ${Math.round(t.avg_pct)}% average` + (t.last_played ? `, last played ${t.last_played}` : "");
+    }
+    if (game === "metro") return `${sum.metro.visited} of ${METRO_TOTAL} stations`;
+    const t = sum.tank_tactics;
+    return (t.tanks ? `${plural(t.tanks, "tank")}, ` : "")
+        + `record ${t.wins}-${t.losses}-${t.draws}, best streak ${t.best_streak}`
+        + (t.active_tank ? `, active tank ${t.active_tank}` : "");
+}
+
+function whatHappens(cur, inc, game) {
+    const c = hasData(cur, game), i = hasData(inc, game);
+    if (game === "name") {
+        if (i) return `Leaderboards show you as ${inc.name}.`;
+        return c ? "No name until you set one. Your current name stays with your old account." : "No change.";
+    }
+    if (!c && !i) return "No change.";
+    if (!c) return "This browser picks up the linked progress.";
+    if (!i) return "This browser starts empty here. Your current progress stays with your old account.";
+    return "This browser shows the linked progress instead. Your current progress stays with your old account.";
+}
+
+const GAMES = [
+    ["name", "Display name"],
+    ["trivia", "The Daily Board"],
+    ["metro", "Metro List"],
+    ["tank", "Tank Tactics"],
+];
+
+function render(cur, inc, curId, incId, done) {
+    $("col-current").innerHTML = (done ? "Before" : "This browser now") + ` <span class="id-tail">ID …${curId ? curId.slice(-4) : "none"}</span>`;
+    $("col-incoming").innerHTML = (done ? "Now" : "From the link") + ` <span class="id-tail">ID …${incId.slice(-4)}</span>`;
+    document.querySelector("#compare .what-col").classList.toggle("hidden", done);
+    const rows = $("rows");
+    rows.replaceChildren();
+    for (const [game, label] of GAMES) {
+        const tr = document.createElement("tr");
+        const th = document.createElement("th");
+        th.textContent = label;
+        const a = document.createElement("td");
+        a.textContent = describe(cur, game);
+        if (!hasData(cur, game)) a.className = "empty";
+        if (cur.localOnly && cur.localOnly[game]) {
+            const note = document.createElement("span");
+            note.className = "local-only";
+            note.textContent = "Newer in this browser than on the server. Backed up to your old account before switching.";
+            a.appendChild(note);
+        }
+        const b = document.createElement("td");
+        b.textContent = describe(inc, game);
+        if (!hasData(inc, game)) b.className = "empty";
+        tr.append(th, a, b);
+        if (!done) {
+            const w = document.createElement("td");
+            w.className = "what";
+            w.textContent = whatHappens(cur, inc, game);
+            tr.appendChild(w);
+        }
+        rows.appendChild(tr);
+    }
+    $("compare").classList.remove("hidden");
+}
+
+function setMsg(text, kind = "") {
+    $("msg").textContent = text;
+    $("msg").className = "msg " + kind;
+}
+
+// ---------------------------------------------------------------- switch
+
+// Back up anything only this browser has to the current ID, so switching
+// never loses it, then point every game at the new ID with that account's
+// data in place. Without this, Metro List would see its local copy as newer
+// than the new account's and push the old stations onto it.
+async function switchTo(curId, incId, local) {
+    if (curId) {
+        const backups = [];
+        if (local.unsyncedTrivia) {
+            backups.push(post("/trivia/player-stats", { player_id: curId, history: local.history, last_updated: local.historyUpdated }));
+        }
+        if (local.unsyncedMetro) {
+            backups.push(post("/metro/visited", { player_id: curId, visited: local.metroVisited, last_updated: local.metroUpdated }));
+        }
+        await Promise.all(backups);
+    }
+
+    const [trivia, metro, inc] = await Promise.all([
+        getOrNull("/trivia/player-stats/" + incId),
+        getOrNull("/metro/visited/" + incId),
+        summary(incId),
+    ]);
+
+    localStorage.setItem(ID_KEY, incId);
+    if (trivia) {
+        localStorage.setItem(HIST_KEY, JSON.stringify(trivia.history || []));
+        localStorage.setItem(HIST_UPD, trivia.last_updated || "");
+    } else {
+        localStorage.removeItem(HIST_KEY);
+        localStorage.removeItem(HIST_UPD);
+    }
+    if (metro) {
+        localStorage.setItem(METRO_KEY, JSON.stringify({ visited: metro.visited || [], last_updated: metro.last_updated || "" }));
+    } else {
+        localStorage.removeItem(METRO_KEY);
+    }
+    if (inc.name) localStorage.setItem(NAME_KEY, inc.name);
+    else localStorage.removeItem(NAME_KEY);
+    localStorage.removeItem(TT_PENDING);
+    sessionStorage.removeItem(PENDING_KEY);
+    return inc;
+}
+
+function showDone(cur, inc, curId, incId, auto) {
+    render(cur, inc, curId, incId, true);
+    $("confirm").classList.add("hidden");
+    $("heading").textContent = "You're signed in";
+    const who = inc.name ? `as ${inc.name}` : "with the linked account";
+    $("lede").textContent = auto
+        ? `This browser had nothing saved, so it now plays ${who}.`
+        : `This browser now plays ${who}.`;
+    const oldHadData = GAMES.some(([g]) => hasData(cur, g));
+    if (curId && oldHadData) {
+        $("keep-safe").classList.remove("hidden");
+        $("copy-back-btn").onclick = async () => {
+            setMsg(await copyPlayerLink(curId)
+                ? "Link copied. Keep it somewhere safe, then open it in any browser to go back."
+                : "Couldn't copy. Your browser blocked the clipboard.", "");
+        };
+    }
+    $("games-links").classList.remove("hidden");
+}
+
+// ---------------------------------------------------------------- start
+
+async function main() {
+    // Take the ID out of the address bar and history straight away; keep it
+    // for this tab only so a reload still works.
+    let incId = location.hash.slice(1);
+    if (incId) {
+        try { sessionStorage.setItem(PENDING_KEY, incId); } catch { /* ok */ }
+        history.replaceState(null, "", location.pathname);
+    } else {
+        incId = sessionStorage.getItem(PENDING_KEY) || "";
+    }
+
+    if (!VALID.test(incId)) {
+        $("heading").textContent = "This link is incomplete";
+        $("lede").textContent = "Ask for a new one. In The Daily Board, Metro List or Tank Tactics, open your player ID settings and use Copy sign-in link.";
+        return;
+    }
+    try { localStorage.setItem("dmj-link-test", "1"); localStorage.removeItem("dmj-link-test"); }
+    catch {
+        $("lede").textContent = "This browser won't let the site save anything (private mode or blocked storage), so it can't sign in.";
+        return;
+    }
+
+    const stored = get(ID_KEY);
+    const curId = stored && VALID.test(stored) ? stored : "";
+
+    let cur, inc;
+    try {
+        [cur, inc] = await Promise.all([
+            curId ? summary(curId) : Promise.resolve({}),
+            summary(incId),
+        ]);
+    } catch {
+        $("lede").textContent = "Couldn't reach the server. Check your connection and reload this page.";
+        return;
+    }
+
+    // Where this browser's copy is newer than the server's, show that one:
+    // it's what the person sees in the game.
+    const local = localData();
+    cur.localOnly = {};
+    if (local.history.length && local.historyUpdated > ((cur.trivia && cur.trivia.last_updated) || "")) {
+        cur.trivia = triviaFromHistory(local.history, local.historyUpdated);
+        cur.localOnly.trivia = local.unsyncedTrivia = true;
+    }
+    if (local.metroVisited.length && local.metroUpdated > ((cur.metro && cur.metro.last_updated) || "")) {
+        cur.metro = { visited: local.metroVisited.length, last_updated: local.metroUpdated };
+        cur.localOnly.metro = local.unsyncedMetro = true;
+    }
+    if (!cur.name && get(NAME_KEY)) cur.name = get(NAME_KEY);
+
+    if (curId === incId) {
+        sessionStorage.removeItem(PENDING_KEY);
+        $("heading").textContent = "Already signed in";
+        $("lede").textContent = "This browser already uses this account. Nothing to change.";
+        render(cur, inc, curId, incId, true);
+        $("col-current").innerHTML = "Saved here";
+        $("col-incoming").innerHTML = "On the server";
+        $("not-merged").classList.add("hidden");
+        $("games-links").classList.remove("hidden");
+        return;
+    }
+
+    const doSwitch = async (auto) => {
+        $("switch-btn").disabled = true;
+        setMsg("Switching…");
+        try {
+            const now = await switchTo(curId, incId, local);
+            setMsg("");
+            showDone(cur, now, curId, incId, auto);
+        } catch {
+            $("switch-btn").disabled = false;
+            setMsg("Something failed before this browser switched, so nothing changed. Try again.", "err");
+        }
+    };
+
+    // Nothing to lose here: switch straight away.
+    if (!GAMES.some(([g]) => hasData(cur, g))) {
+        $("lede").textContent = "Signing this browser in…";
+        await doSwitch(true);
+        return;
+    }
+
+    $("heading").textContent = inc.name ? `Switch to ${inc.name}?` : "Switch to the linked account?";
+    $("lede").textContent = "This browser already has an account. Here is what it has, what the link has, and what switching does.";
+    render(cur, inc, curId, incId, false);
+    $("confirm").classList.remove("hidden");
+    $("switch-btn").onclick = () => doSwitch(false);
+}
+
+// Opening another link while this page is open only changes the #fragment,
+// which doesn't load the page again.
+addEventListener("hashchange", () => location.reload());
+
+main();
+</script>
+{% endraw %}
+{% endblock %}

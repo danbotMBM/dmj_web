@@ -41,4 +41,21 @@ function bindRevealButton(el, btn) {
     renderPlayerId(el);
 }
 
-export { API_BASE, setPlayerId, bindRevealButton }
+// A sign-in link for a player ID. Opening it in another browser switches that
+// browser to this ID: /link/ shows what changes, then makes the switch. The ID
+// rides in the #fragment, so it never reaches a server, a log or a Referer.
+function playerLinkUrl(id) {
+    return location.origin + '/link/#' + id;
+}
+
+// Copy the sign-in link for `id`. Resolves true when it reached the clipboard.
+async function copyPlayerLink(id) {
+    try {
+        await navigator.clipboard.writeText(playerLinkUrl(id));
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+export { API_BASE, setPlayerId, bindRevealButton, playerLinkUrl, copyPlayerLink }

@@ -1,4 +1,4 @@
-import { API_BASE, setPlayerId, bindRevealButton } from "/utils.js";
+import { API_BASE, setPlayerId, bindRevealButton, copyPlayerLink } from "/utils.js";
 import { PAGE, MAP_AREA, LINES, STATIONS } from "./stations.js";
 
 // A browser can still have the previous version of this page cached while
@@ -925,6 +925,11 @@ document.getElementById("copy-id").addEventListener("click", async () => {
     } catch (e) {
         setStatus("Couldn't copy. Select the ID and copy it manually.", "err");
     }
+});
+
+document.getElementById("copy-link").addEventListener("click", async () => {
+    if (await copyPlayerLink(playerId)) setStatus("Sign-in link copied. Open it on another device to sync.", "ok");
+    else setStatus("Couldn't copy. Your browser blocked the clipboard.", "err");
 });
 
 function adoptId(id) {
