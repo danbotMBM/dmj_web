@@ -97,6 +97,7 @@ func main() {
 	initPageAnalytics()
 	registerAnalyticsRoutes()
 	registerPageAnalyticsRoutes()
+	registerSiteStatsRoutes()
 	startDailyReportScheduler()
 	registerScoreRoutes()
 	registerHoldemAnalyticsRoutes()
