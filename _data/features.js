@@ -47,49 +47,49 @@ const cards = {
   },
   recall: {
     title: "Recall in the Age of AI",
-    href: "/blogs/recall",
+    href: "/blogs/recall/",
     description:
       "AI makes information effortless to find, but what's the cost of outsourcing your memory? Read to hear about the techniques I've used to turn the generative word machine into a tool for retention.",
   },
   race_results: {
     title: "Half Marathon Race Results",
-    href: "/blogs/race_results",
+    href: "/blogs/race_results/",
     description:
       "Hear my reflections on my first ever half marathon and how it relates to the importance of goal setting and habit.",
   },
   running: {
     title: "Half Marathon Training",
-    href: "/blogs/running",
+    href: "/blogs/running/",
     description:
       "Check out my training regime for the 2026 Alexandria half marathon. Come see if I'm sticking to my plan or not.",
   },
   twinkle: {
     title: "The Perfect Christmas Lights, Overengineered",
-    href: "/blogs/twinkle",
+    href: "/blogs/twinkle/",
     description:
       "Modern LED Christmas lights don't have the same cozy magic as the old ones. I dive deep down the rabbit hole of the electromagnetic properties of the old ones to capture that cozy magic with modern technology.",
   },
   ddns: {
     title: "Dynamic DNS for Home Hosting",
-    href: "/blogs/ddns",
+    href: "/blogs/ddns/",
     description:
       "Here is a breakdown of how I host this site and avoid paying for an annoying website hosting service while still having control over all the capabilities this site can have.",
   },
   webgpu: {
     title: "Google WebGPU Experiments",
-    href: "/blogs/webgpu",
+    href: "/blogs/webgpu/",
     description:
       "My first intro into the world of GPU shader languages. Click here to play around with an interactive Conway's Game of Life running entirely on your GPU.",
   },
   bitflip: {
     title: "Cosmic Ray Memory Corruption",
-    href: "/blogs/bitflip",
+    href: "/blogs/bitflip/",
     description:
       "Computer memory can be and has been affected by cosmic rays and alpha particles, but do they affect the average computer? I investigate RAM errors on a statically allocated chunk of memory over time with not so surprising results.",
   },
   photos: {
     title: "Photo Gallery",
-    href: "/photos",
+    href: "/photos/",
     description:
       "Enjoy some of my photography from around the world in a simple gallery view.",
   },

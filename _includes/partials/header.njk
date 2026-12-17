@@ -6,13 +6,13 @@
         <nav class="site-header__nav" aria-label="Primary">
             {%- set navItems = [
                 { href: "/", label: "home" },
-                { href: "/about", label: "about" },
-                { href: "/photos", label: "photos" },
-                { href: "/blogs", label: "blogs" },
-                { href: "/games", label: "games" }
+                { href: "/about/", label: "about" },
+                { href: "/photos/", label: "photos" },
+                { href: "/blogs/", label: "blogs" },
+                { href: "/games/", label: "games" }
             ] -%}
             {%- for item in navItems -%}
-            {%- set isActive = (page.url == item.href) or (page.url == item.href + "/") -%}
+            {%- set isActive = (page.url == item.href) -%}
             <a class="navlink{% if isActive %} is-active{% endif %}" href="{{ item.href }}">{{ item.label }}</a>
             {%- endfor %}
         </nav>

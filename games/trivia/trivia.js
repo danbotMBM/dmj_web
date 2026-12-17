@@ -1,4 +1,4 @@
-import { API_BASE, setPlayerId, bindRevealButton } from "/utils.js";
+import { API_BASE, setPlayerId, bindRevealButton, copyPlayerLink } from "/utils.js";
 
 let gridData = null;
 let state = null;
@@ -650,6 +650,7 @@ function openSettings() {
     statusEl.textContent = "";
     statusEl.classList.add("hidden");
     document.getElementById("settings-copy-confirm").classList.add("hidden");
+    document.getElementById("settings-link-status").classList.add("hidden");
     document.getElementById("settings-overlay").classList.remove("hidden");
 }
 
@@ -782,6 +783,13 @@ async function init() {
             el.classList.remove("hidden");
             setTimeout(() => el.classList.add("hidden"), 2000);
         });
+    });
+    document.getElementById("settings-copy-link-btn").addEventListener("click", async () => {
+        const el = document.getElementById("settings-link-status");
+        el.classList.remove("hidden");
+        el.textContent = await copyPlayerLink(playerId)
+            ? "Sign-in link copied."
+            : "Couldn't copy. Your browser blocked the clipboard.";
     });
     document.getElementById("settings-sync-btn").addEventListener("click", syncFromId);
     document.getElementById("settings-id-input").addEventListener("keydown", (e) => {

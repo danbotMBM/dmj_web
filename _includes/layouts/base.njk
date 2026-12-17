@@ -23,6 +23,24 @@
     <meta name="twitter:title" content="{{ title or site.name }}">
     <meta name="twitter:description" content="{{ metaDescription }}">
 
+    {#- Schema.org structured data: the site itself on the home page, and an
+        article for each blog post (/blogs/<slug>/). #}
+    {%- set author = { "@type": "Person", "name": site.author, "url": site.url + "/about/" } %}
+    {%- if page.url == "/" %}
+    <script type="application/ld+json">{{ {
+        "@context": "https://schema.org", "@type": "WebSite",
+        "name": site.name, "url": site.url + "/", "description": metaDescription, "author": author
+    } | dump | safe }}</script>
+    {%- elif page.url.startsWith("/blogs/") and page.url != "/blogs/" and not noindex %}
+    <script type="application/ld+json">{{ {
+        "@context": "https://schema.org", "@type": "BlogPosting",
+        "headline": (title or site.name).replace(" · " + site.name, ""),
+        "description": metaDescription, "url": site.url + page.url,
+        "mainEntityOfPage": site.url + page.url, "author": author,
+        "publisher": { "@type": "Person", "name": site.author }
+    } | dump | safe }}</script>
+    {%- endif %}
+
     {#- Module imports of /utils.js resolve to the current version, not a cached one. #}
     <script type="importmap">{ "imports": { "/utils.js": "{{ '/utils.js' | v }}" } }</script>
     <link rel="stylesheet" href="{{ '/gitlab_md.css' | v }}">
