@@ -33,16 +33,12 @@ async function sendFeedback(message) {
     return "Your feedback didn't go through. Please try again later.";
 }
 
-let forms = 0;
-
 function buildForm() {
-    const id = `fb-message-${++forms}`;
     const form = document.createElement('form');
     form.className = 'fb-form';
     form.innerHTML = `
-        <label for="${id}">What did you like, what's broken, what should change?</label>
-        <textarea id="${id}" rows="5" maxlength="${MAX_LENGTH}" required></textarea>
-        <p class="fb-hint">This goes straight to Daniel. Leave an email address if you'd like a reply.</p>
+        <textarea aria-label="Feedback" rows="5" maxlength="${MAX_LENGTH}" required></textarea>
+        <p class="fb-hint">Thanks for visiting the site. LMK your thoughts or ideas! Add an email if you want a reply.</p>
         <div class="fb-row">
             <button type="submit" class="fb-send">Send feedback</button>
             <p class="fb-status" role="status"></p>

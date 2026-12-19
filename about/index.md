@@ -6,7 +6,7 @@ templateEngineOverride: md
 ---
 # About
 ## Introduction
-Hi there, thanks for visiting my site.
+Hi there, I'm Dan, thanks for visiting my site.
 This site catalogs the things that I've been doing and learning about these days.
 Most of the content of this site revolve around my enjoyment of computers, programming, and technology.
 Also, to make the site nice to look at, I've shared some photos I've taken as a _very amateur_ photographer.

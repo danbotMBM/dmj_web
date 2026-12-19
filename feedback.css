@@ -37,8 +37,6 @@
     text-align: left;
 }
 
-.fb-form label { display: block; margin: 0 0 8px; }
-
 .fb-form textarea {
     display: block;
     box-sizing: border-box;
