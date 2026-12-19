@@ -17,7 +17,7 @@
 // 64-angle bank search, decisions at 10/s. Everything is deterministic: the
 // only randomness is the seeded stream, drawn in a fixed order.
 
-import { T, TPS, lineOfSight, circleHitsWalls, bulletsOut, minesOut, shellsReady, stepBullet as stepBulletPure } from "./sim.js";
+import { T, TPS, lineOfSight, circleHitsWalls, bulletsOut, minesOut, shellsReady, stepBullet as stepBulletPure, recoilTarget } from "./sim.js";
 import { TacticsAI, AI_LIMITS, search, centre, traceShot, hidden } from "./ai.js";
 import { validate as validateRules } from "./tactics.js";
 
@@ -378,13 +378,13 @@ export class TemperamentAI extends TacticsAI {
     for (const [dx, dy] of dirs) {
       const k = dx && dy ? Math.SQRT1_2 : 1;
       let px = ctx.me.x, py = ctx.me.y, vx = ctx.self.vx, vy = ctx.self.vy, minClear = Infinity;
-      let stall = ctx.self.stall || 0;
+      let recoil = ctx.self.recoil || 0;
+      const rx = ctx.self.recoilX, ry = ctx.self.recoilY;
       const bs = th.slice(0, 3).map((x) => ({ ...x.b }));
       for (let t = 1; t <= 40; t++) {
-        const go = stall > 0 ? 0 : 1;
-        if (stall > 0) stall--;
-        const tx = go * dx * k * T.tankSpeed, ty = go * dy * k * T.tankSpeed;
-        const ex = tx - vx, ey = ty - vy, e = Math.hypot(ex, ey), rate = go && (dx || dy) ? T.tankAccel : T.tankBrake;
+        const [tx, ty] = recoilTarget(dx * k * T.tankSpeed, dy * k * T.tankSpeed, recoil, rx, ry);
+        if (recoil > 0) recoil--;
+        const ex = tx - vx, ey = ty - vy, e = Math.hypot(ex, ey), rate = dx || dy ? T.tankAccel : T.tankBrake;
         if (e <= rate) { vx = tx; vy = ty; } else { vx += (ex / e) * rate; vy += (ey / e) * rate; }
         const nx = px + vx, ny = py + vy;
         if (!circleHitsWalls(ctx.map, nx, ny, T.tankBody)) { px = nx; py = ny; } else { vx = 0; vy = 0; }
@@ -554,8 +554,9 @@ export class TemperamentAI extends TacticsAI {
     // fire gate
     const out = bulletsOut(ctx.s, this.me);
     let need = clamp(0.2 + 0.06 * t.fire_discipline, 0.04, 0.5);
-    // Firing roots the tank. A tank that's far from where its stance wants it
-    // pays for stopping, the more so the more aggressive it is: rushers rush.
+    // Firing slows the tank toward its shot, which is usually toward them. A
+    // tank far from where its stance wants it pays for that, more the more
+    // aggressive it is: rushers rush.
     const want_ = this.stanceRange, dNow = dist(me, enemy);
     if (want_ != null && t.aggression > 0 && dNow - want_ > 2) need += 0.06 * t.aggression;
     const keep = [0, 1, 1, 2][Math.max(0, Math.round(t.ammo_reserve))];
@@ -566,8 +567,12 @@ export class TemperamentAI extends TacticsAI {
     let fire = false, veto = null;
     if (best) {
       fire = best.p >= need;
-      // firing roots the tank ~0.17 s: don't, if a shell lands in that window
-      if (fire && best.kind !== "block" && this.read(ctx, "threat_soon") < 0.25) { fire = false; veto = "would be rooted under fire"; }
+      // firing slows the tank toward the shot: don't, if I'm dodging that way from a shell about to land
+      const dd = this.lastDodge && this.lastDodge.tick === ctx.s.tick ? this.lastDodge.dir : null;
+      if (fire && best.kind !== "block" && dd && (dd[0] || dd[1]) && this.read(ctx, "threat_soon") < 0.35 &&
+          (dd[0] * Math.cos(best.angle) + dd[1] * Math.sin(best.angle)) / Math.hypot(dd[0], dd[1]) > 0.3) {
+        fire = false; veto = "dodging toward the shot";
+      }
     }
     this.aimKind = best ? best.kind : null;
     const angle = best ? this.aimWithError(best.angle) : toEnemy;

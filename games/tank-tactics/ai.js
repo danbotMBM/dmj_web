@@ -7,7 +7,7 @@
 
 import {
   T, TPS, rng, stepBullet, lineOfSight, circleHitsWalls, angleDiff,
-  bulletsOut, minesOut, shellsReady,
+  bulletsOut, minesOut, shellsReady, recoilTarget,
 } from "./sim.js";
 import { CONDITIONS, ACTIONS } from "./tactics.js";
 import { evaluate, EXPR_LIMITS } from "./expr.js";
@@ -844,14 +844,14 @@ export class TacticsAI {
     for (const [dx, dy] of dirs) {
       const k = dx && dy ? Math.SQRT1_2 : 1;
       let px = ctx.me.x, py = ctx.me.y, vx = ctx.self.vx, vy = ctx.self.vy, minClear = Infinity;
-      let stall = ctx.self.stall || 0; // still rooted by my last shot
+      let recoil = ctx.self.recoil || 0; // still slowed toward my last shot
+      const rx = ctx.self.recoilX, ry = ctx.self.recoilY;
       const bs = th.slice(0, 3).map((x) => ({ ...x.b }));
       for (let t = 1; t <= 40; t++) {
         // same easing as the sim: the tank has to shed its current momentum first
-        const go = stall > 0 ? 0 : 1;
-        if (stall > 0) stall--;
-        const tx = go * dx * k * T.tankSpeed, ty = go * dy * k * T.tankSpeed;
-        const ex = tx - vx, ey = ty - vy, e = Math.hypot(ex, ey), rate = go && (dx || dy) ? T.tankAccel : T.tankBrake;
+        const [tx, ty] = recoilTarget(dx * k * T.tankSpeed, dy * k * T.tankSpeed, recoil, rx, ry);
+        if (recoil > 0) recoil--;
+        const ex = tx - vx, ey = ty - vy, e = Math.hypot(ex, ey), rate = dx || dy ? T.tankAccel : T.tankBrake;
         if (e <= rate) { vx = tx; vy = ty; } else { vx += (ex / e) * rate; vy += (ey / e) * rate; }
         const nx = px + vx, ny = py + vy;
         if (!circleHitsWalls(ctx.map, nx, ny, T.tankBody)) { px = nx; py = ny; } else { vx = 0; vy = 0; }

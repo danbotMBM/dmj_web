@@ -5,7 +5,8 @@
 // per-tick input format, whether a human or a Tactics produced it:
 //   { mx: -1|0|1, my: -1|0|1, aim: radians, fire: bool, mine: bool }
 
-// 0.4.0: house tanks run the temperament engine, so older replays against them would not match.
+// 0.4.0: house tanks run the temperament engine, and firing slows the tank
+// toward the shot instead of stopping it, so older replays would not match.
 export const SIM_VERSION = "0.4.0";
 export const TPS = 60;
 
@@ -18,7 +19,9 @@ export const T = {
   bounces: 1,
   bulletCap: 5,
   fireCooldown: 12,              // ticks between shots (0.2 s); a press during it is buffered
-  fireStall: 10,                 // ticks the tank stands still after firing (~0.17 s)
+  recoilTicks: 15,               // after firing, for this long (0.25 s)...
+  recoilForward: 0.35,           // ...speed toward where it fired is cut to this share
+
   turretTurn: (270 * Math.PI / 180) / TPS,
   mineCap: 2,
   mineArm: 60,                   // ticks
@@ -188,7 +191,8 @@ function newTank(i, spawn) {
     body: spawn.aim, turret: spawn.aim, alive: true,
     cooldown: 0, shots: 0,
     fireBuf: 0,        // ticks a buffered fire press stays live
-    stall: 0,          // ticks the tank is halted by its own recoil
+    recoil: 0,         // ticks of recoil left (slower toward recoilX/Y, the last shot's direction)
+    recoilX: 0, recoilY: 0,
     reload: [],        // tick each spent shell's slot frees up again
     detonateCooldown: 0,
   };
@@ -246,10 +250,19 @@ export { angleDiff };
 
 // Velocity eases toward the commanded direction instead of snapping to it:
 // accelerate toward the target, brake harder when there's no input.
+// Top speed in a direction while recoiling: the part toward the shot is cut.
+export function recoilTarget(tx, ty, recoil, rx, ry) {
+  if (recoil <= 0) return [tx, ty];
+  const along = tx * rx + ty * ry;
+  if (along <= 0) return [tx, ty];
+  const k = along * (1 - T.recoilForward);
+  return [tx - k * rx, ty - k * ry];
+}
+
 function moveTank(s, t, mx, my) {
   let dx = mx, dy = my;
   if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
-  const tx = dx * T.tankSpeed, ty = dy * T.tankSpeed;
+  const [tx, ty] = recoilTarget(dx * T.tankSpeed, dy * T.tankSpeed, t.recoil, t.recoilX, t.recoilY);
   const ex = tx - t.vx, ey = ty - t.vy, e = Math.hypot(ex, ey);
   const rate = dx || dy ? T.tankAccel : T.tankBrake;
   if (e <= rate) { t.vx = tx; t.vy = ty; }
@@ -305,9 +318,9 @@ export function step(s, inputs) {
       const d = angleDiff(t.turret, inp.aim);
       t.turret += Math.max(-T.turretTurn, Math.min(T.turretTurn, d));
     }
-    // Recoil: for a moment after firing the tank ignores its tracks.
-    if (t.stall > 0) { t.stall--; moveTank(s, t, 0, 0); }
-    else moveTank(s, t, Math.sign(inp.mx || 0), Math.sign(inp.my || 0));
+    // Recoil: for a moment after firing the tank is slow to drive toward its shot.
+    moveTank(s, t, Math.sign(inp.mx || 0), Math.sign(inp.my || 0));
+    if (t.recoil > 0) t.recoil--;
     if (t.cooldown > 0) t.cooldown--;
     if (t.detonateCooldown > 0) t.detonateCooldown--;
     t.reload = t.reload.filter((until) => until > s.tick);
@@ -330,9 +343,11 @@ export function step(s, inputs) {
     if (t.fireBuf > 0) t.fireBuf--;
     if (t.fireBuf > 0 && t.cooldown === 0 && shellsReady(s, t.id) > 0) {
       t.fireBuf = 0;
-      t.stall = T.fireStall;
-      t.vx = 0; t.vy = 0;
       const cx = Math.cos(t.turret), cy = Math.sin(t.turret);
+      // the kick: speed toward the shot drops at once, and stays down while the recoil lasts
+      t.recoil = T.recoilTicks; t.recoilX = cx; t.recoilY = cy;
+      const along = t.vx * cx + t.vy * cy;
+      if (along > 0) { t.vx -= along * (1 - T.recoilForward) * cx; t.vy -= along * (1 - T.recoilForward) * cy; }
       const bx = t.x + cx * T.muzzle, by = t.y + cy * T.muzzle;
       t.cooldown = T.fireCooldown;
       // Barrel poking through a wall: the shell fizzles.
