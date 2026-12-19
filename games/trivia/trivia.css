@@ -413,6 +413,10 @@ body.question-open {
     box-shadow: inset 0 0 0 1px var(--fgColor-subtle, #8a8f98);
 }
 
+#question-overlay.is-answered {
+    overflow-y: auto;
+}
+
 /* Result: the answer takes over the screen, as big as the question was. */
 #question-overlay.is-right,
 #question-overlay.is-wrong {
@@ -432,7 +436,7 @@ body.question-open {
 .markdown-body .is-answered #question-text {
     flex: none;
     display: block;
-    max-height: 30%;
+    overflow: visible;
     font-size: clamp(1rem, 2vw, 1.4rem);
     font-weight: 500;
     line-height: 1.4;

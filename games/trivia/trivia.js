@@ -477,14 +477,17 @@ function fitQuestion() {
     const screen = document.querySelector(".question-screen");
     const vv = window.visualViewport;
     if (vv && vv.scale > 1.01) return; // pinch-zoomed: leave the layout alone
+    screen.style.marginTop = (vv ? vv.offsetTop : 0) + "px";
+    // The result keeps the layout it was given. Answering closes the keyboard,
+    // and re-fitting while it slides away makes the screen stutter.
+    if (document.getElementById("question-overlay").classList.contains("is-answered")) return;
     const height = vv ? vv.height : window.innerHeight;
     screen.style.height = height + "px";
-    screen.style.marginTop = (vv ? vv.offsetTop : 0) + "px";
+    screen.style.minHeight = "";
     screen.classList.toggle("is-tight", height < 460);
 
     const text = document.getElementById("question-text");
     text.style.fontSize = "";
-    if (document.getElementById("question-overlay").classList.contains("is-answered")) return;
     let size = parseFloat(getComputedStyle(text).fontSize);
     while (size > 15 && text.scrollHeight > text.clientHeight + 1) {
         size -= 1;
@@ -504,7 +507,12 @@ function showResult(outcome, title, detail) {
     document.getElementById("result-section").classList.remove("hidden");
     document.getElementById("result-text").textContent = title;
     document.getElementById("result-answer").textContent = detail;
-    fitQuestion();
+    document.getElementById("question-text").style.fontSize = "";
+
+    // Hold the current height, growing only if the result needs more room.
+    const screen = document.querySelector(".question-screen");
+    screen.style.minHeight = screen.style.height;
+    screen.style.height = "auto";
 }
 
 // Safari has no navigator.vibrate. Toggling one of its switch checkboxes gives
