@@ -1,0 +1,134 @@
+/* Shared by The Daily Board and its Past boards and Stats pages: a quiz-show
+   set with a plum curtain. Same look in light and dark mode. */
+@font-face {
+    font-family: "Bowlby One";
+    src: url("fonts/bowlby-one.woff2") format("woff2");
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Lexend";
+    src: url("fonts/lexend.woff2") format("woff2");
+    font-weight: 400 700;
+    font-display: swap;
+}
+
+body {
+    background: #4b0f35;
+}
+
+/* The site header joins the set on these pages. */
+header.site-header {
+    --fgColor-default: #fff;
+    --fgColor-muted: #e3bfd2;
+    --bgColor-muted: #4b0f35;
+    background: #23051a;
+    border-bottom: 0;
+}
+
+.markdown-body.quiz-set {
+    color-scheme: dark;
+    --curtain: #4b0f35;
+    --panel: #360923;
+    --unlit: #23051a;
+    --lit: #ffc42e;
+    --bulb: #fff3cf;
+    --frame: #e8541d;
+    --right: #3fd0bd;
+    --wrong: #ff7563;
+    --lamp-on: #f0301f;
+    --show: "Bowlby One", Impact, "Arial Black", sans-serif;
+
+    --bgColor-default: var(--panel);
+    --bgColor-muted: #4b0f35;
+    --fgColor-default: #fff;
+    --fgColor-muted: #e3bfd2;
+    --fgColor-accent: var(--lit);
+    --borderColor-default: #7c3560;
+    --borderColor-muted: #7c3560;
+
+    font-family: "Lexend", var(--sans);
+    --set-w: 680px;
+    max-width: none;
+    margin: 0;
+    padding: 28px 16px 56px;
+    min-height: calc(100vh - var(--header-height));
+    /* Curtain folds, with the set lights falling on the middle. */
+    background:
+        radial-gradient(ellipse 70% 60% at 50% 30%, rgba(255, 130, 90, 0.28), transparent),
+        repeating-linear-gradient(90deg, #3c0a2a 0, #641949 22px, #4b0f35 38px, #3c0a2a 56px);
+}
+
+.quiz-set > * {
+    max-width: var(--set-w);
+}
+
+/* More specific than the site's own heading and paragraph margins. */
+.markdown-body.quiz-set > * {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.quiz-set h1,
+.quiz-set h2 {
+    font-family: var(--show);
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.1;
+    margin-top: 0;
+}
+
+.quiz-set h1 {
+    font-size: clamp(1.9rem, 8vw, 3.4rem);
+    margin-bottom: 4px;
+    text-shadow: 0 4px 0 var(--unlit);
+}
+
+.quiz-set h1::after {
+    content: none;
+}
+
+.quiz-set h2 {
+    font-size: 1.5rem;
+}
+
+.quiz-set h3,
+.quiz-set h4 {
+    font-family: inherit;
+    font-weight: 700;
+    letter-spacing: 0;
+}
+
+.quiz-set :focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 2px;
+}
+
+/* Buttons */
+.btn,
+.overlay-card button {
+    padding: 14px 24px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--lit);
+    color: #43092d;
+    font: 700 1.05rem/1.2 "Lexend", sans-serif;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.btn:hover,
+.overlay-card button:hover {
+    background: #ffdc7d;
+}
+
+.markdown-body .hidden {
+    display: none !important;
+}
+
+@media (max-width: 480px) {
+    .markdown-body.quiz-set {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+}

@@ -31,7 +31,7 @@ module.exports = function (eleventyConfig) {
 
   // Every static asset extension present in the tree.
   const ASSET_EXT =
-    "{jpg,jpeg,JPG,JPEG,png,PNG,gif,svg,webp,ico,mp4,webm,wgsl,txt,json,js,css}";
+    "{jpg,jpeg,JPG,JPEG,png,PNG,gif,svg,webp,ico,mp4,webm,wgsl,txt,json,js,css,woff2}";
 
   // Root-level assets. Non-recursive globs only match the repo root, so the
   // backend/ and utils/ trees are never pulled in.

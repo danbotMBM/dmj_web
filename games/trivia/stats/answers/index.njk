@@ -1,14 +1,23 @@
 ---
 title: trivia answer editor
 noindex: true
+extraCss:
+  - /games/trivia/set.css
 ---
 {% extends "layouts/base.njk" %}
 
 {% block head %}
 {% raw %}
 <style>
+    .markdown-body.quiz-set { --set-w: 900px; }
+    .stats-container,
+    #login-section {
+        padding: 20px;
+        background: var(--panel);
+        border-radius: 8px;
+    }
     .stats-container {
-        max-width: 700px;
+        max-width: var(--set-w);
         margin: 0 auto;
     }
 
@@ -23,7 +32,7 @@ noindex: true
         padding: 10px 14px;
         font-size: 1rem;
         border: 2px solid var(--fgColor-muted);
-        border-radius: 8px;
+        border-radius: 6px;
         background: var(--bgColor-default);
         color: var(--fgColor-default);
         margin-bottom: 10px;
@@ -31,10 +40,10 @@ noindex: true
     }
     #login-section input:focus {
         outline: none;
-        border-color: #3b82f6;
+        border-color: var(--lit);
     }
     #login-error {
-        color: #ef4444;
+        color: var(--wrong);
         font-weight: 600;
         margin-top: 8px;
     }
@@ -43,14 +52,14 @@ noindex: true
         font-size: 1rem;
         font-weight: 600;
         border: none;
-        border-radius: 8px;
+        border-radius: 6px;
         cursor: pointer;
-        background: #3b82f6;
-        color: #fff;
+        background: var(--lit);
+        color: #43092d;
         transition: background 0.15s;
     }
     .btn-primary-custom:hover {
-        background: #2563eb;
+        background: #ffdc7d;
     }
 
     /* Date picker */
@@ -58,20 +67,20 @@ noindex: true
         padding: 8px 12px;
         font-size: 0.9rem;
         border: 2px solid var(--fgColor-muted);
-        border-radius: 8px;
+        border-radius: 6px;
         background: var(--bgColor-default);
         color: var(--fgColor-default);
         margin-bottom: 24px;
     }
     #date-picker:focus {
         outline: none;
-        border-color: #3b82f6;
+        border-color: var(--lit);
     }
 
     /* Question cards */
     .question-card {
         background: var(--bgColor-muted);
-        border-radius: 10px;
+        border-radius: 6px;
         padding: 16px;
         margin-bottom: 16px;
     }
@@ -84,7 +93,7 @@ noindex: true
     .question-card .q-category {
         font-weight: 700;
         font-size: 0.95rem;
-        color: #3b82f6;
+        color: var(--lit);
     }
     .question-card .q-points {
         font-weight: 600;
@@ -98,7 +107,7 @@ noindex: true
     }
     .question-card .q-display {
         font-size: 0.8rem;
-        color: #22c55e;
+        color: var(--right);
         margin-bottom: 10px;
     }
 
@@ -110,8 +119,6 @@ noindex: true
         font-size: 0.8rem;
         font-weight: 600;
         color: var(--fgColor-muted);
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
         margin-bottom: 6px;
         display: block;
     }
@@ -125,8 +132,8 @@ noindex: true
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        background: rgba(59, 130, 246, 0.15);
-        color: #3b82f6;
+        background: rgba(255, 196, 46, 0.16);
+        color: var(--lit);
         padding: 4px 10px;
         border-radius: 6px;
         font-size: 0.85rem;
@@ -143,11 +150,11 @@ noindex: true
     }
     .answer-tag .remove-btn:hover {
         opacity: 1;
-        color: #ef4444;
+        color: var(--wrong);
     }
     .answer-tag.editing {
-        background: rgba(234, 179, 8, 0.15);
-        color: #eab308;
+        background: rgba(255, 255, 255, 0.16);
+        color: var(--lit);
     }
     .answer-tag input {
         background: transparent;
@@ -175,7 +182,7 @@ noindex: true
     }
     .add-answer-row input:focus {
         outline: none;
-        border-color: #3b82f6;
+        border-color: var(--lit);
     }
     .add-answer-row button {
         padding: 6px 14px;
@@ -184,12 +191,12 @@ noindex: true
         border: none;
         border-radius: 6px;
         cursor: pointer;
-        background: #22c55e;
-        color: #fff;
+        background: var(--lit);
+        color: #43092d;
         white-space: nowrap;
     }
     .add-answer-row button:hover {
-        background: #16a34a;
+        background: #ffdc7d;
     }
 
     /* Save button */
@@ -207,11 +214,11 @@ noindex: true
         border: none;
         border-radius: 6px;
         cursor: pointer;
-        background: #3b82f6;
-        color: #fff;
+        background: var(--lit);
+        color: #43092d;
     }
     .save-btn:hover {
-        background: #2563eb;
+        background: #ffdc7d;
     }
     .save-btn:disabled {
         opacity: 0.5;
@@ -219,11 +226,11 @@ noindex: true
     }
     .save-status {
         font-size: 0.8rem;
-        color: #22c55e;
+        color: var(--right);
         font-weight: 600;
     }
     .save-status.error {
-        color: #ef4444;
+        color: var(--wrong);
     }
 
     .hidden { display: none !important; }
@@ -244,9 +251,9 @@ noindex: true
 {% endblock %}
 
 {% block content %}
-<article class="markdown-body">
-    <h1>Answer Editor</h1>
-    <p><a href="/games/trivia/stats/">&larr; Back to stats</a></p>
+<article class="markdown-body quiz-set">
+    <h1>Answer editor</h1>
+    <p><a href="/games/trivia/stats/">Back to stats</a></p>
 
     <div id="login-section">
         <input type="text" id="login-user" placeholder="Username" autocomplete="username">

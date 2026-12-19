@@ -1,6 +1,8 @@
 ---
 title: trivia ip analysis
 noindex: true
+extraCss:
+  - /games/trivia/set.css
 ---
 {% extends "layouts/base.njk" %}
 
@@ -9,8 +11,15 @@ noindex: true
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
+    .markdown-body.quiz-set { --set-w: 900px; }
+    .stats-container,
+    #login-section {
+        padding: 20px;
+        background: var(--panel);
+        border-radius: 8px;
+    }
     .stats-container {
-        max-width: 800px;
+        max-width: var(--set-w);
         margin: 0 auto;
     }
 
@@ -25,7 +34,7 @@ noindex: true
         padding: 10px 14px;
         font-size: 1rem;
         border: 2px solid var(--fgColor-muted);
-        border-radius: 8px;
+        border-radius: 6px;
         background: var(--bgColor-default);
         color: var(--fgColor-default);
         margin-bottom: 10px;
@@ -33,10 +42,10 @@ noindex: true
     }
     #login-section input:focus {
         outline: none;
-        border-color: #3b82f6;
+        border-color: var(--lit);
     }
     #login-error {
-        color: #ef4444;
+        color: var(--wrong);
         font-weight: 600;
         margin-top: 8px;
     }
@@ -45,14 +54,14 @@ noindex: true
         font-size: 1rem;
         font-weight: 600;
         border: none;
-        border-radius: 8px;
+        border-radius: 6px;
         cursor: pointer;
-        background: #3b82f6;
-        color: #fff;
+        background: var(--lit);
+        color: #43092d;
         transition: background 0.15s;
     }
     .btn-primary-custom:hover {
-        background: #2563eb;
+        background: #ffdc7d;
     }
 
     /* Summary cards */
@@ -64,7 +73,7 @@ noindex: true
     }
     .summary-card {
         background: var(--bgColor-muted);
-        border-radius: 10px;
+        border-radius: 6px;
         padding: 16px;
         text-align: center;
     }
@@ -82,7 +91,7 @@ noindex: true
     /* Map */
     #ip-map {
         height: 400px;
-        border-radius: 10px;
+        border-radius: 6px;
         margin-bottom: 24px;
         border: 1px solid var(--bgColor-neutral-muted, #333);
     }
@@ -141,7 +150,7 @@ noindex: true
     }
     .bar-fill {
         height: 100%;
-        background: #3b82f6;
+        background: var(--lit);
         border-radius: 4px;
         transition: width 0.3s;
         min-width: 1px;
@@ -169,8 +178,6 @@ noindex: true
         font-weight: 700;
         color: var(--fgColor-muted);
         font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
         cursor: pointer;
         user-select: none;
     }
@@ -185,7 +192,7 @@ noindex: true
         background: var(--bgColor-muted);
     }
     .multi-player {
-        color: #eab308;
+        color: var(--lit);
         font-weight: 600;
     }
 
@@ -194,14 +201,21 @@ noindex: true
         padding: 8px 12px;
         font-size: 0.9rem;
         border: 2px solid var(--fgColor-muted);
-        border-radius: 8px;
+        border-radius: 6px;
         background: var(--bgColor-default);
         color: var(--fgColor-default);
         margin-bottom: 24px;
     }
     #date-filter:focus {
         outline: none;
-        border-color: #3b82f6;
+        border-color: var(--lit);
+    }
+
+    /* These are spans, which ignore width and height unless they're blocks. */
+    .bar-fill, .pct-bar-fill { display: block; }
+
+    @media (min-width: 700px) {
+        .markdown-body .stats-table { display: table; width: 100%; }
     }
 
     .hidden { display: none !important; }
@@ -218,7 +232,8 @@ noindex: true
             font-size: 0.75rem;
         }
         .summary-card .value {
-            font-size: 1.4rem;
+            font-size: 1.15rem;
+            white-space: nowrap;
         }
         .bar-label { width: 80px; }
         #ip-map { height: 280px; }
@@ -228,9 +243,9 @@ noindex: true
 {% endblock %}
 
 {% block content %}
-<article class="markdown-body">
-    <h1>IP Analysis</h1>
-    <p><a href="/games/trivia/stats/">&larr; Back to stats</a></p>
+<article class="markdown-body quiz-set">
+    <h1>IP analysis</h1>
+    <p><a href="/games/trivia/stats/">Back to stats</a></p>
 
     <div id="login-section">
         <input type="text" id="login-user" placeholder="Username" autocomplete="username">

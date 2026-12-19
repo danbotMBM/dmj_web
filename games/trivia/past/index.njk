@@ -1,56 +1,60 @@
 ---
 title: Past Daily Trivia Boards · danbot lab
 description: "Browse and replay past daily trivia boards — catch up on previous days' Jeopardy-style questions across history, pop culture, sports and more."
+extraCss:
+  - /games/trivia/set.css
 ---
 {% extends "layouts/base.njk" %}
 
 {% block head %}
 {% raw %}
 <style>
-    .past-list {
-        max-width: 500px;
-        margin: 0 auto;
-        list-style: none;
-        padding: 0;
-    }
-    .past-list li {
-        margin-bottom: 8px;
-    }
-    .past-list a {
-        display: block;
-        padding: 14px 20px;
-        background: #3b82f6;
-        color: #fff;
+    .markdown-body .past-intro { margin-bottom: 28px; }
+    .month { margin-bottom: 32px; }
+    .markdown-body .month h2 { margin: 0 0 12px; }
+    .days {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 6px;
+        padding: 10px;
+        background: var(--unlit);
         border-radius: 8px;
-        text-decoration: none;
-        font-size: 1.1rem;
-        font-weight: 600;
-        transition: background 0.15s, transform 0.1s;
     }
-    .past-list a:hover {
-        background: #2563eb;
-        transform: scale(1.02);
-        color: #fff;
-        text-decoration: none;
-    }
-    .past-list a:active {
-        transform: scale(0.98);
-    }
-    #loading {
+    .weekday {
         text-align: center;
-        color: var(--fgColor-muted);
-        padding: 32px 0;
+        font-size: 0.9rem;
+        font-weight: 600;
     }
+    .markdown-body .days a,
+    .day-off {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        aspect-ratio: 1.15;
+        border-radius: 5px;
+        font-family: var(--show);
+        font-size: clamp(1rem, 4.4vw, 1.6rem);
+        line-height: 1;
+    }
+    .markdown-body .days a {
+        border: 0;
+        color: #43092d;
+        background: var(--lit);
+    }
+    .markdown-body .days a:hover { background: #ffe184; }
+    .markdown-body .days a.is-done { color: #04302b; background: var(--right); }
+    .markdown-body .days a.is-done:hover { background: #86e6da; }
+    .day-off { color: #a8688c; }
 </style>
 {% endraw %}
 {% endblock %}
 
 {% block content %}
-<article class="markdown-body">
-    <h1>Past Boards</h1>
-    <p><a href="/games/trivia/">&larr; Back to today's board</a></p>
-    <div id="loading">Loading...</div>
-    <ul id="past-list" class="past-list"></ul>
+<article class="markdown-body quiz-set">
+    <h1>Past boards</h1>
+    <p class="past-intro"><a href="/games/trivia/">Back to today's board</a><br>Pick a day to play it. Days you've finished are teal.</p>
+    <p id="loading">Loading…</p>
+    <div id="past-list"></div>
 </article>
 {% endblock %}
 
@@ -59,39 +63,72 @@ description: "Browse and replay past daily trivia boards — catch up on previou
 <script type="module">
     import { API_BASE } from "/utils.js";
 
-    async function loadDays() {
-        const loading = document.getElementById("loading");
-        const list = document.getElementById("past-list");
+    const loading = document.getElementById("loading");
 
+    // trivia.js keeps each board's progress in this browser under this key.
+    function isFinished(date) {
+        try {
+            return JSON.parse(localStorage.getItem("dmj-trivia-" + date)).gameOver === true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        node.className = className;
+        node.textContent = text;
+        return node;
+    }
+
+    function renderMonth(month, available) {
+        const [y, m] = month.split("-").map(Number);
+        const section = el("section", "month", "");
+        section.appendChild(el("h2", "", new Date(y, m - 1, 1)
+            .toLocaleDateString("en-US", { month: "long", year: "numeric" })));
+
+        const days = el("div", "days", "");
+        for (const name of ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]) {
+            days.appendChild(el("span", "weekday", name));
+        }
+        const count = new Date(y, m, 0).getDate();
+        for (let d = 1; d <= count; d++) {
+            const date = month + "-" + String(d).padStart(2, "0");
+            let cell;
+            if (available.has(date)) {
+                const done = isFinished(date);
+                cell = el("a", done ? "is-done" : "", d);
+                cell.href = "/games/trivia/?date=" + encodeURIComponent(date);
+                cell.setAttribute("aria-label", new Date(y, m - 1, d).toLocaleDateString("en-US",
+                    { weekday: "long", month: "long", day: "numeric", year: "numeric" }) + (done ? ", finished" : ""));
+            } else {
+                cell = el("span", "day-off", d);
+            }
+            if (d === 1) cell.style.gridColumnStart = new Date(y, m - 1, 1).getDay() + 1;
+            days.appendChild(cell);
+        }
+        section.appendChild(days);
+        return section;
+    }
+
+    async function loadDays() {
         try {
             const resp = await fetch(API_BASE + "/trivia/days");
-            if (!resp.ok) {
-                loading.textContent = "No past boards available.";
-                return;
-            }
-            const data = await resp.json();
-            const dates = data.dates || [];
-
+            const dates = resp.ok ? (await resp.json()).dates || [] : [];
             if (dates.length === 0) {
                 loading.textContent = "No past boards available.";
                 return;
             }
+            loading.remove();
 
-            loading.style.display = "none";
-
-            // Show most recent first
-            const sorted = [...dates].sort().reverse();
-            for (const date of sorted) {
-                const li = document.createElement("li");
-                const a = document.createElement("a");
-                a.href = "/games/trivia/?date=" + encodeURIComponent(date);
-                a.textContent = date;
-                li.appendChild(a);
-                list.appendChild(li);
+            const available = new Set(dates);
+            const months = [...new Set(dates.map(d => d.slice(0, 7)))].sort().reverse();
+            for (const month of months) {
+                document.getElementById("past-list").appendChild(renderMonth(month, available));
             }
         } catch (e) {
             console.error("Failed to load past trivia days:", e);
-            loading.textContent = "Failed to load past boards.";
+            loading.textContent = "Couldn't load past boards. Check your connection and reload.";
         }
     }
 

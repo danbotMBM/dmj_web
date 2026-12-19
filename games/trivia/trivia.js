@@ -111,10 +111,9 @@ function renderSevenDayChart(history) {
         const barH = e ? Math.max(2, (score / maxVal) * chartH) : 0;
         const x = i * slot + (slot - barW) / 2;
         const y = valueH + (chartH - barH);
-        const fill = e ? "#3b82f6" : "#d1d5db";
-        parts.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) +
+                parts.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) +
             '" width="' + barW.toFixed(1) + '" height="' + barH.toFixed(1) +
-            '" fill="' + fill + '" rx="3"/>');
+            '" class="chart-bar"/>');
         if (e) {
             parts.push('<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (y - 2).toFixed(1) +
                 '" text-anchor="middle" class="chart-value">' + score + '</text>');
@@ -208,7 +207,7 @@ async function saveName(name, statusEl, onSuccess) {
     name = name.trim();
     statusEl.classList.remove("hidden");
     if (!name) {
-        statusEl.style.color = "#ef4444";
+        statusEl.style.color = "var(--wrong)";
         statusEl.textContent = "Please enter a name.";
         return;
     }
@@ -224,15 +223,15 @@ async function saveName(name, statusEl, onSuccess) {
         if (resp.ok) {
             const saved = data.name || name;
             localStorage.setItem(NAME_KEY, saved);
-            statusEl.style.color = "#22c55e";
+            statusEl.style.color = "var(--right)";
             statusEl.textContent = "Saved!";
             if (onSuccess) onSuccess(saved);
         } else {
-            statusEl.style.color = "#ef4444";
+            statusEl.style.color = "var(--wrong)";
             statusEl.textContent = data.error || "Could not save name.";
         }
     } catch (e) {
-        statusEl.style.color = "#ef4444";
+        statusEl.style.color = "var(--wrong)";
         statusEl.textContent = "Network error. Please try again.";
     }
 }
@@ -253,7 +252,7 @@ function renderLeaderboard(results) {
     if (!results.top3 || results.top3.length === 0) {
         const li = document.createElement("li");
         li.className = "leaderboard-empty";
-        li.textContent = "No scores yet — be the first!";
+        li.textContent = "No scores yet. Be the first!";
         list.appendChild(li);
     } else {
         for (const entry of results.top3) {
@@ -301,13 +300,13 @@ function renderScoreboard(data) {
     const list = document.getElementById("scoreboard-list");
     const dateEl = document.getElementById("scoreboard-date");
     list.innerHTML = "";
-    dateEl.textContent = data && data.date ? data.date : "";
+    dateEl.textContent = data && data.date ? formatDateLong(data.date) : "";
 
     const entries = (data && data.entries) || [];
     if (!entries.length) {
         const li = document.createElement("li");
         li.className = "leaderboard-empty";
-        li.textContent = "No one has played yet today — be the first!";
+        li.textContent = "No one has played yet today. Be the first!";
         list.appendChild(li);
         return;
     }
@@ -395,14 +394,35 @@ function saveState() {
     localStorage.setItem(getStorageKey(state.date), JSON.stringify(state));
 }
 
-function renderStrikes() {
-    const el = document.getElementById("strikes-display");
-    const maxStrikes = 3;
-    el.textContent = "Strikes: " + state.strikes + " / " + maxStrikes;
+const MAX_STRIKES = 3;
+const STRIKE_NOTES = ["3 strikes and you're out", "2 strikes left", "1 strike left", "You're out"];
+
+// The lamps appear twice (above the board and on the question screen), so
+// update every set. `justStruck` pops the lamp that has only now come on.
+function renderStrikes(justStruck) {
+    const n = Math.min(state.strikes, MAX_STRIKES);
+    for (const row of document.querySelectorAll(".strike-lamps")) {
+        row.setAttribute("aria-label", n + " of " + MAX_STRIKES + " strikes used");
+        [...row.children].forEach((lamp, i) => {
+            lamp.classList.toggle("is-on", i < n);
+            lamp.classList.toggle("is-new", justStruck === true && i === n - 1);
+        });
+    }
+    for (const note of document.querySelectorAll(".strike-note")) {
+        note.textContent = STRIKE_NOTES[n];
+    }
 }
 
 function renderScore() {
-    document.getElementById("score-display").textContent = "Score: " + state.score;
+    document.getElementById("score-display").textContent = state.score;
+}
+
+// "2026-12-19" -> "Saturday, December 19"
+function formatDateLong(dateStr) {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const opts = { weekday: "long", month: "long", day: "numeric" };
+    if (y !== new Date().getFullYear()) opts.year = "numeric";
+    return new Date(y, m - 1, d).toLocaleDateString("en-US", opts);
 }
 
 function updateResetButton() {
@@ -435,21 +455,23 @@ function renderGrid() {
         for (let col = 0; col < 3; col++) {
             const idx = col * 3 + row;
             const q = questions[idx];
-            const cell = document.createElement("div");
-            cell.className = "grid-cell cell-" + state.cells[q.id];
+            const status = state.cells[q.id];
+            const cell = document.createElement("button");
+            cell.type = "button";
+            cell.className = "grid-cell cell-" + status;
             cell.textContent = q.points;
             cell.dataset.id = q.id;
-
-            if (state.cells[q.id] === "unattempted" && !state.gameOver) {
-                cell.addEventListener("click", () => openQuestion(q.id));
-            }
+            cell.disabled = status !== "unattempted" || state.gameOver;
+            cell.setAttribute("aria-label", categories[col] + " for " + q.points +
+                (status === "unattempted" ? "" : ", " + status));
+            if (!cell.disabled) cell.addEventListener("click", () => openQuestion(q.id, cell));
 
             container.appendChild(cell);
         }
     }
 }
 
-async function openQuestion(id) {
+async function openQuestion(id, cell) {
     if (state.gameOver) return;
 
     try {
@@ -472,16 +494,29 @@ async function openQuestion(id) {
     document.getElementById("result-section").classList.add("hidden");
     document.getElementById("answer-input").value = "";
 
-    document.getElementById("question-overlay").classList.remove("hidden");
+    // Long clues step down a size so they still fit a phone with the keyboard up.
+    document.getElementById("question-text").classList.toggle("is-long", currentQuestion.question.length > 110);
+    renderStrikes();
+
+    // Grow the question out of the tile that was picked.
+    const overlay = document.getElementById("question-overlay");
+    const r = cell.getBoundingClientRect();
+    overlay.style.transformOrigin = (r.left + r.width / 2) + "px " + (r.top + r.height / 2) + "px";
+    overlay.classList.remove("hidden");
+    overlay.scrollTop = 0;
+    document.body.classList.add("question-open");
 
     // Focus input after overlay is visible
     setTimeout(() => document.getElementById("answer-input").focus(), 50);
 }
 
+let submitting = false;
+
 async function submitAnswer() {
     const input = document.getElementById("answer-input").value.trim();
-    if (!input || !currentQuestion) return;
+    if (!input || !currentQuestion || submitting) return;
 
+    submitting = true;
     let result;
     try {
         const resp = await fetch(API_BASE + "/trivia/answer" + dateQuery, {
@@ -494,6 +529,8 @@ async function submitAnswer() {
     } catch (e) {
         console.error("Failed to submit answer:", e);
         return;
+    } finally {
+        submitting = false;
     }
 
     // Update state
@@ -522,16 +559,19 @@ async function submitAnswer() {
 
     if (result.correct) {
         resultText.textContent = "Correct! +" + result.points;
-        resultText.style.color = "#22c55e";
+        renderStrikes();
+        resultText.style.color = "var(--right)";
     } else {
-        resultText.textContent = "Incorrect";
-        resultText.style.color = "#ef4444";
+        resultText.textContent = "Strike " + state.strikes;
+        renderStrikes(true);
+        resultText.style.color = "var(--wrong)";
     }
-    resultAnswer.textContent = result.display;
+    resultAnswer.textContent = "Answer: " + result.display;
 }
 
 function closeQuestionOverlay() {
     document.getElementById("question-overlay").classList.add("hidden");
+    document.body.classList.remove("question-open");
     currentQuestion = null;
     renderGrid();
     renderScore();
@@ -566,14 +606,27 @@ function buildEmojiGrid() {
     return lines.join("\n");
 }
 
+// A small copy of the finished board for the results card.
+function renderMiniBoard() {
+    const el = document.getElementById("gameover-grid");
+    el.innerHTML = "";
+    for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 3; col++) {
+            const tile = document.createElement("span");
+            tile.className = "mini cell-" + state.cells[gridData.questions[col * 3 + row].id];
+            el.appendChild(tile);
+        }
+    }
+}
+
 function showGameOver() {
     const maxScore = gridData.questions.reduce((sum, q) => sum + q.points, 0);
 
     document.getElementById("gameover-title").textContent =
-        state.strikes >= 3 ? "Game Over" : "You cleared the board!";
+        state.strikes >= 3 ? "Three strikes, you're out" : "You cleared the board!";
     document.getElementById("gameover-score").textContent =
         "Score: " + state.score + " / " + maxScore;
-    document.getElementById("gameover-grid").textContent = buildEmojiGrid();
+    renderMiniBoard();
     document.getElementById("copy-confirm").classList.add("hidden");
 
     // Only record stats for today's game, not past-trivia replays.
@@ -664,7 +717,7 @@ async function syncFromId() {
     statusEl.classList.remove("hidden");
 
     if (!/^[A-Za-z0-9]{16}$/.test(input)) {
-        statusEl.style.color = "#ef4444";
+        statusEl.style.color = "var(--wrong)";
         statusEl.textContent = "Invalid ID — must be exactly 16 letters/numbers.";
         return;
     }
@@ -687,20 +740,20 @@ async function syncFromId() {
             saveHistory(remote.history);
             localStorage.setItem(STATS_UPDATED_KEY, remote.last_updated);
             setPlayerId(document.getElementById("settings-player-id"), playerId);
-            statusEl.style.color = "#22c55e";
+            statusEl.style.color = "var(--right)";
             statusEl.textContent = "Synced! Stats imported from the other browser.";
         } else if (resp.status === 404) {
             localStorage.setItem("dmj-player-id", input);
             playerId = input;
             setPlayerId(document.getElementById("settings-player-id"), playerId);
-            statusEl.style.color = "#22c55e";
+            statusEl.style.color = "var(--right)";
             statusEl.textContent = "ID adopted. Future completed games will sync to this ID.";
         } else {
-            statusEl.style.color = "#ef4444";
+            statusEl.style.color = "var(--wrong)";
             statusEl.textContent = "Could not fetch stats for that ID. Try again.";
         }
     } catch (e) {
-        statusEl.style.color = "#ef4444";
+        statusEl.style.color = "var(--wrong)";
         statusEl.textContent = "Network error. Please try again.";
     }
 }
@@ -737,7 +790,7 @@ async function init() {
     }
 
     // Show the date
-    document.getElementById("date-display").textContent = gridData.date;
+    document.getElementById("date-display").textContent = formatDateLong(gridData.date);
 
     renderGrid();
     renderScore();

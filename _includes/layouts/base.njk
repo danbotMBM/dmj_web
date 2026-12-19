@@ -54,7 +54,8 @@
 </head>
 
 <body>
-    {% include "partials/header.njk" %}
+    {#- Full-screen pages override this block to drop the site header. #}
+    {% block header %}{% include "partials/header.njk" %}{% endblock %}
     {% block content %}{{ content | safe }}{% endblock %}
     {%- for s in scripts %}
     <script {% if s.module %}type="module" {% endif %}src="{{ s.src | v }}"></script>
