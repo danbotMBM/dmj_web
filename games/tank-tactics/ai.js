@@ -63,26 +63,31 @@ function search(g, penalty, from, maxCost, score) {
     for (let i = 0; i < n; i++) if (g.free[i]) { const d = dist(centre(g, i), from); if (d < bd) { bd = d; best = i; } }
     start = best;
   }
-  const heap = [[0, start]];
+  const H = heapFor(n);
+  H.len = 0;
+  heapPush(H, 0, start);
   cost[start] = 0;
+  const cols = g.cols, rows = g.rows, free = g.free;
   let bestIdx = -1, bestScore = -Infinity;
-  while (heap.length) {
-    const [cst, i] = heapPop(heap);
+  while (H.len) {
+    const cst = H.k[0], i = H.v[0];
+    heapPop(H);
     if (cst > cost[i]) continue;
     const sc = score(i, cst * CELL);
     if (sc > bestScore) { bestScore = sc; bestIdx = i; }
     if (sc === Infinity) break;
-    const c = i % g.cols, r = (i - c) / g.cols;
-    for (const [dc, dr, w] of NB) {
+    const c = i % cols, r = (i - c) / cols;
+    for (let q = 0; q < 8; q++) {
+      const dc = NBC[q], dr = NBR[q];
       const nc = c + dc, nr = r + dr;
-      if (nc < 0 || nr < 0 || nc >= g.cols || nr >= g.rows) continue;
-      const j = nr * g.cols + nc;
-      if (!g.free[j]) continue;
-      if (dc && dr && (!g.free[r * g.cols + nc] || !g.free[nr * g.cols + c])) continue; // no corner cutting
-      const nc2 = cst + w + penalty[j];
+      if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+      const j = nr * cols + nc;
+      if (!free[j]) continue;
+      if (dc && dr && (!free[r * cols + nc] || !free[nr * cols + c])) continue; // no corner cutting
+      const nc2 = cst + NBW[q] + penalty[j];
       if (nc2 * CELL > maxCost || nc2 >= cost[j]) continue;
       cost[j] = nc2; prev[j] = i;
-      heapPush(heap, [nc2, j]);
+      heapPush(H, nc2, j);
     }
   }
   if (bestIdx < 0 || bestScore === -Infinity) return null;
@@ -90,27 +95,50 @@ function search(g, penalty, from, maxCost, score) {
   for (let i = bestIdx; i !== start && i >= 0; i = prev[i]) path.push(centre(g, i));
   return path.reverse();
 }
+const NBC = NB.map((x) => x[0]), NBR = NB.map((x) => x[1]), NBW = NB.map((x) => x[2]);
 
-function heapPush(h, v) {
-  h.push(v);
-  let i = h.length - 1;
-  while (i > 0) { const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; }
+// Binary heap on flat typed arrays (keys as doubles, cell ids). Same
+// comparisons and swaps as a plain [key, id] array heap, so the pop order,
+// and every path, is identical; it just doesn't allocate per entry.
+let HEAP = null;
+function heapFor(n) {
+  if (!HEAP || HEAP.k.length < n * 8) HEAP = { k: new Float64Array(n * 8), v: new Int32Array(n * 8), len: 0 };
+  return HEAP;
+}
+function heapGrow(h) {
+  const k = new Float64Array(h.k.length * 2), v = new Int32Array(h.v.length * 2);
+  k.set(h.k); v.set(h.v); h.k = k; h.v = v;
+}
+function heapPush(h, key, val) {
+  if (h.len === h.k.length) heapGrow(h);
+  const K = h.k, V = h.v;
+  let i = h.len++;
+  K[i] = key; V[i] = val;
+  while (i > 0) {
+    const p = (i - 1) >> 1;
+    if (K[p] <= K[i]) break;
+    const tk = K[p]; K[p] = K[i]; K[i] = tk;
+    const tv = V[p]; V[p] = V[i]; V[i] = tv;
+    i = p;
+  }
 }
 function heapPop(h) {
-  const top = h[0], last = h.pop();
-  if (h.length) {
-    h[0] = last;
+  const K = h.k, V = h.v;
+  const last = --h.len;
+  if (last > 0) {
+    K[0] = K[last]; V[0] = V[last];
     let i = 0;
     for (;;) {
       const l = 2 * i + 1, r = l + 1;
       let m = i;
-      if (l < h.length && h[l][0] < h[m][0]) m = l;
-      if (r < h.length && h[r][0] < h[m][0]) m = r;
+      if (l < last && K[l] < K[m]) m = l;
+      if (r < last && K[r] < K[m]) m = r;
       if (m === i) break;
-      [h[m], h[i]] = [h[i], h[m]]; i = m;
+      const tk = K[m]; K[m] = K[i]; K[i] = tk;
+      const tv = V[m]; V[m] = V[i]; V[i] = tv;
+      i = m;
     }
   }
-  return top;
 }
 
 // ---------------------------------------------------------------- skills
@@ -393,9 +421,11 @@ export class TacticsAI {
   coverPath(ctx) {
     if (hidden(ctx.map, ctx.enemy, ctx.me)) return [];
     const g = this.grid;
+    // which cells are hidden from them, worked out once per decision
+    const hid = (ctx.cache.hiddenCells ??= new Int8Array(g.cols * g.rows).fill(-1));
     return search(g, ctx.penalty, ctx.me, 25, (i, cost) => {
-      const c = centre(g, i);
-      return hidden(ctx.map, ctx.enemy, c) ? Infinity : -1e6 - cost;
+      if (hid[i] < 0) hid[i] = hidden(ctx.map, ctx.enemy, centre(g, i)) ? 1 : 0;
+      return hid[i] ? Infinity : -1e6 - cost;
     }) || [];
   }
 

@@ -142,16 +142,16 @@ function pushOut(x, y, r, w) {
 // Segment vs axis-aligned rect, expanded by pad. True if they intersect.
 export function segHitsRect(x0, y0, x1, y1, w, pad = 0) {
   const minX = w.x - pad, maxX = w.x + w.w + pad, minY = w.y - pad, maxY = w.y + w.h + pad;
-  let t0 = 0, t1 = 1;
   const dx = x1 - x0, dy = y1 - y0;
-  const p = [-dx, dx, -dy, dy];
-  const q = [x0 - minX, maxX - x0, y0 - minY, maxY - y0];
-  for (let i = 0; i < 4; i++) {
-    if (Math.abs(p[i]) < 1e-12) { if (q[i] < 0) return false; continue; }
-    const r = q[i] / p[i];
-    if (p[i] < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
-    else { if (r < t0) return false; if (r < t1) t1 = r; }
-  }
+  // Liang-Barsky over the four sides, unrolled (no per-call arrays).
+  const c = { t0: 0, t1: 1 };
+  return clip(-dx, x0 - minX, c) && clip(dx, maxX - x0, c) && clip(-dy, y0 - minY, c) && clip(dy, maxY - y0, c);
+}
+function clip(p, q, c) {
+  if (Math.abs(p) < 1e-12) return !(q < 0);
+  const r = q / p;
+  if (p < 0) { if (r > c.t1) return false; if (r > c.t0) c.t0 = r; }
+  else { if (r < c.t0) return false; if (r < c.t1) c.t1 = r; }
   return true;
 }
 
