@@ -1,5 +1,5 @@
 /* Shared by The Daily Board and its Past boards and Stats pages: a quiz-show
-   set with a plum curtain. Same look in light and dark mode. */
+   sign for the board. Everything around it uses the site's own colors and fonts. */
 @font-face {
     font-family: "Bowlby One";
     src: url("fonts/bowlby-one.woff2") format("woff2");
@@ -13,50 +13,45 @@
     font-display: swap;
 }
 
-body {
-    background: #4b0f35;
-}
-
-/* The site header joins the set on these pages. */
-header.site-header {
-    --fgColor-default: #fff;
-    --fgColor-muted: #e3bfd2;
-    --bgColor-muted: #4b0f35;
-    background: #23051a;
-    border-bottom: 0;
-}
-
 .markdown-body.quiz-set {
-    color-scheme: dark;
-    --curtain: #4b0f35;
-    --panel: #360923;
-    --unlit: #23051a;
-    --lit: #ffc42e;
+    --panel: #0d1c45;
+    --unlit: #081231;
+    --lit: #2a63e0;   /* board tiles */
+    --hit: #1a8a4a;
+    --miss: #d62b2b;
     --bulb: #fff3cf;
-    --frame: #e8541d;
-    --right: #3fd0bd;
-    --wrong: #ff7563;
+    --frame: #cf2430;
+    --right: #1a7f43;  /* status text */
+    --wrong: #c22424;
     --lamp-on: #f0301f;
     --show: "Bowlby One", Impact, "Arial Black", sans-serif;
 
-    --bgColor-default: var(--panel);
-    --bgColor-muted: #4b0f35;
-    --fgColor-default: #fff;
-    --fgColor-muted: #e3bfd2;
-    --fgColor-accent: var(--lit);
-    --borderColor-default: #7c3560;
-    --borderColor-muted: #7c3560;
-
-    font-family: "Lexend", var(--sans);
     --set-w: 680px;
     max-width: none;
     margin: 0;
     padding: 28px 16px 56px;
     min-height: calc(100vh - var(--header-height));
-    /* Curtain folds, with the set lights falling on the middle. */
-    background:
-        radial-gradient(ellipse 70% 60% at 50% 30%, rgba(255, 130, 90, 0.28), transparent),
-        repeating-linear-gradient(90deg, #3c0a2a 0, #641949 22px, #4b0f35 38px, #3c0a2a 56px);
+}
+
+@media (prefers-color-scheme: dark) {
+    .markdown-body.quiz-set {
+        --right: #5bd896;
+        --wrong: #ff8a80;
+    }
+}
+
+/* The board looks the same in light and dark mode, so it has its own colors. */
+#board-frame {
+    font-family: "Lexend", var(--sans);
+    color-scheme: dark;
+    --bgColor-default: var(--panel);
+    --bgColor-muted: #15306f;
+    --fgColor-default: #fff;
+    --fgColor-muted: #bccbf0;
+    --fgColor-accent: #a9c6ff;
+    --borderColor-default: #35509a;
+    --borderColor-muted: #35509a;
+    color: #fff;
 }
 
 .quiz-set > * {
@@ -71,17 +66,13 @@ header.site-header {
 
 .quiz-set h1,
 .quiz-set h2 {
-    font-family: var(--show);
-    font-weight: 400;
-    letter-spacing: 0;
-    line-height: 1.1;
+    line-height: 1.15;
     margin-top: 0;
 }
 
 .quiz-set h1 {
-    font-size: clamp(1.9rem, 8vw, 3.4rem);
+    font-size: clamp(2rem, 4vw, 2.6rem);
     margin-bottom: 4px;
-    text-shadow: 0 4px 0 var(--unlit);
 }
 
 .quiz-set h1::after {
@@ -94,13 +85,11 @@ header.site-header {
 
 .quiz-set h3,
 .quiz-set h4 {
-    font-family: inherit;
-    font-weight: 700;
-    letter-spacing: 0;
+    font-weight: 500;
 }
 
 .quiz-set :focus-visible {
-    outline: 3px solid #fff;
+    outline: 3px solid var(--fgColor-accent);
     outline-offset: 2px;
 }
 
@@ -110,16 +99,16 @@ header.site-header {
     padding: 14px 24px;
     border: 0;
     border-radius: 6px;
-    background: var(--lit);
-    color: #43092d;
-    font: 700 1.05rem/1.2 "Lexend", sans-serif;
+    background: var(--fgColor-accent);
+    color: var(--bgColor-default);
+    font: 600 1.05rem/1.2 var(--sans);
     white-space: nowrap;
     cursor: pointer;
 }
 
 .btn:hover,
 .overlay-card button:hover {
-    background: #ffdc7d;
+    filter: brightness(1.12);
 }
 
 .markdown-body .hidden {

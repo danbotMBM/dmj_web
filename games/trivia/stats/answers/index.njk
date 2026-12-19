@@ -10,12 +10,6 @@ extraCss:
 {% raw %}
 <style>
     .markdown-body.quiz-set { --set-w: 900px; }
-    .stats-container,
-    #login-section {
-        padding: 20px;
-        background: var(--panel);
-        border-radius: 8px;
-    }
     .stats-container {
         max-width: var(--set-w);
         margin: 0 auto;
@@ -40,7 +34,7 @@ extraCss:
     }
     #login-section input:focus {
         outline: none;
-        border-color: var(--lit);
+        border-color: var(--fgColor-accent);
     }
     #login-error {
         color: var(--wrong);
@@ -54,12 +48,12 @@ extraCss:
         border: none;
         border-radius: 6px;
         cursor: pointer;
-        background: var(--lit);
-        color: #43092d;
+        background: var(--fgColor-accent);
+        color: var(--bgColor-default);
         transition: background 0.15s;
     }
     .btn-primary-custom:hover {
-        background: #ffdc7d;
+        filter: brightness(1.12);
     }
 
     /* Date picker */
@@ -74,7 +68,7 @@ extraCss:
     }
     #date-picker:focus {
         outline: none;
-        border-color: var(--lit);
+        border-color: var(--fgColor-accent);
     }
 
     /* Question cards */
@@ -93,7 +87,7 @@ extraCss:
     .question-card .q-category {
         font-weight: 700;
         font-size: 0.95rem;
-        color: var(--lit);
+        color: var(--fgColor-accent);
     }
     .question-card .q-points {
         font-weight: 600;
@@ -132,8 +126,8 @@ extraCss:
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        background: rgba(255, 196, 46, 0.16);
-        color: var(--lit);
+        background: var(--bgColor-neutral-muted);
+        color: var(--fgColor-accent);
         padding: 4px 10px;
         border-radius: 6px;
         font-size: 0.85rem;
@@ -153,8 +147,8 @@ extraCss:
         color: var(--wrong);
     }
     .answer-tag.editing {
-        background: rgba(255, 255, 255, 0.16);
-        color: var(--lit);
+        background: var(--bgColor-neutral-muted);
+        color: var(--fgColor-accent);
     }
     .answer-tag input {
         background: transparent;
@@ -182,7 +176,7 @@ extraCss:
     }
     .add-answer-row input:focus {
         outline: none;
-        border-color: var(--lit);
+        border-color: var(--fgColor-accent);
     }
     .add-answer-row button {
         padding: 6px 14px;
@@ -191,12 +185,12 @@ extraCss:
         border: none;
         border-radius: 6px;
         cursor: pointer;
-        background: var(--lit);
-        color: #43092d;
+        background: var(--fgColor-accent);
+        color: var(--bgColor-default);
         white-space: nowrap;
     }
     .add-answer-row button:hover {
-        background: #ffdc7d;
+        filter: brightness(1.12);
     }
 
     /* Save button */
@@ -214,11 +208,11 @@ extraCss:
         border: none;
         border-radius: 6px;
         cursor: pointer;
-        background: var(--lit);
-        color: #43092d;
+        background: var(--fgColor-accent);
+        color: var(--bgColor-default);
     }
     .save-btn:hover {
-        background: #ffdc7d;
+        filter: brightness(1.12);
     }
     .save-btn:disabled {
         opacity: 0.5;

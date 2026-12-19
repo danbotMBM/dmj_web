@@ -16,9 +16,6 @@ extraCss:
         display: grid;
         grid-template-columns: repeat(7, minmax(0, 1fr));
         gap: 6px;
-        padding: 10px;
-        background: var(--unlit);
-        border-radius: 8px;
     }
     .weekday {
         text-align: center;
@@ -32,19 +29,19 @@ extraCss:
         justify-content: center;
         aspect-ratio: 1.15;
         border-radius: 5px;
-        font-family: var(--show);
+        font-family: var(--serif);
         font-size: clamp(1rem, 4.4vw, 1.6rem);
         line-height: 1;
     }
     .markdown-body .days a {
-        border: 0;
-        color: #43092d;
-        background: var(--lit);
+        border: 1px solid var(--borderColor-default);
+        color: var(--fgColor-default);
+        background: var(--bgColor-muted);
     }
-    .markdown-body .days a:hover { background: #ffe184; }
-    .markdown-body .days a.is-done { color: #04302b; background: var(--right); }
-    .markdown-body .days a.is-done:hover { background: #86e6da; }
-    .day-off { color: #a8688c; }
+    .markdown-body .days a:hover { border-color: var(--fgColor-accent); }
+    .markdown-body .days a.is-done { color: #fff; background: var(--hit); border-color: var(--hit); }
+    .markdown-body .days a.is-done:hover { background: #23a65b; }
+    .day-off { color: var(--fgColor-subtle, #8a8f98); opacity: 0.6; }
 </style>
 {% endraw %}
 {% endblock %}
@@ -52,7 +49,7 @@ extraCss:
 {% block content %}
 <article class="markdown-body quiz-set">
     <h1>Past boards</h1>
-    <p class="past-intro"><a href="/games/trivia/">Back to today's board</a><br>Pick a day to play it. Days you've finished are teal.</p>
+    <p class="past-intro"><a href="/games/trivia/">Back to today's board</a><br>Pick a day to play it. Days you've finished are green.</p>
     <p id="loading">Loading…</p>
     <div id="past-list"></div>
 </article>

@@ -1,12 +1,14 @@
 body.question-open {
+    position: fixed;
+    width: 100%;
     overflow: hidden;
 }
 
 /* Full screen: the page is the set, sized so the whole board fits the window.
    The width formula is the board's height budget turned into a width. */
 .markdown-body.quiz-set {
-    --set-w: clamp(480px, calc((100vh - 432px) * 1.95), 1040px);
-    --set-w: clamp(480px, calc((100dvh - 432px) * 1.95), 1040px);
+    --set-w: clamp(480px, calc((100vh - 368px) * 1.95), 1040px);
+    --set-w: clamp(480px, calc((100dvh - 368px) * 1.95), 1040px);
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -22,17 +24,18 @@ body.question-open {
 .set-top {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
+    align-items: center;
     gap: 12px;
 }
 
 .set-top h1 {
-    font-size: clamp(1.2rem, 6.1vw, 3.2rem);
+    font-size: 1.35rem;
+    white-space: nowrap;
 }
 
 .markdown-body.quiz-set #date-display {
     margin: 0;
-    color: var(--fgColor-default);
+    color: var(--fgColor-muted);
 }
 
 .set-tools {
@@ -49,27 +52,28 @@ body.question-open {
     min-width: 44px;
     height: 44px;
     padding: 0 10px;
-    border: 2px solid #a8688c;
+    border: 1px solid var(--borderColor-default);
     border-radius: 6px;
-    background: var(--unlit);
-    color: #fff;
-    font: 600 1rem/1 "Lexend", sans-serif;
+    background: var(--bgColor-default);
+    color: var(--fgColor-default);
+    font: 500 1rem/1 var(--sans);
+    white-space: nowrap;
     cursor: pointer;
 }
 
 .set-tools button:hover,
 .markdown-body .set-tools a:hover {
-    border-color: var(--lit);
-    color: var(--lit);
+    border-color: var(--fgColor-accent);
+    color: var(--fgColor-accent);
 }
 
 /* Strikes and score */
 #status-bar {
     display: flex;
     justify-content: space-between;
-    align-items: flex-end;
+    align-items: center;
     gap: 16px;
-    margin-top: 20px;
+    margin-top: 14px;
     margin-bottom: 16px;
 }
 
@@ -83,8 +87,8 @@ body.question-open {
     width: clamp(52px, 14vw, 76px);
     aspect-ratio: 1;
     border-radius: 50%;
-    background: var(--unlit);
-    border: 4px solid #a8688c;
+    background: var(--bgColor-muted);
+    border: 4px solid var(--borderColor-default);
 }
 
 /* The X is always there, so an unlit lamp already reads as a strike to lose. */
@@ -97,7 +101,7 @@ body.question-open {
     top: 43%;
     height: 14%;
     border-radius: 2px;
-    background: #7c3560;
+    background: var(--fgColor-subtle, #8a8f98);
     transform: rotate(45deg);
 }
 
@@ -107,8 +111,8 @@ body.question-open {
 
 .lamp.is-on {
     background: var(--lamp-on);
-    border-color: #fff;
-    box-shadow: 0 0 26px 4px rgba(255, 70, 45, 0.75);
+    border-color: var(--lamp-on);
+    box-shadow: 0 0 18px 1px rgba(255, 70, 45, 0.5);
 }
 
 .lamp.is-on::before,
@@ -126,31 +130,12 @@ body.question-open {
     100% { transform: none; }
 }
 
-.markdown-body .strike-note {
-    margin: 8px 0 0;
-    font-weight: 700;
-    font-size: 1.15rem;
-    line-height: 1.3;
-}
-
-.score {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    line-height: 1.3;
-}
-
 #score-display {
     font-family: var(--show);
     font-size: clamp(2.6rem, 12vw, 4rem);
     line-height: 1;
-    color: var(--lit);
+    color: var(--fgColor-default);
     font-variant-numeric: tabular-nums;
-    margin-bottom: 8px;
-}
-
-.score-label {
-    font-weight: 600;
 }
 
 /* The board */
@@ -159,7 +144,7 @@ body.question-open {
     padding: 24px;
     background: var(--frame);
     border-radius: 18px;
-    box-shadow: 0 14px 0 -4px var(--unlit);
+    box-shadow: 0 14px 0 -4px #7f1119;
 }
 
 .bulbs::before {
@@ -168,7 +153,7 @@ body.question-open {
     inset: 7px;
     border: 10px dotted var(--bulb);
     border-radius: 13px;
-    filter: drop-shadow(0 0 5px #ffd76b);
+    filter: drop-shadow(0 0 5px #ffe9a8);
     pointer-events: none;
 }
 
@@ -212,13 +197,13 @@ body.question-open {
 }
 
 .grid-cell.cell-unattempted {
-    color: #43092d;
-    background: radial-gradient(circle at 50% 45%, #ffe184, var(--lit) 75%);
+    color: #fff;
+    background: radial-gradient(circle at 50% 45%, #4a84f5, var(--lit) 75%);
     cursor: pointer;
 }
 
 .grid-cell.cell-unattempted:hover:enabled {
-    background: radial-gradient(circle at 50% 45%, #fff6d8, #ffd65f 80%);
+    background: radial-gradient(circle at 50% 45%, #6b9cff, #3873ee 80%);
 }
 
 .grid-cell.cell-unattempted:active:enabled {
@@ -226,19 +211,19 @@ body.question-open {
 }
 
 .grid-cell.cell-unattempted:disabled {
-    color: #a8688c;
+    color: #7390d0;
     background: var(--panel);
     cursor: default;
 }
 
 .grid-cell.cell-correct {
-    color: #04302b;
-    background: var(--right);
+    color: #fff;
+    background: var(--hit);
 }
 
 .grid-cell.cell-incorrect {
     color: transparent;
-    background: var(--panel);
+    background: var(--miss);
 }
 
 .grid-cell.cell-incorrect::before,
@@ -248,7 +233,7 @@ body.question-open {
     width: 46%;
     height: 10%;
     border-radius: 2px;
-    background: var(--lamp-on);
+    background: #fff;
     transform: rotate(45deg);
 }
 
@@ -274,7 +259,7 @@ body.question-open {
     padding: 10px;
     border: 0;
     background: none;
-    color: #fff;
+    color: var(--fgColor-default);
     font: inherit;
     font-weight: 500;
     text-decoration: underline;
@@ -284,7 +269,7 @@ body.question-open {
 
 .markdown-body .set-links a:hover,
 .set-links button:hover {
-    color: var(--lit);
+    color: var(--fgColor-accent);
 }
 
 /* Question: takes the whole screen */
@@ -294,20 +279,23 @@ body.question-open {
     z-index: 100;
     max-width: none;
     margin: 0;
-    overflow-y: auto;
-    background: var(--panel);
-    animation: question-in 0.32s cubic-bezier(0.2, 0.8, 0.3, 1);
+    overflow: hidden;
+    background: var(--bgColor-default);
+    animation: question-in 0.4s ease-out;
 }
 
 @keyframes question-in {
-    from { transform: scale(0.12); opacity: 0.4; }
+    /* A clip, not a transform: the input must already be in its final place
+       when it takes focus, or iOS scrolls to find it. */
+    from { clip-path: circle(0 at var(--from-x) var(--from-y)); }
+    to { clip-path: circle(150vmax at var(--from-x) var(--from-y)); }
 }
 
 .question-screen {
     display: flex;
     flex-direction: column;
     gap: 20px;
-    min-height: 100%;
+    height: 100%;
     max-width: 1240px;
     margin: 0 auto;
     padding: clamp(16px, 4vw, 48px);
@@ -333,23 +321,23 @@ body.question-open {
     font-family: var(--show);
     font-weight: 400;
     font-size: 1.6em;
-    color: var(--lit);
+    color: var(--fgColor-accent);
 }
 
 .question-top .strikes {
     flex: none;
 }
 
-.question-top .strike-note {
-    text-align: right;
-}
-
 .markdown-body #question-text {
     flex: 1;
+    min-height: 0;
+    overflow-y: auto;
     display: flex;
-    align-items: center;
+    align-items: safe center;
     margin: 0;
-    font-weight: 600;
+    font-family: var(--serif);
+    font-weight: 500;
+    letter-spacing: -0.01em;
     font-size: clamp(1.9rem, 5.6vw, 4.4rem);
     line-height: 1.22;
     text-wrap: balance;
@@ -374,33 +362,37 @@ body.question-open {
     flex: 1;
     min-width: 0;
     padding: 14px 18px;
-    font: 500 clamp(1.15rem, 2.6vw, 1.7rem) "Lexend", sans-serif;
-    color: #2b0720;
-    background: #fff;
-    border: 0;
+    font: 500 clamp(1.15rem, 2.6vw, 1.7rem) var(--sans);
+    color: var(--fgColor-default);
+    background: var(--bgColor-default);
+    border: 2px solid var(--fgColor-subtle, #8a8f98);
     border-radius: 6px;
 }
 
 #answer-input::placeholder {
-    color: #7d5c70;
+    color: var(--fgColor-muted);
 }
 
 #answer-input:focus {
-    outline: 4px solid var(--lit);
+    border-color: var(--fgColor-accent);
+    outline: 2px solid var(--fgColor-accent);
     outline-offset: 0;
 }
 
 .markdown-body #result-text {
     margin: 0;
-    font-family: var(--show);
-    font-size: clamp(1.7rem, 5vw, 3.2rem);
+    font-family: var(--serif);
+    font-size: clamp(1.7rem, 4.4vw, 3rem);
     line-height: 1.1;
 }
 
 .markdown-body #result-answer {
-    margin: 6px 0 0;
-    font-size: clamp(1.1rem, 2.6vw, 1.6rem);
-    line-height: 1.3;
+    margin: 10px 0 0;
+    font-family: var(--serif);
+    font-weight: 500;
+    font-size: clamp(2.3rem, 6.6vw, 5.2rem);
+    line-height: 1.12;
+    overflow-wrap: break-word;
 }
 
 .question-bottom .btn {
@@ -417,8 +409,90 @@ body.question-open {
 #settings-reveal-id-btn,
 #close-gameover-btn {
     background: none;
+    color: var(--fgColor-default);
+    box-shadow: inset 0 0 0 1px var(--fgColor-subtle, #8a8f98);
+}
+
+/* Result: the answer takes over the screen, as big as the question was. */
+#question-overlay.is-right,
+#question-overlay.is-wrong {
+    --fgColor-default: #fff;
+    --fgColor-accent: #fff;
     color: #fff;
-    box-shadow: inset 0 0 0 2px #a8688c;
+}
+
+#question-overlay.is-right {
+    background: #14703b;
+}
+
+#question-overlay.is-wrong {
+    background: #c22424;
+}
+
+.markdown-body .is-answered #question-text {
+    flex: none;
+    display: block;
+    max-height: 30%;
+    font-size: clamp(1rem, 2vw, 1.4rem);
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.is-answered .question-bottom {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+.is-answered #result-section {
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+}
+
+#result-section > div {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+}
+
+.is-right .lamp,
+.is-wrong .lamp {
+    background: rgba(0, 0, 0, 0.22);
+    border-color: rgba(255, 255, 255, 0.6);
+}
+
+.is-right .lamp::before,
+.is-right .lamp::after,
+.is-wrong .lamp::before,
+.is-wrong .lamp::after {
+    background: rgba(255, 255, 255, 0.6);
+}
+
+.markdown-body .is-right .btn,
+.markdown-body .is-wrong .btn {
+    background: #fff;
+    color: #1f2328;
+}
+
+/* A lit lamp would vanish into the red screen, so it flips to white. */
+.is-right .lamp.is-on,
+.is-wrong .lamp.is-on {
+    background: #fff;
+    border-color: #fff;
+    box-shadow: none;
+}
+
+.is-right .lamp.is-on::before,
+.is-right .lamp.is-on::after,
+.is-wrong .lamp.is-on::before,
+.is-wrong .lamp.is-on::after {
+    background: #c22424;
 }
 
 /* Results, scoreboard and settings cards */
@@ -431,7 +505,7 @@ body.question-open {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(25, 3, 17, 0.82);
+    background: rgba(0, 0, 0, 0.6);
 }
 
 .overlay-card {
@@ -442,8 +516,8 @@ body.question-open {
     overflow-y: auto;
     padding: 28px 24px;
     text-align: center;
-    background: var(--panel);
-    border: 5px solid var(--frame);
+    background: var(--bgColor-default);
+    border: 1px solid var(--borderColor-default);
     border-radius: 14px;
 }
 
@@ -487,15 +561,15 @@ body.question-open {
     flex: 1 1 170px;
     min-width: 0;
     padding: 10px 12px;
-    font: 400 1rem "Lexend", sans-serif;
-    color: #2b0720;
-    background: #fff;
-    border: 0;
+    font: 400 1rem var(--sans);
+    color: var(--fgColor-default);
+    background: var(--bgColor-default);
+    border: 1px solid var(--fgColor-subtle, #8a8f98);
     border-radius: 6px;
 }
 
 .settings-sync-row input::placeholder {
-    color: #7d5c70;
+    color: var(--fgColor-muted);
 }
 
 .settings-success,
@@ -564,12 +638,12 @@ body.question-open {
 
 .leaderboard .lb-score {
     font-weight: 700;
-    color: var(--lit);
+    color: var(--fgColor-accent);
     font-variant-numeric: tabular-nums;
 }
 
 .leaderboard li.lb-me {
-    background: #6a1b4c;
+    background: var(--bgColor-muted);
 }
 
 .leaderboard .leaderboard-empty {
@@ -602,15 +676,15 @@ body.question-open {
 .mini {
     height: 36px;
     border-radius: 3px;
-    background: #7c3560;
+    background: var(--lit);
 }
 
 .mini.cell-correct {
-    background: var(--right);
+    background: var(--hit);
 }
 
 .mini.cell-incorrect {
-    background: var(--lamp-on);
+    background: var(--miss);
 }
 
 .stat-row {
@@ -635,12 +709,12 @@ body.question-open {
 }
 
 .chart-bar {
-    fill: var(--lit);
+    fill: var(--fgColor-accent);
 }
 
 .score-chart text {
     font-size: 11px;
-    fill: #fff;
+    fill: var(--fgColor-default);
 }
 
 /* Flatter tiles so the whole board fits a laptop screen. */
@@ -681,6 +755,19 @@ body.question-open {
         font-size: 1.3em;
     }
 
+    .set-top h1 {
+        font-size: 1.25rem;
+    }
+
+    .markdown-body.quiz-set #date-display {
+        font-size: 0.85rem;
+    }
+
+    .markdown-body .set-tools a {
+        padding: 0 9px;
+        font-size: 0.9rem;
+    }
+
     .question-top .lamp {
         width: 42px;
         border-width: 3px;
@@ -689,16 +776,42 @@ body.question-open {
     .question-top .strike-lamps {
         gap: 6px;
     }
+}
 
-    .question-top .strike-note {
-        font-size: 0.85rem;
-    }
-
-    /* Keep the input near the question, clear of the on-screen keyboard. */
+/* Touch screens: keep the input right under the question, clear of the keyboard. */
+@media (max-width: 480px), (pointer: coarse) {
     .markdown-body #question-text {
-        flex: none;
-        padding: 12px 0;
+        display: block;
+        flex: 0 1 auto;
     }
+}
+
+/* Little height left, usually because the keyboard is up: the question gets it. */
+.question-screen.is-tight {
+    gap: 10px;
+    padding: 10px 14px;
+}
+
+.is-tight .question-top {
+    align-items: center;
+}
+
+.is-tight .lamp {
+    width: 30px;
+    border-width: 2px;
+}
+
+.markdown-body .is-tight .question-meta {
+    font-size: 1rem;
+}
+
+.is-tight #question-points {
+    font-size: 1.15em;
+}
+
+.is-tight #answer-input,
+.is-tight .question-bottom .btn {
+    padding: 10px 14px;
 }
 
 /* Tall phones: deeper tiles use the spare height. */

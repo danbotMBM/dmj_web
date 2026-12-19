@@ -10,12 +10,6 @@ extraCss:
 {% raw %}
 <style>
     .markdown-body.quiz-set { --set-w: 900px; }
-    .stats-container,
-    #login-section {
-        padding: 20px;
-        background: var(--panel);
-        border-radius: 8px;
-    }
     .stats-container {
         max-width: var(--set-w);
         margin: 0 auto;
@@ -40,7 +34,7 @@ extraCss:
     }
     #login-section input:focus {
         outline: none;
-        border-color: var(--lit);
+        border-color: var(--fgColor-accent);
     }
     #login-error {
         color: var(--wrong);
@@ -54,12 +48,12 @@ extraCss:
         border: none;
         border-radius: 6px;
         cursor: pointer;
-        background: var(--lit);
-        color: #43092d;
+        background: var(--fgColor-accent);
+        color: var(--bgColor-default);
         transition: background 0.15s;
     }
     .btn-primary-custom:hover {
-        background: #ffdc7d;
+        filter: brightness(1.12);
     }
 
     /* Summary cards */
@@ -76,7 +70,8 @@ extraCss:
         text-align: center;
     }
     .summary-card .value {
-        font-size: 1.8rem;
+        font-size: 1.2rem;
+        white-space: nowrap;
         font-weight: 700;
         color: var(--fgColor-default);
     }
@@ -145,7 +140,7 @@ extraCss:
     .question-card .q-category {
         font-weight: 700;
         font-size: 0.95rem;
-        color: var(--lit);
+        color: var(--fgColor-accent);
     }
     .question-card .q-points {
         font-weight: 600;
@@ -223,7 +218,7 @@ extraCss:
     }
     .bar-fill {
         height: 100%;
-        background: var(--lit);
+        background: var(--fgColor-accent);
         border-radius: 4px;
         transition: width 0.3s;
         min-width: 1px;
@@ -274,7 +269,7 @@ extraCss:
         border-radius: 4px;
     }
     .pct-good { background: var(--right); }
-    .pct-mid { background: var(--lit); }
+    .pct-mid { background: var(--fgColor-accent); }
     .pct-bad { background: var(--wrong); }
 
     /* These are spans, which ignore width and height unless they're blocks. */

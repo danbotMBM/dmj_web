@@ -12,12 +12,6 @@ extraCss:
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
     .markdown-body.quiz-set { --set-w: 900px; }
-    .stats-container,
-    #login-section {
-        padding: 20px;
-        background: var(--panel);
-        border-radius: 8px;
-    }
     .stats-container {
         max-width: var(--set-w);
         margin: 0 auto;
@@ -42,7 +36,7 @@ extraCss:
     }
     #login-section input:focus {
         outline: none;
-        border-color: var(--lit);
+        border-color: var(--fgColor-accent);
     }
     #login-error {
         color: var(--wrong);
@@ -56,12 +50,12 @@ extraCss:
         border: none;
         border-radius: 6px;
         cursor: pointer;
-        background: var(--lit);
-        color: #43092d;
+        background: var(--fgColor-accent);
+        color: var(--bgColor-default);
         transition: background 0.15s;
     }
     .btn-primary-custom:hover {
-        background: #ffdc7d;
+        filter: brightness(1.12);
     }
 
     /* Summary cards */
@@ -150,7 +144,7 @@ extraCss:
     }
     .bar-fill {
         height: 100%;
-        background: var(--lit);
+        background: var(--fgColor-accent);
         border-radius: 4px;
         transition: width 0.3s;
         min-width: 1px;
@@ -192,7 +186,7 @@ extraCss:
         background: var(--bgColor-muted);
     }
     .multi-player {
-        color: var(--lit);
+        color: var(--fgColor-accent);
         font-weight: 600;
     }
 
@@ -208,7 +202,7 @@ extraCss:
     }
     #date-filter:focus {
         outline: none;
-        border-color: var(--lit);
+        border-color: var(--fgColor-accent);
     }
 
     /* These are spans, which ignore width and height unless they're blocks. */

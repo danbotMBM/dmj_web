@@ -23,18 +23,16 @@ extraCss:
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
             </button>
-            <a href="/games/" title="Back to danbot lab" aria-label="Exit to danbot lab">Exit</a>
+            <a href="/games/">To danbotlab</a>
         </div>
     </div>
 
     <div id="status-bar">
         <div class="strikes">
             <div class="strike-lamps" role="img" aria-label="No strikes yet. Three and you're out."><span class="lamp"></span><span class="lamp"></span><span class="lamp"></span></div>
-            <p class="strike-note">3 strikes and you're out</p>
         </div>
         <div class="score">
-            <span id="score-display">0</span>
-            <span class="score-label">points</span>
+            <span id="score-display" role="img" aria-label="Score: 0">0</span>
         </div>
     </div>
 
@@ -58,7 +56,6 @@ extraCss:
                 <p class="question-meta"><span id="question-category"></span> <span id="question-points"></span></p>
                 <div class="strikes">
                     <div class="strike-lamps" role="img"><span class="lamp"></span><span class="lamp"></span><span class="lamp"></span></div>
-                    <p class="strike-note"></p>
                 </div>
             </div>
             <p id="question-text"></p>

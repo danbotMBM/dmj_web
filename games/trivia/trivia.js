@@ -395,7 +395,6 @@ function saveState() {
 }
 
 const MAX_STRIKES = 3;
-const STRIKE_NOTES = ["3 strikes and you're out", "2 strikes left", "1 strike left", "You're out"];
 
 // The lamps appear twice (above the board and on the question screen), so
 // update every set. `justStruck` pops the lamp that has only now come on.
@@ -408,13 +407,12 @@ function renderStrikes(justStruck) {
             lamp.classList.toggle("is-new", justStruck === true && i === n - 1);
         });
     }
-    for (const note of document.querySelectorAll(".strike-note")) {
-        note.textContent = STRIKE_NOTES[n];
-    }
 }
 
 function renderScore() {
-    document.getElementById("score-display").textContent = state.score;
+    const el = document.getElementById("score-display");
+    el.textContent = state.score;
+    el.setAttribute("aria-label", "Score: " + state.score);
 }
 
 // "2026-12-19" -> "Saturday, December 19"
@@ -471,43 +469,120 @@ function renderGrid() {
     }
 }
 
+// Keeps the question screen inside the part of the window you can see. iOS lays
+// the keyboard over the page without resizing it, so the visible area has to be
+// read from visualViewport. The clue then shrinks until all of it fits.
+function fitQuestion() {
+    if (document.getElementById("question-overlay").classList.contains("hidden")) return;
+    const screen = document.querySelector(".question-screen");
+    const vv = window.visualViewport;
+    if (vv && vv.scale > 1.01) return; // pinch-zoomed: leave the layout alone
+    const height = vv ? vv.height : window.innerHeight;
+    screen.style.height = height + "px";
+    screen.style.marginTop = (vv ? vv.offsetTop : 0) + "px";
+    screen.classList.toggle("is-tight", height < 460);
+
+    const text = document.getElementById("question-text");
+    text.style.fontSize = "";
+    if (document.getElementById("question-overlay").classList.contains("is-answered")) return;
+    let size = parseFloat(getComputedStyle(text).fontSize);
+    while (size > 15 && text.scrollHeight > text.clientHeight + 1) {
+        size -= 1;
+        text.style.fontSize = size + "px";
+    }
+}
+
+let boardScrollY = 0;
+
+// Swaps the question screen over to the result. `outcome` is "right", "wrong",
+// or null when the question never loaded.
+function showResult(outcome, title, detail) {
+    const overlay = document.getElementById("question-overlay");
+    overlay.classList.add("is-answered");
+    if (outcome) overlay.classList.add("is-" + outcome);
+    document.getElementById("answer-section").classList.add("hidden");
+    document.getElementById("result-section").classList.remove("hidden");
+    document.getElementById("result-text").textContent = title;
+    document.getElementById("result-answer").textContent = detail;
+    fitQuestion();
+}
+
+// Safari has no navigator.vibrate. Toggling one of its switch checkboxes gives
+// a small tap instead, on the iOS versions that allow it from a script.
+function iosTap() {
+    const label = document.createElement("label");
+    label.style.display = "none";
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.setAttribute("switch", "");
+    label.appendChild(toggle);
+    document.head.appendChild(label);
+    label.click();
+    label.remove();
+}
+
+// One light tap for a right answer, two buzzes for a wrong one.
+function buzz(correct) {
+    if (navigator.vibrate) {
+        navigator.vibrate(correct ? 35 : [90, 90, 90]);
+    } else if ("switch" in HTMLInputElement.prototype) {
+        iosTap();
+        if (!correct) setTimeout(iosTap, 150);
+    }
+}
+
 async function openQuestion(id, cell) {
     if (state.gameOver) return;
 
-    try {
-        const resp = await fetch(API_BASE + "/trivia/question/" + id + dateQuery, {
-            headers: { "X-Player-ID": playerId },
-        });
-        if (!resp.ok) return;
-        currentQuestion = await resp.json();
-    } catch (e) {
-        console.error("Failed to fetch question:", e);
-        return;
-    }
-
-    document.getElementById("question-category").textContent = currentQuestion.category;
-    document.getElementById("question-points").textContent = currentQuestion.points + " points";
-    document.getElementById("question-text").textContent = currentQuestion.question;
+    const picked = gridData.questions.find(q => q.id === id);
+    const text = document.getElementById("question-text");
+    currentQuestion = null;
+    document.getElementById("question-category").textContent = picked.category;
+    document.getElementById("question-points").textContent = picked.points;
+    text.textContent = "";
 
     // Reset overlay state
     document.getElementById("answer-section").classList.remove("hidden");
     document.getElementById("result-section").classList.add("hidden");
-    document.getElementById("answer-input").value = "";
-
-    // Long clues step down a size so they still fit a phone with the keyboard up.
-    document.getElementById("question-text").classList.toggle("is-long", currentQuestion.question.length > 110);
+    const input = document.getElementById("answer-input");
+    input.value = "";
     renderStrikes();
 
-    // Grow the question out of the tile that was picked.
+    // Open the question out of the tile that was picked.
     const overlay = document.getElementById("question-overlay");
     const r = cell.getBoundingClientRect();
-    overlay.style.transformOrigin = (r.left + r.width / 2) + "px " + (r.top + r.height / 2) + "px";
-    overlay.classList.remove("hidden");
-    overlay.scrollTop = 0;
-    document.body.classList.add("question-open");
+    overlay.style.setProperty("--from-x", (r.left + r.width / 2) + "px");
+    overlay.style.setProperty("--from-y", (r.top + r.height / 2) + "px");
+    overlay.classList.remove("hidden", "is-answered", "is-right", "is-wrong");
 
-    // Focus input after overlay is visible
-    setTimeout(() => document.getElementById("answer-input").focus(), 50);
+    // Pin the board so the page can't scroll behind the question.
+    boardScrollY = window.scrollY;
+    document.body.style.top = -boardScrollY + "px";
+    document.body.classList.add("question-open");
+    fitQuestion();
+
+    // iOS only raises the keyboard for a focus() made during the tap itself, so
+    // this has to run before anything is awaited.
+    input.focus({ preventScroll: true });
+
+    const slow = setTimeout(() => { text.textContent = "Loading…"; }, 500);
+    try {
+        const resp = await fetch(API_BASE + "/trivia/question/" + id + dateQuery, {
+            headers: { "X-Player-ID": playerId },
+        });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        currentQuestion = await resp.json();
+        text.textContent = currentQuestion.question;
+        // Long clues start a size down.
+        text.classList.toggle("is-long", currentQuestion.question.length > 110);
+    } catch (e) {
+        console.error("Failed to fetch question:", e);
+        text.textContent = "";
+        showResult(null, "Couldn't load the question", "Check your connection and pick it again.");
+    } finally {
+        clearTimeout(slow);
+    }
+    fitQuestion();
 }
 
 let submitting = false;
@@ -550,28 +625,20 @@ async function submitAnswer() {
 
     saveState();
 
-    // Show result
-    document.getElementById("answer-section").classList.add("hidden");
-    document.getElementById("result-section").classList.remove("hidden");
-
-    const resultText = document.getElementById("result-text");
-    const resultAnswer = document.getElementById("result-answer");
-
-    if (result.correct) {
-        resultText.textContent = "Correct! +" + result.points;
-        renderStrikes();
-        resultText.style.color = "var(--right)";
-    } else {
-        resultText.textContent = "Strike " + state.strikes;
-        renderStrikes(true);
-        resultText.style.color = "var(--wrong)";
-    }
-    resultAnswer.textContent = "Answer: " + result.display;
+    renderStrikes(!result.correct);
+    showResult(
+        result.correct ? "right" : "wrong",
+        result.correct ? "Correct! +" + result.points : "Incorrect",
+        result.display,
+    );
+    buzz(result.correct);
 }
 
 function closeQuestionOverlay() {
     document.getElementById("question-overlay").classList.add("hidden");
     document.body.classList.remove("question-open");
+    document.body.style.top = "";
+    window.scrollTo(0, boardScrollY);
     currentQuestion = null;
     renderGrid();
     renderScore();
@@ -623,7 +690,7 @@ function showGameOver() {
     const maxScore = gridData.questions.reduce((sum, q) => sum + q.points, 0);
 
     document.getElementById("gameover-title").textContent =
-        state.strikes >= 3 ? "Three strikes, you're out" : "You cleared the board!";
+        state.strikes >= 3 ? "Game over" : "You cleared the board!";
     document.getElementById("gameover-score").textContent =
         "Score: " + state.score + " / " + maxScore;
     renderMiniBoard();
@@ -802,6 +869,12 @@ async function init() {
     }
 
     // Event listeners
+    window.addEventListener("resize", fitQuestion);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", fitQuestion);
+        window.visualViewport.addEventListener("scroll", fitQuestion);
+    }
+    document.fonts.ready.then(fitQuestion);
     document.getElementById("submit-btn").addEventListener("click", submitAnswer);
     document.getElementById("answer-input").addEventListener("keydown", (e) => {
         if (e.key === "Enter") submitAnswer();
