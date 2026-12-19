@@ -1,7 +1,7 @@
 // Re-runs a recorded match from its seed + the human's input log, exactly as
 // the server-side verifier will. The AI side is re-simulated, not replayed.
 import { createMatch, step, startRound, SIM_VERSION } from "./sim.js";
-import { TacticsAI } from "./ai.js";
+import { makeAI } from "./temperament.js";
 
 self.onmessage = (ev) => {
   const { mapId, seed, tactics, inputs, simVersion } = ev.data;
@@ -11,7 +11,7 @@ self.onmessage = (ev) => {
     return;
   }
   const s = createMatch(mapId, seed);
-  const ai = new TacticsAI(tactics, 1, seed);
+  const ai = makeAI(tactics, 1, seed);
   let i = 0;
   while (!s.over && i < inputs.length) {
     const [mx, my, aim, fire, mine] = inputs[i++];

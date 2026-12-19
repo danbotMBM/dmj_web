@@ -888,3 +888,6 @@ export class TacticsAI {
     return { mx, my, aim, fire, mine };
   }
 }
+
+// Shared skills for the temperament engine (temperament.js).
+export { search, cellOf, centre, traceShot, hitsSelf, hidden, octant, mineAt, CELL };

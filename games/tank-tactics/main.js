@@ -1,7 +1,9 @@
 // Tank Tactics: home screen, tank workshop, battles and replays.
 
 import { createMatch, step, startRound, bulletsOut, minesOut, shellsReady, angleDiff, T, TPS, MAPS, SIM_VERSION } from "./sim.js";
-import { TacticsAI, AI_LIMITS } from "./ai.js";
+import { AI_LIMITS } from "./ai.js";
+import { makeAI, isSpec, validateSpec } from "./temperament.js";
+import { SPECS } from "./specs.js";
 import { PRESETS, validate, readable, readableSetup } from "./tactics.js";
 import { Renderer } from "./render.js";
 import { api, PLAYER_ID } from "./api.js";
@@ -393,7 +395,8 @@ async function findOpponent(challenge = null) {
   try {
     const q = challenge ? `?opp=${encodeURIComponent(challenge)}` : game.opp ? `?not=${encodeURIComponent(game.opp.opp)}` : "";
     const o = await api(`/opponent${q}`);
-    o.t = validate(o.preset ? PRESETS[o.preset] : o.tactics).tactics;
+    // House tanks are temperament specs; player builds are still rule lists until the compiler moves over.
+    o.t = o.preset ? SPECS[o.preset] : validate(o.tactics).tactics;
     if (!o.t) throw new Error("That opponent's tank is broken. Try again.");
     game.opp = o;
     showVersus();
@@ -450,8 +453,7 @@ function beginMatch(mode) {
   game.s = createMatch(o.map, o.seed);
   game.log = [];
   game.replay = null;
-  const mine = mode === "tactics" ? validate(me.active.tactics).tactics : null;
-  game.ais = [mine ? new TacticsAI(mine, 0, o.seed) : null, new TacticsAI(o.t, 1, o.seed)];
+  game.ais = [mode === "tactics" ? makeAI(me.active.tactics, 0, o.seed) : null, makeAI(o.t, 1, o.seed)];
   game.names = [mode === "tactics" ? me.active.name : (me?.name || "You"), o.name];
   const owner = o.preset ? "House tank" : (o.owner || "");
   $("bar-opp-rate").textContent = [owner, o.winRate < 0 ? "new" : `${Math.round(o.winRate * 100)}% defense`].filter(Boolean).join(" · ");
@@ -602,14 +604,15 @@ async function watchReplay(id) {
   let g;
   try { g = await api(`/games/${id}`); } catch (e) { alertIn($("games-list"), e.message); return; }
   if (g.simVersion !== SIM_VERSION) { alertIn($("games-list"), "This battle was played on an older version of the game and can't be replayed."); return; }
-  const oppT = validate(g.oppTactics ?? PRESETS[g.opp.replace(/^p:/, "")]).tactics;
+  const oppP = g.oppTactics ?? SPECS[g.opp.replace(/^p:/, "")];
+  const oppT = isSpec(oppP) ? oppP : validate(oppP).tactics;
   const myT = g.mode === "tactics" ? validate(g.myTactics).tactics : null;
   if (!oppT || (g.mode === "tactics" && !myT) || (g.mode === "pilot" && !g.inputs)) { alertIn($("games-list"), "This battle can't be replayed."); return; }
   await enterBattleScreen();
   game.mode = "replay";
   game.opp = { opp: g.opp, map: g.map, seed: g.seed };
   game.s = createMatch(g.map, g.seed);
-  game.ais = [myT ? new TacticsAI(myT, 0, g.seed) : null, new TacticsAI(oppT, 1, g.seed)];
+  game.ais = [myT ? makeAI(myT, 0, g.seed) : null, makeAI(oppT, 1, g.seed)];
   game.replay = g.mode === "pilot" ? { inputs: g.inputs, i: 0 } : {};
   game.names = [g.myName, g.oppName];
   $("bar-opp-rate").textContent = "replay";
@@ -810,13 +813,17 @@ if (DEBUG) {
     const sel = $(selId);
     const opts = [`<option value="json">Paste JSON…</option>`];
     if (me?.active) opts.unshift(`<option value="active">My tank: ${esc(me.active.name)}</option>`);
-    sel.innerHTML = opts.concat(Object.entries(PRESETS).map(([k, t]) => `<option value="p:${k}">${esc(t.name || k)}</option>`)).join("");
+    sel.innerHTML = opts.concat(
+      Object.entries(SPECS).map(([k, t]) => `<option value="s:${k}">${esc(t.name)}</option>`),
+      Object.entries(PRESETS).map(([k, t]) => `<option value="p:${k}">${esc(t.name || k)} (old rules)</option>`),
+    ).join("");
     sel.onchange = () => { $(jsonId).hidden = sel.value !== "json"; };
   };
   const chosen = (selId, jsonId) => {
     const v = $(selId).value;
     if (v === "active") return { t: me.active.tactics, name: me.active.name };
-    if (v.startsWith("p:")) return { t: PRESETS[v.slice(2)], name: PRESETS[v.slice(2)].name || v.slice(2) };
+    if (v.startsWith("s:")) return { t: SPECS[v.slice(2)], name: SPECS[v.slice(2)].name };
+    if (v.startsWith("p:")) return { t: PRESETS[v.slice(2)], name: `${PRESETS[v.slice(2)].name || v.slice(2)} (old)` };
     const raw = JSON.parse($(jsonId).value); // throws on bad JSON
     const t = raw.tactics || raw;
     return { t, name: t.name || "Pasted" };
@@ -826,9 +833,8 @@ if (DEBUG) {
     const keepB = $("dbg-blue").value, keepR = $("dbg-red").value;
     pick("dbg-blue", "dbg-blue-json");
     pick("dbg-red", "dbg-red-json");
-    const ps = Object.keys(PRESETS);
-    $("dbg-blue").value = keepB || (me?.active ? "active" : `p:${ps[0]}`);
-    $("dbg-red").value = keepR || `p:${ps[1] || ps[0]}`;
+    $("dbg-blue").value = keepB || (me?.active ? "active" : "s:clever_wolf");
+    $("dbg-red").value = keepR || "s:rusher";
     $("dbg-blue").onchange(); $("dbg-red").onchange();
     if (!$("dbg-map").options.length) $("dbg-map").innerHTML = Object.entries(MAPS).map(([k, m]) => `<option value="${k}">${esc(m.name)}</option>`).join("");
     if (!$("dbg-seed").value) $("dbg-seed").value = String(Math.floor(Math.random() * 1e6));
@@ -839,7 +845,8 @@ if (DEBUG) {
     let a, b;
     try { a = chosen("dbg-blue", "dbg-blue-json"); b = chosen("dbg-red", "dbg-red-json"); }
     catch { $("dbg-msg").textContent = "That JSON doesn't parse."; return; }
-    const va = validate(a.t), vb = validate(b.t);
+    const check = (t) => (isSpec(t) ? { tactics: validateSpec(t).spec, errors: [] } : validate(t));
+    const va = check(a.t), vb = check(b.t);
     if (!va.tactics || !vb.tactics) { $("dbg-msg").textContent = [...va.errors, ...vb.errors].join(" ") || "Those tactics don't validate."; return; }
     const map = $("dbg-map").value, seed = (+$("dbg-seed").value >>> 0) || 1;
     await enterBattleScreen();
@@ -847,7 +854,7 @@ if (DEBUG) {
     game.mode = "replay";
     game.opp = { opp: "debug", map, seed };
     game.s = createMatch(map, seed);
-    game.ais = [new TacticsAI(va.tactics, 0, seed), new TacticsAI(vb.tactics, 1, seed)];
+    game.ais = [makeAI(a.t, 0, seed), makeAI(b.t, 1, seed)];
     game.replay = {};
     game.names = [a.name, b.name];
     $("bar-opp-rate").textContent = `debug · seed ${seed}`;

@@ -9,6 +9,7 @@
 import { T, TPS, stepBullet, lineOfSight, bulletsOut, shellsReady } from "./sim.js";
 import { AI_LIMITS } from "./ai.js";
 import { readable, readableSetup, condEn } from "./tactics.js";
+import { describeSpec, considerationEn, habitEn } from "./temperament.js";
 
 const SIDE = [
   { name: "Blue", ink: "#2f6fd6", soft: "rgba(61, 127, 224, 0.85)", pale: "rgba(61, 127, 224, 0.25)" },
@@ -121,6 +122,18 @@ function drawSense(c, s, i, tr, col) {
 }
 
 function drawTag(c, s, t, ai, tr, it, col) {
+  if (ai.spec) {
+    const st = ai.spec.stances[tr.stance];
+    const parts = [st ? st.label : tr.kind];
+    if (tr.broken) parts.push("breaking point");
+    if (tr.move?.src === "reflex") parts.push("dodging");
+    else if (tr.move?.src === "habit") parts.push(tr.move.why);
+    label(c, t.x, t.y - 0.95, parts.join(" · "), col.ink, 0.3, true);
+    const a = tr.aim;
+    if (a?.chosen) label(c, t.x, t.y + 0.95, `${a.chosen} ${a.cands[0].p.toFixed(2)}/${a.need.toFixed(2)}${a.fire ? " fire" : a.veto ? " vetoed" : " hold"}`, col.ink, 0.24);
+    if (tr.mines?.mine) label(c, t.x, t.y + 1.3, "mine", col.ink, 0.24);
+    return;
+  }
   const parts = [`#${tr.chosen + 1}`];
   if (tr.mode !== "default") parts.push(tr.mode);
   if (tr.fallback) parts.push("fallback");
@@ -200,11 +213,11 @@ export class DebugPanel {
   attach(ais, names) {
     this.ais = ais;
     this.names = names;
-    this.text = ais.map((ai) => ai && {
+    this.text = ais.map((ai) => ai && (ai.spec ? { spec: describeSpec(ai.spec) } : {
       rules: readable(ai.t),
       setup: readableSetup(ai.t),
       conds: ai.t.rules.map((r) => r.when.map(condEn)),
-    });
+    }));
     if (!ais[this.tab]) this.tab = ais[0] ? 0 : 1;
     this.tabs.innerHTML = ais.map((ai, i) => ai
       ? `<button type="button" role="tab" data-tab="${i}" class="tt-dbg-tab tt-dbg-${i}">${esc(names[i])}</button>` : "").join("");
@@ -232,6 +245,7 @@ export class DebugPanel {
   render(s, ai, tr) {
     const tx = this.text[this.tab], me = this.tab;
     if (!tr) return `<p class="tt-dim">Waiting for its first decision…</p>`;
+    if (ai.spec) return this.renderSpec(s, ai, tr, tx);
     const self = s.tanks[me];
     const status = [
       `<b>${tr.mode}</b> mode${tr.modeSince > -Infinity ? ` for ${secs(s.tick - tr.modeSince)}` : ""}`,
@@ -285,6 +299,46 @@ export class DebugPanel {
   }
 }
 
+// Temperament tanks: stance scores, each channel's call, traits and habits.
+DebugPanel.prototype.renderSpec = function (s, ai, tr, tx) {
+  const sp = ai.spec, me = this.tab, held = s.tick - tr.stanceSince;
+  const st = sp.stances[tr.stance];
+  const a = tr.aim || {}, m = tr.move || {};
+  const status = [
+    `<b>${esc(st ? st.label : tr.kind)}</b> (${tr.kind}) for ${secs(held)}${held < tr.minHold ? `, held at least ${secs(tr.minHold)}` : ""}${tr.broken ? ` <span class="tt-dbg-warn">breaking point</span>` : ""}`,
+    `<span class="tt-dim">${esc(tr.why)}</span>`,
+  ];
+  const chan = [
+    ["Move", `${m.src || "-"}: ${m.why || ""}${tr.keptRoute ? " (kept route)" : ""}`],
+    ["Aim", a.chosen ? `${a.chosen}, hit ${a.cands[0].p.toFixed(2)}${a.why ? ` (${a.why})` : ""}` : (a.why || "no shot")],
+    ["Fire", a.chosen ? `${a.fire ? "fire" : "hold"}: need ${a.need.toFixed(2)}, ${a.out}/${T.bulletCap} out${a.veto ? `, ${a.veto}` : ""}` : "-"],
+    ["Mines", tr.mines?.mine ? tr.mines.why : "idle"],
+  ];
+  if (tr.habits?.length) chan.push(["Habits", tr.habits.map((i) => sp.habits[i].label).join(", ")]);
+  const cands = (a.cands || []).map((c) => `<span class="tt-dbg-cond ${c.kind === a.chosen ? "tt-dbg-yes" : "tt-dbg-na"}">${c.kind} ${c.p.toFixed(2)} → ${c.v.toFixed(2)}</span>`).join("");
+  const rd = tr.readings || {};
+  const stances = sp.stances.map((x, i) => {
+    const sc = tr.scores[i];
+    const active = i === tr.stance;
+    const cls = active ? "tt-dbg-active" : sc.forbidden ? "tt-dbg-skip" : sc.score > 0 ? "tt-dbg-set" : "tt-dbg-fail";
+    const cons = x.when.map((c, k) => {
+      const v = sc.cons[k];
+      const raw = rd[c.reading];
+      return `<span class="tt-dbg-cond ${v > 0 ? "tt-dbg-yes" : "tt-dbg-no"}" title="reading ${raw === undefined ? "?" : fmt(raw)}">${esc(considerationEn(c))} = ${v === undefined ? "?" : v.toFixed(2)}</span>`;
+    }).join("");
+    return `<li class="${cls}"><div class="tt-dbg-rule-head"><b>${esc(x.label)}</b><span class="tt-dbg-why">${x.kind} · rank ${x.rank} · ${sc.forbidden ? "forbidden" : `score ${sc.score.toFixed(2)}`}</span></div>
+      <div class="tt-dbg-conds">${cons || `<span class="tt-dbg-cond tt-dbg-na">always ${x.weight}</span>`}</div></li>`;
+  }).join("");
+  const habits = sp.habits.map((h, i) => `<p class="${tr.habits?.includes(i) ? "tt-dbg-do" : "tt-dim"}">${esc(habitEn(h))}</p>`).join("");
+  return `
+    <div class="tt-dbg-status">${status.map((x) => `<p>${x}</p>`).join("")}</div>
+    <canvas class="tt-dbg-strip" width="360" height="${Math.max(24, sp.stances.length * 8 + 4)}" title="Stance over this round"></canvas>
+    <div class="tt-dbg-grid">${chan.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join("")}</div>
+    ${cands ? `<div class="tt-dbg-conds">${cands}</div>` : ""}
+    <ol class="tt-dbg-rules">${stances}
+      <li class="tt-dbg-setup">${tx.spec.map((l) => `<p>${esc(l)}</p>`).join("")}${habits}</li></ol>`;
+};
+
 // What the active rule's actions actually produced this decision.
 function fragText(tr) {
   const one = (f, label) => {
@@ -303,7 +357,7 @@ function fragText(tr) {
 
 // A step chart of the chosen rule over this round: one row per rule.
 function drawRuleLog(cv, ai, s) {
-  const c = cv.getContext("2d"), W = cv.width, H = cv.height, n = ai.t.rules.length;
+  const c = cv.getContext("2d"), W = cv.width, H = cv.height, n = ai.spec ? ai.spec.stances.length : ai.t.rules.length;
   const span = Math.max(s.tick, 60 * TPS * 0.25);
   const row = (H - 4) / n;
   c.clearRect(0, 0, W, H);
@@ -311,9 +365,10 @@ function drawRuleLog(cv, ai, s) {
   for (let r = 0; r < n; r += 2) c.fillRect(0, 2 + r * row, W, row);
   const col = SIDE[ai.me].ink;
   c.fillStyle = col;
-  const log = ai.ruleLog;
+  const log = ai.spec ? ai.stanceLog : ai.ruleLog;
   for (let k = 0; k < log.length; k++) {
     const [t, r] = log[k];
+    if (r < 0) continue;
     const t2 = k + 1 < log.length ? log[k + 1][0] : s.tick;
     const x = (t / span) * W, w = Math.max(1, ((t2 - t) / span) * W);
     c.fillRect(x, 2 + r * row, w, Math.max(2, row - 1));

@@ -5,7 +5,8 @@
 // per-tick input format, whether a human or a Tactics produced it:
 //   { mx: -1|0|1, my: -1|0|1, aim: radians, fire: bool, mine: bool }
 
-export const SIM_VERSION = "0.3.0";
+// 0.4.0: house tanks run the temperament engine, so older replays against them would not match.
+export const SIM_VERSION = "0.4.0";
 export const TPS = 60;
 
 export const T = {
