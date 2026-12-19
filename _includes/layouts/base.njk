@@ -46,6 +46,7 @@
     <link rel="stylesheet" href="{{ '/gitlab_md.css' | v }}">
     <link rel="stylesheet" href="{{ '/mainStyle.css' | v }}">
     <link rel="stylesheet" href="{{ '/header.css' | v }}">
+    <link rel="stylesheet" href="{{ '/feedback.css' | v }}">
     {%- for href in extraCss %}
     <link rel="stylesheet" href="{{ href | v }}">
     {%- endfor %}
@@ -59,6 +60,7 @@
     <script {% if s.module %}type="module" {% endif %}src="{{ s.src | v }}"></script>
     {%- endfor %}
     {% block scripts %}{% endblock %}
+    <script type="module" src="{{ '/feedback.js' | v }}"></script>
     <script type="module" src="{{ '/analytics.js' | v }}"></script>
 </body>
 

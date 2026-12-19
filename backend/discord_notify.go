@@ -14,7 +14,6 @@ import (
 
 const (
 	defaultDiscordWebhookFile = "discord_webhook.txt"
-	joinNotifyCooldown        = 10 * time.Minute
 	discordMaxContent         = 2000
 )
 
@@ -51,119 +50,6 @@ func discordWebhookURL() (string, error) {
 		discordURL = url
 	})
 	return discordURL, discordLoadErr
-}
-
-type rosterEntry struct {
-	Name       string
-	IsCPU      bool
-	Difficulty string
-	Seated     bool
-}
-
-var (
-	joinNotifyMu   sync.Mutex
-	joinNotifyLast = map[string]time.Time{}
-)
-
-// notifyPlayerJoined posts to a Discord webhook that joinerName took a seat.
-// Throttled per playerID. Fire-and-forget: never blocks gameplay.
-func notifyPlayerJoined(joinerID, joinerName string, others []rosterEntry) {
-	joinNotifyMu.Lock()
-	if last, ok := joinNotifyLast[joinerID]; ok && time.Since(last) < joinNotifyCooldown {
-		joinNotifyMu.Unlock()
-		return
-	}
-	joinNotifyLast[joinerID] = time.Now()
-	joinNotifyMu.Unlock()
-
-	content := buildJoinMessage(joinerName, others)
-
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				fmt.Fprintf(os.Stderr, "notifyPlayerJoined panic: %v\n", r)
-			}
-		}()
-		if err := postDiscord(content); err != nil {
-			fmt.Fprintf(os.Stderr, "discord notify error: %v\n", err)
-		}
-	}()
-}
-
-func buildJoinMessage(joinerName string, others []rosterEntry) string {
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "**%s** joined Texas Tile Tussle.\n\n", joinerName)
-	if len(others) == 0 {
-		sb.WriteString("They're the only one at the table right now.\n")
-	} else {
-		fmt.Fprintf(&sb, "Players at the table now (%d):\n", len(others))
-		for _, r := range others {
-			label := r.Name
-			if label == "" {
-				label = "(unnamed)"
-			}
-			where := "seated"
-			if !r.Seated {
-				where = "queued"
-			}
-			if r.IsCPU {
-				diff := r.Difficulty
-				if diff == "" {
-					diff = "bot"
-				}
-				fmt.Fprintf(&sb, "• %s (%s, CPU %s)\n", label, where, diff)
-			} else {
-				fmt.Fprintf(&sb, "• %s (%s)\n", label, where)
-			}
-		}
-	}
-	sb.WriteString("\n<https://danbotlab/games/holdem/>")
-
-	msg := sb.String()
-	if len(msg) > discordMaxContent {
-		msg = msg[:discordMaxContent-1] + "…"
-	}
-	return msg
-}
-
-// notifyBoardCompleted posts to Discord that a player finished The Daily Board.
-// Fire-and-forget: called once per player per board (on first completion), never blocks.
-func notifyBoardCompleted(date, name string, score, maxScore, rank, totalPlayers int) {
-	content := buildBoardCompleteMessage(date, name, score, maxScore, rank, totalPlayers)
-
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				fmt.Fprintf(os.Stderr, "notifyBoardCompleted panic: %v\n", r)
-			}
-		}()
-		if err := postDiscordAs("The Daily Board", content); err != nil {
-			fmt.Fprintf(os.Stderr, "discord notify error: %v\n", err)
-		}
-	}()
-}
-
-func buildBoardCompleteMessage(date, name string, score, maxScore, rank, totalPlayers int) string {
-	if name == "" {
-		name = "Anonymous"
-	}
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "**%s** completed The Daily Board (%s).\n", name, date)
-	fmt.Fprintf(&sb, "Score: %d / %d\n", score, maxScore)
-	if totalPlayers > 0 {
-		fmt.Fprintf(&sb, "Rank: %d of %d\n", rank, totalPlayers)
-	}
-	sb.WriteString("\n<https://danbotlab/games/trivia/>")
-
-	msg := sb.String()
-	if len(msg) > discordMaxContent {
-		msg = msg[:discordMaxContent-1] + "…"
-	}
-	return msg
-}
-
-func postDiscord(content string) error {
-	return postDiscordAs("Texas Tile Tussle", content)
 }
 
 func postDiscordAs(username, content string) error {
