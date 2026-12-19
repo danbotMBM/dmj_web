@@ -168,39 +168,6 @@ func TestCleanTextStripsFormatting(t *testing.T) {
 	}
 }
 
-func TestBuildVisitMessage(t *testing.T) {
-	ua := "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
-	geo := &geoInfo{City: "Wellington", Region: "Wellington", Country: "New Zealand", ISP: "Spark NZ"}
-
-	msg := buildVisitMessage("/blogs/ddns/", "https://news.ycombinator.com/", ua, "", "", geo)
-	for _, want := range []string{
-		"**New visitor** on `/blogs/ddns/`",
-		"Location: Wellington, Wellington, New Zealand (Spark NZ)",
-		"Device: iPhone / Safari",
-		"Came from: <https://news.ycombinator.com/>",
-	} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("missing %q in:\n%s", want, msg)
-		}
-	}
-
-	named := buildVisitMessage("/games/holdem/", "", ua, "Dan", "holdem", geo)
-	if !strings.Contains(named, "**Dan** is on `/games/holdem/`") {
-		t.Errorf("expected the known name in the header:\n%s", named)
-	}
-	if !strings.Contains(named, "Known from: holdem") {
-		t.Errorf("expected the name source:\n%s", named)
-	}
-
-	direct := buildVisitMessage("/", "", ua, "", "", nil)
-	if !strings.Contains(direct, "Came from: direct") {
-		t.Errorf("expected direct-visit wording:\n%s", direct)
-	}
-	if !strings.Contains(direct, "unknown location") {
-		t.Errorf("expected unknown-location fallback:\n%s", direct)
-	}
-}
-
 func TestResolveVisitorName(t *testing.T) {
 	setupPageDB(t)
 

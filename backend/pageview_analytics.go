@@ -15,13 +15,6 @@ import (
 )
 
 const (
-	// One Discord ping per visitor session, further throttled per IP so a
-	// visitor who clears sessionStorage can't turn the webhook into a firehose.
-	visitNotifyCooldown = 30 * time.Minute
-	// Hard ceiling on visit pings per hour. The pageview endpoint is public and
-	// unauthenticated, so without this a scripted client could use it to spam
-	// the Discord channel.
-	visitNotifyHourlyCap = 30
 	// Per-IP write budget for the public pageview endpoints.
 	pageWriteWindow = time.Minute
 	pageWriteMax    = 60
@@ -257,7 +250,6 @@ func handlePageView(w http.ResponseWriter, r *http.Request) {
 
 	if !bot {
 		warmGeoCache([]string{ip})
-		notifyVisit(body.SessionID, ip, path, referrer, ua, playerID)
 	}
 
 	w.WriteHeader(http.StatusOK)
@@ -310,77 +302,6 @@ func handlePageViewEnd(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-// --- live visit notification ---
-
-var (
-	visitNotifyMu     sync.Mutex
-	visitNotifiedSess = map[string]time.Time{}
-	visitNotifiedIP   = map[string]time.Time{}
-	visitNotifyHour   time.Time
-	visitNotifyCount  int
-)
-
-// visitNotifyAllowed reports whether this session/IP earns a Discord ping right
-// now, and records the decision.
-func visitNotifyAllowed(sessionID, ip string) bool {
-	visitNotifyMu.Lock()
-	defer visitNotifyMu.Unlock()
-	now := time.Now()
-
-	if now.Sub(visitNotifyHour) > time.Hour {
-		visitNotifyHour = now
-		visitNotifyCount = 0
-		for k, t := range visitNotifiedSess {
-			if now.Sub(t) > visitNotifyCooldown {
-				delete(visitNotifiedSess, k)
-			}
-		}
-		for k, t := range visitNotifiedIP {
-			if now.Sub(t) > visitNotifyCooldown {
-				delete(visitNotifiedIP, k)
-			}
-		}
-	}
-	if visitNotifyCount >= visitNotifyHourlyCap {
-		return false
-	}
-	if t, ok := visitNotifiedSess[sessionID]; ok && now.Sub(t) < visitNotifyCooldown {
-		return false
-	}
-	if t, ok := visitNotifiedIP[ip]; ok && now.Sub(t) < visitNotifyCooldown {
-		return false
-	}
-
-	visitNotifiedSess[sessionID] = now
-	visitNotifiedIP[ip] = now
-	visitNotifyCount++
-	return true
-}
-
-// notifyVisit posts a Discord message for the first page view of a session.
-// Fire-and-forget: it never blocks the request.
-func notifyVisit(sessionID, ip, path, referrer, ua, playerID string) {
-	if !visitNotifyAllowed(sessionID, ip) {
-		return
-	}
-
-	go func() {
-		defer func() {
-			if rec := recover(); rec != nil {
-				fmt.Fprintf(os.Stderr, "notifyVisit panic: %v\n", rec)
-			}
-		}()
-
-		// Cache-only lookup: the resolving call happens in warmGeoCache, off the
-		// request path. A first-ever visitor may show as unknown until then.
-		name, nameSource := resolveVisitorName(playerID)
-		msg := buildVisitMessage(path, referrer, ua, name, nameSource, lookupGeoCached([]string{ip})[ip])
-		if err := postDiscordAs("Site Visits", msg); err != nil {
-			fmt.Fprintf(os.Stderr, "visit notify error: %v\n", err)
-		}
-	}()
-}
-
 // resolveVisitorName finds the display name a visitor last chose in any game,
 // along with which game it came from. Names are read from the database rather
 // than taken from the request: a client-supplied name would let anyone put
@@ -407,47 +328,6 @@ func resolveVisitorName(playerID string) (name, source string) {
 	}
 
 	return "", ""
-}
-
-func buildVisitMessage(path, referrer, ua, name, nameSource string, geo *geoInfo) string {
-	location := "unknown location"
-	if geo != nil {
-		var parts []string
-		for _, p := range []string{geo.City, geo.Region, geo.Country} {
-			if p != "" {
-				parts = append(parts, p)
-			}
-		}
-		if len(parts) > 0 {
-			location = strings.Join(parts, ", ")
-		}
-		if geo.ISP != "" {
-			location += " (" + cleanText(geo.ISP, 60) + ")"
-		}
-	}
-
-	var sb strings.Builder
-	if name != "" {
-		fmt.Fprintf(&sb, "**%s** is on `%s`\n", name, path)
-		fmt.Fprintf(&sb, "Known from: %s\n", nameSource)
-	} else {
-		fmt.Fprintf(&sb, "**New visitor** on `%s`\n", path)
-	}
-	fmt.Fprintf(&sb, "Location: %s\n", location)
-	fmt.Fprintf(&sb, "Device: %s\n", describeDevice(ua))
-	if referrer != "" {
-		// Angle brackets keep Discord from unfurling a preview of someone
-		// else's site into the channel.
-		fmt.Fprintf(&sb, "Came from: <%s>\n", referrer)
-	} else {
-		sb.WriteString("Came from: direct\n")
-	}
-
-	msg := sb.String()
-	if len(msg) > discordMaxContent {
-		msg = msg[:discordMaxContent-1] + "…"
-	}
-	return msg
 }
 
 // --- daily report ---
@@ -518,12 +398,16 @@ func buildDailyReport(day time.Time) (string, error) {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "**Daily site report — %s**\n", label)
 
+	games := buildGamesReport(start, end)
+
 	if views == 0 {
 		sb.WriteString("\nNo human traffic recorded.\n")
+		sb.WriteString(games)
 		return sb.String(), nil
 	}
 
 	fmt.Fprintf(&sb, "%d views · %d sessions · %d unique visitors\n", views, sessions, visitors)
+	sb.WriteString(games)
 
 	stats := queryPageStats(from, to)
 

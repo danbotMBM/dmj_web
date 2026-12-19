@@ -103,6 +103,7 @@ func main() {
 	registerTankTacticsRoutes()
 	registerMetroRoutes()
 	registerAccountRoutes()
+	registerFeedbackRoutes()
 
 	port := os.Getenv("PORT")
 	if port == "" {

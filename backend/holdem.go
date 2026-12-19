@@ -1433,27 +1433,6 @@ func holdemJoin(w http.ResponseWriter, r *http.Request) {
 		p.LastSeen = time.Now()
 		table.seatPlayer(p)
 		recordHoldemEvent(id, name, "join", "", 0)
-
-		// Snapshot the full roster (including the joiner) while still holding
-		// the lock; notifyPlayerJoined goroutines the actual send.
-		var roster []rosterEntry
-		for _, op := range table.Players {
-			if op == nil {
-				continue
-			}
-			roster = append(roster, rosterEntry{
-				Name: op.Name, IsCPU: op.IsCPU, Difficulty: op.Difficulty, Seated: true,
-			})
-		}
-		for _, op := range table.Queue {
-			if op == nil {
-				continue
-			}
-			roster = append(roster, rosterEntry{
-				Name: op.Name, IsCPU: op.IsCPU, Difficulty: op.Difficulty, Seated: false,
-			})
-		}
-		notifyPlayerJoined(id, name, roster)
 	} else {
 		// Already at the table: update name and refresh heartbeat.
 		if body.Name != "" {

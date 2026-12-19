@@ -351,12 +351,6 @@ func recordAnswer(date, playerID, qid, ip string, correct bool, points, totalQue
 			// Resolve this connection's location now so the leaderboard, which reads
 			// the geo cache only, has it ready without an outbound call on that path.
 			warmGeoCache([]string{ip})
-
-			// Genuine first completion for this player+board — announce it to Discord.
-			var total, ahead int
-			analyticsDB.QueryRow(`SELECT COUNT(*) FROM trivia_scores WHERE trivia_date=?`, date).Scan(&total)
-			analyticsDB.QueryRow(`SELECT COUNT(*) FROM trivia_scores WHERE trivia_date=? AND score > ?`, date, score).Scan(&ahead)
-			notifyBoardCompleted(date, getPlayerName(playerID), score, maxScore, ahead+1, total)
 		}
 	}
 }

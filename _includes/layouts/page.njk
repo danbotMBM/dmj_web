@@ -4,5 +4,10 @@ layout: layouts/base.njk
 <main class="page">
     <article class="markdown-body">
         {{ content | safe }}
+        {%- if page.url.startsWith("/blogs/") and page.url != "/blogs/" %}
+        <section class="fb-section" data-feedback-form>
+            <h2>Feedback</h2>
+        </section>
+        {%- endif %}
     </article>
 </main>

@@ -34,3 +34,6 @@ Making this site allows me to catalog and share my explorations into all these d
 ## External links
 * [github](https://github.com/danbotMBM/)
 * [substack](https://substack.com/@danbotjo)
+
+## Feedback
+<section data-feedback-form style="max-width: 640px"></section>
