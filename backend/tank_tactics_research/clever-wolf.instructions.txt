@@ -1,0 +1,33 @@
+Whenever we can see the enemy directly, shoot at where they are heading rather than where they are. A leading shot catches a moving tank, while a straight shot only ever hits a tank that has stopped. Fire as soon as the line is clear and don't wait for a perfect moment, because the enemy is looking for the same shot at us and the tank that fires first usually wins. If they are standing still, a straight shot is fine.
+
+Remember what happened in earlier rounds of this match. If we lost the last round while attacking, play more carefully this round. If we lost it while hiding or waiting, attack this round instead.
+
+When both our mines are out and the enemy goes near the older one, set it off, but only if we are well clear of the blast ourselves, because our own mine's blast kills us too.
+
+Fight at medium range. Keep about 7 tiles between us and the enemy: close enough to hit them with leading shots, far enough to have time to dodge what they send back. If they come closer than 4 tiles, back off while firing; if they drift further than 10 tiles away, close in again.
+
+When the enemy is hiding behind a wall, don't walk into their line of fire. Peek out from cover, take a shot if it is clear, and duck back again. Repeat until we land a hit or they come out, and use bank shots on them between peeks.
+
+If a shell is about to hit us, dodge, and put that rule above every other rule including shooting. Firing makes our tank stop dead for a moment from the recoil, so firing while a shell is closing in on us is exactly how tanks die. Dodge first and shoot once we are safe. When two shells come at once, dodge the one that arrives first and keep moving, because a moving tank is much harder to hit than one that stops to think. After dodging, carry on with whatever we were doing before rather than freezing in place.
+
+The personality I want is a trickster: hard to read, mixing flanks and feints, laying traps with mines and baiting the enemy into bad positions.
+
+Don't sit in corners or pressed up against walls in the open, because corners leave no room to dodge and bank shots come at you from two directions there. If we end up pinned in a corner, slide out along the wall toward open space while firing at the enemy. Always keep some open ground on at least two sides of us so we have somewhere to dodge to.
+
+If the enemy rushes at us and we have a mine available, drop a mine right where we are and back away from it. A tank that chases us drives straight into the blast. Don't drop mines when the enemy isn't chasing, because a mine they can see coming is easy to avoid and can be shot.
+
+After we dodge or shoot down an incoming shell, go straight back on the attack. Don't freeze, don't retreat and don't go looking for cover: the moment the danger has passed, resume charging the enemy and shooting at them. Momentum is what wins rounds.
+
+Mines are best in the gaps between walls where the enemy has to drive through. When the enemy is far away, more than 10 tiles, and we have a mine available, put one in the gap between us, then fight on our side of it.
+
+Respect the recoil. Every shot we fire roots our tank in place for a fraction of a second, and our gun can only fire once every fifth of a second. So never fire an attacking shot while an enemy shell is heading our way, unless that shot is the one that knocks the incoming shell out of the air. When we are in danger we move; when we are safe we shoot. A tank that trades shots while standing still against a dodging tank will lose almost every time.
+
+When there is no direct line to the enemy but a shot off a wall would reach them, take the bank shot. Bank shots are how you kill tanks that hide behind cover, and most players never see them coming. Only take the bank shot when the bounce actually reaches them, never just spray at walls, and keep moving while you do so that we aren't a sitting target if they peek out. If we have a direct shot, always prefer it over a bank shot.
+
+Play to the score. If we are winning the match, play safer this round: shoot down shells, keep cover between us, and only take clean shots. If we are losing, take risks and attack, because only a round win helps us.
+
+The personality I want is a precise duelist: patient at range, dodging everything, firing only good shots, and finishing the enemy the moment they make a mistake.
+
+At close range, within about 4 tiles, stop leading and shoot straight at them. There isn't time for them to move out of the way, and at that distance the first tank to fire almost always wins. Keep firing until they are gone, and keep moving sideways while doing it so their reply misses.
+
+Our basic plan is pressure. When nothing else is happening, drive toward the enemy. Tanks that sit back give their opponent time to line up bank shots and lay mines, while a tank that keeps closing the distance forces mistakes. Charge, shoot, and keep charging; only stop charging to dodge or to shoot down an incoming shell.
