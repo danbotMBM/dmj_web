@@ -70,12 +70,12 @@ func TestComputePlayForWord(t *testing.T) {
 // pending), and finalizing scores the kept words and conserves chips.
 func TestShowdownSubmitFlow(t *testing.T) {
 	tbl := &Table{Phase: phaseBetRiver, Acting: -1}
-	human := &Player{ID: "h", Name: "Human", Chips: 980, InHand: true, Hole: tiles("C", "A", "T")}
+	human := &Player{ID: "h", Name: "Human", Chips: 980, InHand: true, Hole: tiles("C", "A", "T", "L")}
 	cpu := &Player{ID: "c", Name: "Bot", Chips: 980, InHand: true,
-		IsCPU: true, Difficulty: cpuHigh, Hole: tiles("D", "O", "G")}
+		IsCPU: true, Difficulty: cpuHigh, Hole: tiles("D", "O", "G", "U")}
 	tbl.Players[0] = human
 	tbl.Players[1] = cpu
-	tbl.Community = tiles("S", "E", "R", "N", "I", "P", "L")
+	tbl.Community = tiles("S", "E", "R", "N", "I", "P")
 	tbl.Pot = 40
 	want := totalChips(tbl)
 
@@ -116,8 +116,8 @@ func TestShowdownSubmitFlow(t *testing.T) {
 // a tie replaces the stored word.
 func TestSubmitKeepsHighest(t *testing.T) {
 	table = &Table{Phase: phaseBetRiver, Acting: -1}
-	table.Players[0] = &Player{ID: "h", Name: "H", Chips: 1000, InHand: true, Hole: tiles("C", "A", "T")}
-	table.Community = tiles("S", "E", "R", "N", "I", "P", "L")
+	table.Players[0] = &Player{ID: "h", Name: "H", Chips: 1000, InHand: true, Hole: tiles("C", "A", "T", "L")}
+	table.Community = tiles("S", "E", "R", "N", "I", "P")
 
 	submit := func(word string) (int, map[string]any) {
 		body, _ := json.Marshal(map[string]string{"word": word})
@@ -156,9 +156,9 @@ func TestCPUWordScalesWithDifficulty(t *testing.T) {
 	avg := func(diff string) float64 {
 		tbl := &Table{Phase: phaseBetRiver, Acting: -1}
 		p := &Player{ID: "x", Difficulty: diff, InHand: true,
-			Hole: tiles("Q", "U", "A")}
+			Hole: tiles("Q", "U", "A", "I")}
 		tbl.Players[0] = p
-		tbl.Community = tiles("R", "T", "Z", "E", "S", "I", "N")
+		tbl.Community = tiles("R", "T", "Z", "E", "S", "N")
 
 		const trials = 400
 		total := 0

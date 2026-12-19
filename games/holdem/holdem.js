@@ -1,902 +1,633 @@
+// Texas Tile Tussle table.
+//
+// Every tile and chip is one object on screen that is only ever in one place.
+// The server owns the game; sync() compares each polled state with the pieces on
+// the table and moves the difference, and place() gives every piece a position.
 import { API_BASE } from "/utils.js";
 
-const ID_KEY = "dmj-player-id";
-const NAME_KEY = "dmj-holdem-name";
+const $ = s => document.querySelector(s);
+const stage = $("#stage");
+const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const sum = chips => chips.reduce((n, c) => n + c.v, 0);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const store = {
+    get(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
 
-// --- identity ---------------------------------------------------------------
-let playerId = localStorage.getItem(ID_KEY);
+/* ---------- pieces: moved by springs, with shadows that fall away from the light ---------- */
+const pieces = new Set();
+function piece(kind, at, data) {
+    const el = document.createElement("div");
+    const p = { el, kind, ...data, x: at.x, y: at.y, s: .3, r: rnd(-40, 40), vx: 0, vy: 0, tx: at.x, ty: at.y, ts: .5, tr: 0, z: 1, until: 0, base: kind === "tile" ? 60 : 52, jit: rnd(-1, 1) };
+    el.className = `pc ${kind}`;
+    if (kind === "tile") el.innerHTML = `<div class="sh"></div><div class="in"><b></b><u></u></div>`;
+    else { el.classList.add("c" + p.v); el.innerHTML = `<div class="sh"></div><b>${p.v}</b>`; }
+    p.shadow = el.firstChild;
+    el._p = p;
+    $("#pieces").append(el);
+    pieces.add(p);
+    return p;
+}
+function to(p, x, y, size, z, rot = 0, delay = 0) {
+    if (p.tx !== x || p.ty !== y) p.until = Math.max(p.until, performance.now() + delay);
+    Object.assign(p, { tx: x, ty: y, ts: size / p.base, z, tr: rot, awake: true });
+}
+let last = performance.now();
+function frame(now) {
+    const dt = Math.min(.033, (now - last) / 1000) / 2;
+    last = now;
+    for (const p of pieces) {
+        if (!p.awake || (now < p.until && !still)) continue;
+        if (still) Object.assign(p, { x: p.tx, y: p.ty, s: p.ts, r: p.tr, vx: 0, vy: 0 });
+        else for (let i = 0; i < 2; i++) {
+            const k = p.drag ? 900 : 150, c = p.drag ? 58 : 23;
+            p.vx += ((p.tx - p.x) * k - p.vx * c) * dt;
+            p.vy += ((p.ty - p.y) * k - p.vy * c) * dt;
+            p.x += p.vx * dt; p.y += p.vy * dt;
+            p.s += (p.ts - p.s) * 10 * dt; p.r += (p.tr - p.r) * 10 * dt;
+        }
+        const d = Math.hypot(p.tx - p.x, p.ty - p.y), v = Math.hypot(p.vx, p.vy);
+        const lift = p.drag ? 1 : Math.min(1, d / 90) * (p.kind === "tile" ? 1 : .35);
+        if (d < .3 && v < 3 && Math.abs(p.s - p.ts) < .004 && Math.abs(p.r - p.tr) < .2) {
+            Object.assign(p, { x: p.tx, y: p.ty, s: p.ts, r: p.tr, awake: !!p.drag });
+            if (p.retire) { p.el.remove(); pieces.delete(p); continue; }
+        }
+        if (p.flying && d < 6) { p.flying = false; knock(p.kind); }
+        if (d > 40) p.flying = true;
+        p.el.style.transform = `translate3d(${p.x - p.base / 2}px,${p.y - p.base / 2}px,0) rotate(${p.r}deg) scale(${p.s * (1 + lift * .16)})`;
+        p.el.style.zIndex = p.z + (lift > .1 ? 1000 : 0);
+        const h = 5 + lift * 26;
+        p.shadow.style.transform = `translate(${(p.x / W - .5) * h}px,${3 + Math.max(.1, p.y / H) * h}px)`;
+        p.shadow.style.opacity = .45 - lift * .2;
+    }
+    requestAnimationFrame(frame);
+}
+
+/* ---------- sound ---------- */
+let audio, muted = store.get("dmj-holdem-muted") === "1", lastKnock = 0;
+addEventListener("pointerdown", () => {
+    try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* no audio */ }
+}, { capture: true });
+function blip(freq, dur, gain, type = "sine") {
+    if (!audio || muted) return;
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    o.frequency.exponentialRampToValueAtTime(freq * .7, t + dur);
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g).connect(audio.destination);
+    o.start(); o.stop(t + dur);
+}
+function knock(kind) {
+    const now = performance.now();
+    if (now - lastKnock < 35) return;
+    lastKnock = now;
+    if (kind === "tile") blip(rnd(330, 430), .05, .16, "triangle"); else blip(rnd(2300, 2900), .05, .05);
+}
+
+/* ---------- what's on the table ---------- */
+let st = null;                  // latest server state
+const people = new Map();       // player key -> { chips, bet, hole }
+let pot = [], comm = [];
+let pile = [], rack = [], sheet = []; // yours: chips pushed but not yet bet, tiles in your word, words found
+let handSeq = null, hidCheck = null;
+let words = new Set();
+const points = {};
+
+const mySeat = () => st?.seats?.find(s => s.isYou);
+const mine = () => people.get(mySeat()?.key) || { chips: [], bet: [], hole: [] };
+const score = w => [...w].reduce((n, c) => n + (points[c] || 0), 0);
+const rackWord = () => rack.map(t => t.letter).join("");
+const canSpell = () => !!st?.canSubmitWord;
+const myTurn = () => !!st?.yourTurn && !sending;
+const lastCall = () => !!st?.submitOpen && !st.wordDone;
+const between = () => ["WAITING", "READY", "SHOWDOWN"].includes(st?.phase);
+const shortName = s => s.name.replace(/ \((easy|med|hard)\)$/, "");
+
+/* ---------- chips ---------- */
+const mint = (v, at = L.bank) => piece("chip", at, { v });
+function toBank(chips) { for (const c of chips) { c.retire = true; to(c, L.bank.x, L.bank.y, 20, 5); } }
+// A comfortable mix of chips worth `amount`, fresh from the bank.
+function fresh(amount) {
+    const ones = amount % 5 + (amount >= 15 ? 5 : 0) + (amount >= 40 ? 5 : 0);
+    const fives = (amount - ones) / 5, big = Math.max(0, Math.floor((fives - 4) / 5));
+    return [[25, big], [5, fives - big * 5], [1, ones]].flatMap(([v, n]) => Array.from({ length: n }, () => mint(v)));
+}
+function breakChip(from, c) {
+    from.splice(from.indexOf(c), 1);
+    toBank([c]);
+    for (const v of c.v === 25 ? [5, 5, 5, 5, 1, 1, 1, 1, 1] : [1, 1, 1, 1, 1]) from.push(mint(v));
+}
+// Take an exact amount from a pile, getting change at the bank if needed.
+function take(from, amount) {
+    const out = [];
+    while (amount > 0 && from.length) {
+        const c = [...from].sort((a, b) => b.v - a.v).find(c => c.v <= amount);
+        if (c) { from.splice(from.indexOf(c), 1); out.push(c); amount -= c.v; }
+        else breakChip(from, [...from].sort((a, b) => a.v - b.v)[0]);
+    }
+    return out;
+}
+// Trade a heap of small chips for bigger ones of the same total.
+function tradeUp(heap) {
+    for (const [v, up] of [[1, 5], [5, 25]]) {
+        while (heap.filter(c => c.v === v).length >= 15) {
+            const five = heap.filter(c => c.v === v).slice(-5);
+            for (const c of five) heap.splice(heap.indexOf(c), 1);
+            toBank(five);
+            heap.push(mint(up));
+        }
+    }
+}
+
+// Move chips until every pile matches the server: stack to bet, bet to pot, pot
+// to winner. Only money that appears or leaves the table touches the bank.
+function syncChips() {
+    const gains = [];
+    for (const s of st.seats) {
+        const p = people.get(s.key), pushed = s.isYou ? pile : [];
+        const paid = sum(p.chips) + sum(pushed) - s.chips;
+        if (paid > 0) {
+            if (s.isYou && sum(pile) !== paid) { p.chips.push(...pile); pile = []; }
+            const out = s.isYou && pile.length ? pile : take(p.chips, paid);
+            if (s.isYou) pile = [];
+            if (["WAITING", "READY"].includes(st.phase)) toBank(out); else p.bet.push(...out);
+        } else if (paid < 0) gains.push([p, -paid]);
+        if (s.isYou && !st.yourTurn) { p.chips.push(...pile); pile = []; }
+    }
+    for (const s of st.seats) {
+        const p = people.get(s.key), extra = sum(p.bet) - s.bet;
+        if (extra > 0) pot.push(...take(p.bet, extra));
+        if (extra < 0) p.bet.push(...fresh(-extra));
+    }
+    for (const [p, amount] of gains) {
+        const fromPot = Math.min(amount, sum(pot));
+        p.chips.push(...take(pot, fromPot), ...fresh(amount - fromPot));
+        tradeUp(p.chips);
+    }
+    const off = sum(pot) - (st.pot - st.seats.reduce((n, s) => n + s.bet, 0));
+    if (off > 0) toBank(take(pot, off));
+    if (off < 0) pot.push(...fresh(-off));
+    tradeUp(pot);
+}
+
+/* ---------- tiles ---------- */
+function toBag(tiles) {
+    for (const t of tiles) { t.retire = true; t.drag = false; t.el.classList.remove("hot"); t.el.classList.add("down"); to(t, L.bag.x, L.bag.y, 20, 5); }
+}
+function print(t, tile) {
+    Object.assign(t, { letter: tile.letter, pts: tile.points });
+    t.el.querySelector("b").innerHTML = `${esc(tile.letter)}<i>${+tile.points}</i>`;
+    t.el.classList.remove("down");
+}
+function drawTile(tile, i) {
+    const t = piece("tile", L.bag, { letter: "", order: i });
+    if (tile) print(t, tile); else t.el.classList.add("down");
+    return t;
+}
+function syncTiles() {
+    if (st.handSeq !== handSeq) {
+        toBag([...comm, ...[...people.values()].flatMap(p => p.hole)]);
+        for (const p of people.values()) p.hole = [];
+        comm = []; rack = []; sheet = []; grab = null;
+        clearTimeout(pen);
+        handSeq = st.handSeq;
+    }
+    toBag(comm.splice(st.community.length));
+    st.community.slice(comm.length).forEach((tile, i) => comm.push(drawTile(tile, i)));
+    for (const s of st.seats) {
+        const p = people.get(s.key), shown = s.hole || [], want = s.inHand ? st.handTiles : 0;
+        toBag(p.hole.splice(want));
+        while (p.hole.length < want) p.hole.push(drawTile(shown[p.hole.length], p.hole.length));
+        shown.forEach((tile, i) => { if (p.hole[i] && !p.hole[i].letter) print(p.hole[i], tile); });
+    }
+    if (!canSpell()) { rack = []; if (grab) { grab.p.drag = false; grab = null; } }
+    if (st.yourWord && !sheet.includes(st.yourWord)) addWord(st.yourWord);
+}
+
+function sync(next) {
+    const wasTurn = myTurn(), wasLast = lastCall();
+    st = next;
+    st.seats ||= [];
+    const keys = new Set(st.seats.map(s => s.key));
+    for (const [key, p] of people) if (!keys.has(key)) { toBank([...p.chips, ...p.bet]); toBag(p.hole); people.delete(key); }
+    for (const s of st.seats) if (!people.has(s.key)) people.set(s.key, { chips: [], bet: [], hole: [] });
+    if (seatCount() !== L.seats.length) layout();
+    syncTiles();
+    syncChips();
+    const left = st.yourTurn ? st.timeLeftMs : st.submitOpen ? st.submitMsLeft : 0, ends = performance.now() + left;
+    if (Math.abs(ends - deadline) > 600) deadline = ends;
+    if ((myTurn() && !wasTurn) || (lastCall() && !wasLast)) { blip(660, .25, .1); navigator.vibrate?.([60, 50, 60]); }
+    pushWord();
+    place();
+    stage.classList.add("live");
+}
+
+/* ---------- layout ---------- */
+let W = 1, H = 1, ph = false;
+let L = { seats: [], bag: { x: 0, y: 0 }, bank: { x: 0, y: 0 } };
+const seatCount = () => mySeat() || !st?.seats?.length ? 5 : 6; // watching from the queue shows all six
+function layout() {
+    W = stage.clientWidth; H = stage.clientHeight; ph = W < 820;
+    const pt = (x, y) => ({ x: x * W, y: y * H }), n = seatCount();
+    if (ph) {
+        const tile = Math.min(58, (W - 44) / 6 - 4), hand = Math.min(56, H * .084, (W * .53 - 12) / 4 - 5);
+        L = { tile, gap: tile + 4, split: 7, hand, handGap: hand + 5, chip: 46, step: 4.5, mini: 14, pchip: 24, sw: Math.min(96, (W - 12) / n - 3),
+            comm: pt(.5, .33), pot: pt(.36, .448), bet: pt(.66, .448), bag: pt(.91, .452), bank: pt(.1, .452),
+            rack: { ...pt(.5, .585), w: W - 14 }, handAt: { x: 10 + (hand * 4 + 15) / 2, y: H * .71 }, sheet: { x: W * .56, y: H * .638, w: W * .42, h: H * .148 },
+            stacks: [.11, .27, .43].map(x => pt(x, .9)), mine: pt(.27, .955),
+            go: { x: W * .555, y: H * .8, w: W * .42, h: H * .092 }, fold: { x: W * .555, y: H * .91, w: W * .42, h: H * .07 } };
+        const cw = (W - 12) / n, y = H * .022;
+        L.seats = Array.from({ length: n }, (_, i) => { const x = 6 + cw * (i + .5); return { x, y, tiles: { x, y: y + 75 }, chips: { x, y: y + 103 }, bet: { x, y: y + 121 } }; });
+    } else {
+        const tile = Math.min(64, H * .088), hand = tile * 1.05;
+        L = { tile, gap: tile + 7, split: 14, hand, handGap: hand + 10, chip: 52, step: 6, mini: 18, pchip: 28, sw: 118,
+            comm: pt(.5, .375), pot: pt(.44, .58), bet: pt(.57, .58), bag: pt(.75, .56), bank: pt(.27, .56),
+            rack: { ...pt(.5, .735), w: Math.min(W * .46, 720) }, handAt: pt(.5, .9), sheet: { x: W * .05, y: H * .64, w: W * .18, h: H * .33 },
+            stacks: [.81, .87, .93].map(x => pt(x, .775)), mine: { x: W * .87, y: H * .775 + 30 },
+            go: { x: W * .76, y: H * .89, w: W * .125, h: 54 }, fold: { x: W * .895, y: H * .89, w: W * .07, h: 54 } };
+        L.seats = Array.from({ length: n }, (_, i) => {
+            const a = pt(.12 + .76 * i / (n - 1), .035);
+            return { ...a, tiles: { x: a.x - 42, y: a.y + 86 }, chips: { x: a.x + 38, y: a.y + 92 }, bet: { x: a.x + 88, y: a.y + 40 } };
+        });
+    }
+    stage.classList.toggle("flat", H < 430);
+    stage.style.setProperty("--sw", L.sw + "px");
+    dress();
+    place();
+}
+const commX = i => L.comm.x + (i - 2.5) * L.gap + (Math.floor(i / 2) - 1) * L.split; // three pairs
+const handX = i => L.handAt.x + (i - 1.5) * L.handGap;
+const css = o => Object.entries(o).map(([k, v]) => `${k}:${v}px`).join(";");
+const SPECKS = `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120">${Array.from({ length: 70 }, (_, i) => `<circle cx="${i * 47 % 120}" cy="${i * 83 % 119}" r="${.6 + i % 3 * .4}" fill="${i % 2 ? "#e8b9a0" : "#5e1014"}"/>`).join("")}</svg>`)}')`;
+const PIE = `<svg viewBox="0 0 120 60"><ellipse cx="60" cy="50" rx="56" ry="8" fill="#cfd6da"/><path d="M12 44Q16 12 60 12Q104 12 108 44Z" fill="#d99445"/><path d="M8 42Q14 36 20 42T32 42T44 42T56 42T68 42T80 42T92 42T104 42T113 43L106 51H14Z" fill="#b87030"/><path d="M44 24l6 10M60 20v12M76 24l-6 10" stroke="#8a3328" stroke-width="4" stroke-linecap="round"/></svg>`;
+function dress() { // the room, redrawn only when the window changes
+    const counter = L.comm.y + L.tile / 2 + (ph ? 20 : 24), cw = ph ? W - 8 : Math.min(W * .62, L.gap * 6 + 270), ch = L.tile + (ph ? 34 : 60);
+    $("#decor").innerHTML = `<div class="wall" style="height:${counter}px"></div><div class="rail" style="top:${L.seats[0].y - 6}px"></div>
+        <div class="case" style="${css({ left: W / 2 - cw / 2, top: L.comm.y + L.tile / 2 + 18 - ch, width: cw, height: ch })}"><div class="tube"></div>${ph ? "" : `<div class="pie" style="left:12px">${PIE}</div><div class="pie" style="right:12px">${PIE}</div>`}<div class="shelf"></div></div>
+        <div class="top" style="top:${counter}px;background-image:linear-gradient(#0000,#1a0506b0),${SPECKS}"></div><div class="edge" style="top:${counter - 4}px"></div><div class="cast"></div>`;
+    const slot = (x, y, s) => `<div class="slot" style="${css({ left: x, top: y, width: s, height: s })}"></div>`;
+    $("#slots").innerHTML = [0, 1, 2, 3, 4, 5].map(i => slot(commX(i), L.comm.y, L.tile)).join("") + [0, 1, 2, 3].map(i => slot(handX(i), L.handAt.y, L.hand)).join("")
+        + `<div class="rack" style="${css({ left: L.rack.x - L.rack.w / 2, top: L.rack.y + L.tile * .28, width: L.rack.w, height: L.tile * .42 })}"></div>
+        <div class="bag" style="${css({ left: L.bag.x, top: L.bag.y })}"></div><div class="bank" style="${css({ left: L.bank.x, top: L.bank.y })}"></div>`;
+    const put = (sel, r) => Object.assign($(sel).style, { left: r.x + "px", top: r.y + "px", ...(r.w && { width: r.w + "px" }), ...(r.h && { height: r.h + "px" }) });
+    put("#go", L.go); put("#fold", L.fold); put("#sheet", L.sheet); put("#mine", L.mine);
+    put("#potl", { x: L.pot.x, y: L.pot.y + L.pchip * .7 }); put("#betl", { x: L.bet.x, y: L.bet.y + L.pchip * .7 });
+    put("#wordl", { x: L.rack.x, y: L.rack.y - L.tile / 2 - 20 }); put("#clear", { x: L.rack.x + L.rack.w / 2 - 58, y: L.rack.y - L.tile / 2 - 35 });
+    const bw = ph ? W - 10 : W * .9;
+    put("#board", { x: (W - bw) / 2, y: 4, w: bw, h: L.seats[0].y + (ph ? 134 : 116) });
+    $("#check").style.top = (ph ? 38 : 42) + "%";
+}
+
+/* ---------- place(): where every piece belongs right now ---------- */
+function stack(chips, at, size, per = 8) {
+    const cols = [];
+    for (const v of [25, 5, 1]) { const a = chips.filter(c => c.v === v); for (let i = 0; i < a.length; i += per) cols.push(a.slice(i, i + per)); }
+    cols.forEach((col, n) => col.forEach((c, i) =>
+        to(c, at.x + (n - (cols.length - 1) / 2) * size * 1.08 + c.jit, at.y - i * size * .13, size, 10 + i, c.jit * 22, (n * 3 + i) * 18)));
+}
+// Opponents in seat order, starting on your left. null is an open seat.
+function around() {
+    const me = mySeat(), from = me ? me.seat + 1 : 0;
+    return L.seats.map((_, i) => st?.seats.find(s => s.seat === (from + i) % st.maxSeats) || null);
+}
+function place() {
+    if (!st) return paint();
+    around().forEach((s, i) => {
+        if (!s) return;
+        const p = people.get(s.key), at = L.seats[i];
+        stack(p.chips, at.chips, L.mini, 15); // tradeUp() keeps this to three columns
+        stack(p.bet, at.bet, L.mini + 2);
+        p.hole.forEach((t, n) => to(t, at.tiles.x + (n - 1.5) * (L.mini + 2), at.tiles.y, L.mini + (ph ? 1 : 0), 5, t.jit * 4, n * 90));
+    });
+    const me = mine(), turn = myTurn(), spell = canSpell();
+    [25, 5, 1].forEach((v, n) => me.chips.filter(c => c.v === v).forEach((c, i) => {
+        const row = Math.floor(i / 12);
+        to(c, L.stacks[n].x + c.jit + row * 7, L.stacks[n].y - (i % 12) * L.step, L.chip, 20 + i, c.jit * 14, i * 14);
+    }));
+    stack([...me.bet, ...pile], L.bet, L.pchip + 4);
+    stack(pot, L.pot, L.pchip, 10);
+    comm.forEach((t, i) => rack.includes(t) || t.drag || to(t, commX(i), L.comm.y, L.tile, 8, t.jit * 1.5, t.order * 130));
+    me.hole.forEach((t, i) => rack.includes(t) || t.drag || to(t, handX(i), L.handAt.y, L.hand, 8, t.jit * 2, t.order * 130));
+    const gap = Math.min(L.tile + 3, (L.rack.w - 12) / Math.max(1, rack.length));
+    rack.forEach((t, i) => t.drag || to(t, L.rack.x + (i - (rack.length - 1) / 2) * gap, L.rack.y, Math.min(L.tile, gap - 2), 12));
+    for (const t of [...comm, ...me.hole]) { t.order = 0; t.el.classList.toggle("hot", spell); } // only the deal is staggered
+    for (const c of [...me.chips, ...pile]) c.el.classList.toggle("hot", turn);
+    for (const c of [...me.bet, ...pot]) c.el.classList.remove("hot");
+    paint();
+}
+
+// Replace markup only when it changed, so a poll never swallows a tap.
+const shown = new Map();
+function html(sel, markup) { if (shown.get(sel) !== markup) { shown.set(sel, markup); $(sel).innerHTML = markup; } }
+
+function ticket(s, i) {
+    const at = `style="left:${L.seats[i].x}px;top:${L.seats[i].y}px"`;
+    if (!s) return `<button type="button" class="seat open" data-add ${at} ${between() && mySeat() ? "" : "disabled"}><b>Open</b><em>Add player</em></button>`;
+    const note = s.isCpu && between() && st.phase !== "SHOWDOWN" && mySeat()
+        ? `<button type="button" class="drop" data-drop="${s.seat}" aria-label="Remove ${esc(shortName(s))}">Remove</button>`
+        : `<em>${esc(s.folded ? "Folded" : s.action || (!s.chips && !s.inHand ? "No chips" : s.isButton ? "Dealer" : ""))}</em>`;
+    return `<div class="seat${s.isTurn ? " on" : ""}${s.folded ? " out" : ""}" ${at}><b>${esc(shortName(s))}</b><span>${s.chips}</span>${note}</div>`;
+}
+function goLabel() { // [label, enabled]
+    if (!st) return ["Finding a seat", false];
+    const me = mySeat();
+    if (!me) return [st.queuePos ? `Number ${st.queuePos} in line` : "Finding a seat", false];
+    if (myTurn()) {
+        const put = sum(pile), total = me.bet + put, rest = sum(mine().chips);
+        if (put <= st.toCall) return [st.toCall <= 0 ? "Check" : rest + put <= st.toCall ? "Call all in" : `Call ${st.toCall}`, true];
+        if (!rest) return [`All in, ${total}`, true];
+        const short = st.currentBet + st.minRaise - total;
+        return short > 0 ? [`Add ${short} to raise`, false] : [st.currentBet ? `Raise to ${total}` : `Bet ${total}`, true];
+    }
+    if (lastCall()) return ["Finish word", !sending];
+    if (st.phase === "WAITING" || st.phase === "READY") {
+        if (!me.chips) return ["Get fresh chips", !sending];
+        return st.canStart ? ["Deal the tiles", !sending] : ["Waiting for players", false];
+    }
+    if (st.phase === "SHOWDOWN") return ["Next hand soon", false];
+    if (!me.inHand) return ["You're in next hand", false];
+    if (me.folded) return ["You folded", false];
+    const actor = st.seats.find(s => s.isTurn && !s.isYou);
+    return [actor ? `${shortName(actor)}'s turn` : "Waiting for others", false];
+}
+function paint() {
+    const me = mySeat(), turn = myTurn(), final = lastCall();
+    html("#seats", st ? around().map(ticket).join("") : "");
+    $("#potl").textContent = pot.length ? `Pot ${sum(pot)}` : "";
+    const bet = (me?.bet || 0) + sum(pile);
+    $("#betl").textContent = bet ? `In for ${bet}` : "";
+    $("#mine").textContent = me ? `${sum(mine().chips)} chips` : "";
+    const [label, enabled] = goLabel();
+    $("#go").textContent = label; $("#go").disabled = !enabled; $("#fold").disabled = !turn;
+    stage.classList.toggle("turn", turn); stage.classList.toggle("last", final);
+    if (turn || final) { // otherwise keep the old words while the sign lifts away
+        const raiser = st.seats.find(s => !s.isYou && s.bet === st.currentBet && /^(Bets|Raises|All in)/.test(s.action));
+        $(".words strong").textContent = final ? "Last word" : "Your bet";
+        $(".words span").textContent = final ? "Best word on your sheet counts" : st.toCall > 0 ? `${raiser ? `${shortName(raiser)} is in for ${raiser.bet}, ` : ""}${st.toCall} to call` : "Nothing to call";
+    }
+    const w = rackWord();
+    $("#wordl").textContent = w ? (words.has(w) ? `${w}, ${score(w)} points` : w.length > 1 ? "Not a word yet" : "") : canSpell() && comm.length ? "Tap tiles to spell" : "";
+    $("#clear").hidden = !w;
+    html("#sheet ol", sheet.length ? sheet.map(w => `<li><button type="button" data-w="${w}"><span>${w.toLowerCase()}</span><span>${score(w)}</span></button></li>`).join("") : "<p>Words you spell get written here. Best one counts.</p>");
+    paintCheck();
+}
+function paintCheck() {
+    const r = st?.result, show = !!r && (st.phase === "SHOWDOWN" || st.phase === "READY" || st.phase === "WAITING") && hidCheck !== st.handSeq;
+    $("#check").hidden = !show;
+    if (!show) return;
+    const me = mySeat()?.key, who = e => e.key === me ? "You" : shortName(e), winners = r.entries.filter(e => e.amount > 0), alone = r.entries.filter(e => !e.folded).length < 2;
+    const rows = [...r.entries].sort((a, b) => a.folded - b.folded || b.score - a.score);
+    html("#check", `<h2>${winners.map(e => `${esc(who(e))} ${e.key === me ? "win" : "wins"} ${e.amount}`).join(", ")}</h2>` + rows.map(e =>
+        `<div class="${e.won ? "win" : e.folded ? "f" : ""}"><span>${esc(who(e))}</span><span>${e.folded ? (e.word ? `${e.word}, folded` : "folded") : alone ? "everyone else folded" : e.word || "no word"}</span><span>${e.word ? e.score : ""}</span></div>`).join(""));
+}
+
+/* ---------- spelling ---------- */
+let pen = 0, grab = null, pushing = false;
+function addWord(w) { sheet.push(w); sheet.sort((a, b) => score(b) - score(a)); }
+function jot() { clearTimeout(pen); const w = rackWord(); if (canSpell() && words.has(w) && !sheet.includes(w)) addWord(w); return pushWord(); }
+// Lock in your best word. Runs again on every poll, so a lost request is resent.
+async function pushWord() {
+    const best = sheet[0];
+    if (pushing || !best || !canSpell() || score(best) <= st.yourWordScore) return;
+    pushing = true;
+    try {
+        const r = await api("/holdem/word", { word: best });
+        if (r.ok) { const d = await r.json(); st.yourWord = d.word; st.yourWordScore = d.score; }
+        else if (r.status === 400) { sheet = sheet.filter(w => w !== best); paint(); }
+    } catch { /* retried on the next poll */ } finally { pushing = false; }
+}
+function rearranged() { clearTimeout(pen); pen = setTimeout(() => { jot(); paint(); }, 450); place(); }
+function toggle(t) { const i = rack.indexOf(t); if (i < 0) rack.push(t); else rack.splice(i, 1); rearranged(); }
+function spell(w) {
+    const free = [...mine().hole, ...comm], next = [];
+    for (const c of w) { const i = free.findIndex(t => t.letter === c); if (i < 0) return; next.push(free.splice(i, 1)[0]); }
+    rack = next;
+    rearranged();
+}
+// The piece under a press. One lying at rest beats one flying past above it, so
+// tapping quickly never catches the tile you tapped a moment ago.
+function pieceAt(e) {
+    const r = stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const resting = [...pieces].filter(p => {
+        const half = p.ts * p.base / 2;
+        return p.el.classList.contains("hot") && Math.hypot(p.x - p.tx, p.y - p.ty) < half / 2 && Math.abs(x - p.tx) <= half && Math.abs(y - p.ty) <= half;
+    });
+    return resting.sort((a, b) => b.z - a.z)[0] || e.target.closest(".pc.hot")?._p;
+}
+$("#pieces").addEventListener("pointerdown", e => {
+    const p = pieceAt(e);
+    if (!p || grab) return;
+    e.preventDefault();
+    if (p.kind === "chip") tapChip(p); else grab = { p, x: e.clientX, y: e.clientY, id: e.pointerId };
+});
+addEventListener("pointermove", e => {
+    if (!grab || e.pointerId !== grab.id) return;
+    if (!grab.p.drag && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 8) return;
+    const r = stage.getBoundingClientRect();
+    grab.p.drag = true;
+    to(grab.p, e.clientX - r.left, e.clientY - r.top, L.tile, 60);
+});
+function letGo(e) {
+    if (!grab || e.pointerId !== grab.id) return;
+    const p = grab.p;
+    grab = null;
+    if (!p.drag) { if (e.type === "pointerup") toggle(p); return; }
+    p.drag = false;
+    rack = rack.filter(t => t !== p);
+    if (Math.abs(p.ty - L.rack.y) < L.tile) { const i = rack.findIndex(t => t.tx > p.tx); rack.splice(i < 0 ? rack.length : i, 0, p); }
+    rearranged();
+}
+addEventListener("pointerup", letGo);
+addEventListener("pointercancel", letGo);
+addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
+    const chip = { 1: 1, 5: 5, 2: 25 }[e.key];
+    if (chip && myTurn()) { const c = mine().chips.find(c => c.v === chip); if (c) tapChip(c); return; }
+    if (!canSpell()) return;
+    if (e.key === "Backspace") { rack.pop(); rearranged(); }
+    else if (e.key === "Escape") { rack = []; rearranged(); }
+    else if (/^[a-z]$/i.test(e.key)) { const t = [...mine().hole, ...comm].find(t => t.letter === e.key.toUpperCase() && !rack.includes(t)); if (t) toggle(t); }
+});
+$("#sheet").addEventListener("click", e => { const b = e.target.closest("[data-w]"); if (b && canSpell()) spell(b.dataset.w); });
+$("#clear").onclick = () => { rack = []; rearranged(); };
+
+/* ---------- betting ---------- */
+let sending = false;
+function tapChip(c) {
+    if (!myTurn()) return;
+    const chips = mine().chips, i = pile.indexOf(c);
+    if (i >= 0) { pile.splice(i, 1); chips.push(c); }
+    else { const top = chips.filter(k => k.v === c.v).pop(); chips.splice(chips.indexOf(top), 1); pile.push(top); }
+    place();
+}
+// Tapping the empty spot of a size you've run out of breaks a bigger chip.
+stage.addEventListener("pointerdown", e => {
+    if (!myTurn() || e.target.closest(".pc,button")) return;
+    const r = stage.getBoundingClientRect(), chips = mine().chips;
+    [25, 5, 1].forEach((v, n) => {
+        if (Math.hypot(e.clientX - r.left - L.stacks[n].x, e.clientY - r.top - L.stacks[n].y) > L.chip * .6 || chips.some(c => c.v === v)) return;
+        const big = [...chips].sort((a, b) => a.v - b.v).find(c => c.v > v);
+        if (big) { breakChip(chips, big); place(); }
+    });
+});
+// Send something that changes the table, then fetch the result.
+async function send(path, body) {
+    if (sending) return false;
+    sending = true; epoch++;
+    place();
+    let ok = false;
+    try {
+        const r = await api(path, body);
+        ok = r.ok;
+        if (!ok) note((await r.text()).trim() || "That didn't go through. Try again.");
+    } catch { note("Couldn't reach the table. Check your connection and try again."); }
+    epoch++;
+    await poll();
+    sending = false;
+    place();
+    return ok;
+}
+$("#go").onclick = async () => {
+    if (myTurn()) {
+        const put = sum(pile), total = mySeat().bet + put;
+        if (put > st.toCall) return send("/holdem/action", { action: st.currentBet ? "raise" : "bet", amount: total });
+        return send("/holdem/action", { action: st.toCall > 0 ? "call" : "check" });
+    }
+    if (lastCall()) { await jot(); return send("/holdem/done", {}); }
+    if (!mySeat()?.chips) return send("/holdem/redeal", {});
+    if (st.canStart) return send("/holdem/start", {});
+};
+$("#fold").onclick = () => { if (myTurn()) send("/holdem/action", { action: "fold" }); };
+
+/* ---------- egg timer: the dial clicks toward the pointer once a second ---------- */
+$("#egg svg").innerHTML = `<defs><radialGradient id="en" cx=".35" cy=".28"><stop offset="0" stop-color="#ff8a80"/><stop offset=".45" stop-color="#c9282f"/><stop offset="1" stop-color="#7c1016"/></radialGradient><radialGradient id="cr" cx=".4" cy=".3"><stop offset="0" stop-color="#fffdf3"/><stop offset="1" stop-color="#e2d3ac"/></radialGradient></defs>
+<circle r="59" fill="#c7ced3"/><circle r="56" fill="url(#en)"/><g class="dial"><circle r="48" fill="url(#cr)" stroke="#8d7a4e"/>${Array.from({ length: 60 }, (_, i) => `<path d="M0-47V${i % 5 ? -43 : -40}" stroke="#2a1d16" stroke-width="${i % 5 ? .8 : 1.8}" transform="rotate(${i * 6})"/>`).join("")}${[0, 10, 20, 30, 40, 50].map(n => `<text y="-29" text-anchor="middle" font-size="11" font-weight="700" fill="${n ? "#2a1d16" : "#c0202a"}" transform="rotate(${n * 6})">${n}</text>`).join("")}
+<circle r="24" fill="url(#en)" stroke="#6a0d12"/>${Array.from({ length: 16 }, (_, i) => `<path d="M0-23.5V-20" stroke="#5f0b10" stroke-width="1.6" transform="rotate(${i * 22.5})"/>`).join("")}</g><path d="M-6-60H6L0-46Z" fill="#fff" stroke="#3a3f43" stroke-width="1.2"/>`;
+let deadline = 0, ticked = -1;
+setInterval(() => {
+    const egg = $("#egg"), on = myTurn() || lastCall(), ms = deadline - performance.now(), left = Math.max(0, Math.ceil(ms / 1000));
+    egg.classList.toggle("hurry", on && left <= 5);
+    if (on && ms < 1500 && lastCall()) jot(); // don't lose a word finished at the buzzer
+    if (!on) { ticked = -1; return; }
+    if (left === ticked) return;
+    egg.classList.toggle("wind", ticked < 0);
+    if (ticked >= 0) blip(left % 2 ? 1500 : 1250, .025, left <= 10 ? .12 : .035, "square");
+    ticked = left;
+    egg.querySelector(".dial").style.transform = `rotate(${-left * 6}deg)`;
+    egg.querySelector("b").textContent = left;
+    if (!left) { blip(2100, 1.2, .16); blip(3150, .9, .07); }
+}, 100);
+const board = $("#board");
+board.addEventListener("pointerdown", e => { board.setPointerCapture(e.pointerId); board.classList.add("peek"); });
+for (const t of ["pointerup", "pointercancel"]) board.addEventListener(t, () => board.classList.remove("peek"));
+
+/* ---------- server ---------- */
+let playerId = store.get("dmj-player-id");
 if (!playerId) {
-    playerId = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random())
-        .replace(/-/g, "").slice(0, 16);
-    localStorage.setItem(ID_KEY, playerId);
+    playerId = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random()).replace(/\W/g, "").slice(0, 16);
+    store.set("dmj-player-id", playerId);
 }
-let playerName = localStorage.getItem(NAME_KEY) || "";
-
-const PHASE_LABELS = {
-    WAITING: "Waiting for players…",
-    READY: "Ready to play — press Start game",
-    BET_PREFLOP: "Pre-flop betting",
-    BET_FLOP: "Flop betting",
-    BET_TURN: "Turn betting",
-    BET_RIVER: "River betting",
-    SHOWDOWN_SUBMIT: "Showdown — submit your best word!",
-    SHOWDOWN: "Showdown",
-};
-
-// Letter distribution (points + how many of each tile are in the bag), fetched
-// once from the server so it isn't duplicated here. LETTER_POINTS is derived
-// from it for instant client-side scoring as a word is typed.
-let letterSpecs = [];
-const LETTER_POINTS = {};
-async function loadLetters() {
-    try {
-        const r = await fetch(API_BASE + "/holdem/letters");
-        if (r.ok) {
-            letterSpecs = await r.json();
-            letterSpecs.forEach(s => { LETTER_POINTS[s.letter] = s.points; });
-            renderLetterTable();
-        }
-    } catch (e) { /* scoring still works via the server on submit */ }
+let playerName = store.get("dmj-holdem-name");
+function api(path, body) {
+    return fetch(API_BASE + path, { method: body ? "POST" : "GET", headers: { "X-Player-ID": playerId, ...(body && { "Content-Type": "application/json" }) }, body: body && JSON.stringify(body) });
 }
-
-// Render the reference table: each letter, its point value, and how many tiles
-// of it exist in the bag.
-function renderLetterTable() {
-    const el = document.getElementById("letter-table");
-    if (!el) return;
-    el.innerHTML = letterSpecs.map(s => `
-        <div class="letter-cell">
-            ${tileHTML({ letter: s.letter, points: s.points })}
-            <span class="letter-count">×${s.count}</span>
-        </div>`).join("");
-}
-
-// The accepted word list, fetched once so typing feedback is instant. The server
-// still re-validates every submission, so this is purely for UX.
-let wordSet = new Set();
-async function loadWords() {
-    try {
-        const r = await fetch(API_BASE + "/holdem/words");
-        if (r.ok) {
-            const txt = await r.text();
-            wordSet = new Set(txt.split(/\s+/).filter(Boolean));
-        }
-    } catch (e) { /* fall back to server-only validation */ }
-}
-
-// --- API helpers ------------------------------------------------------------
-function api(path, method = "GET", body = null) {
-    const opts = { method, headers: { "X-Player-ID": playerId } };
-    if (body) {
-        opts.headers["Content-Type"] = "application/json";
-        opts.body = JSON.stringify(body);
-    }
-    return fetch(API_BASE + path, opts);
-}
-
-async function join() {
-    const r = await api("/holdem/join", "POST", { name: playerName });
-    const data = await r.json();
-    if (data.playerId) {
-        playerId = data.playerId;
-        localStorage.setItem(ID_KEY, playerId);
-    }
-}
-
-// --- name prompt ------------------------------------------------------------
-const nameOverlay = document.getElementById("name-overlay");
-const nameInput = document.getElementById("name-input");
-const nameTitle = document.getElementById("name-title");
-const nameSubtitle = document.getElementById("name-subtitle");
-const nameSubmitBtn = document.getElementById("name-submit");
-const nameCancelBtn = document.getElementById("name-cancel");
-const nameErrorEl = document.getElementById("name-error");
-
-function showNameError(msg) {
-    nameErrorEl.textContent = msg;
-    nameErrorEl.classList.remove("hidden");
-}
-function clearNameError() {
-    nameErrorEl.textContent = "";
-    nameErrorEl.classList.add("hidden");
-}
-
-// mode: "join" (initial entry, no cancel) or "rename" (cancellable, calls /holdem/rename)
-function promptForName(mode = "join") {
-    return new Promise((resolve) => {
-        clearNameError();
-        nameInput.value = playerName || "";
-        if (mode === "rename") {
-            nameTitle.textContent = "Change your name";
-            nameSubtitle.textContent = "Pick a new display name.";
-            nameSubmitBtn.textContent = "Save";
-            nameCancelBtn.classList.remove("hidden");
-        } else {
-            nameTitle.textContent = "Take a seat";
-            nameSubtitle.textContent = "Pick a name to join the table.";
-            nameSubmitBtn.textContent = "Join table";
-            nameCancelBtn.classList.add("hidden");
-        }
-        nameOverlay.classList.remove("hidden");
-        nameInput.focus();
-        nameInput.select();
-
-        const cleanup = () => {
-            nameOverlay.classList.add("hidden");
-            nameSubmitBtn.onclick = null;
-            nameCancelBtn.onclick = null;
-            nameInput.onkeydown = null;
-        };
-        const submit = async () => {
-            const v = nameInput.value.trim();
-            if (!v) { showNameError("Please enter a name."); return; }
-            initAudio(); // unlock audio on this user gesture
-            const newName = v.slice(0, 16);
-            if (mode === "rename") {
-                if (newName === playerName) { cleanup(); resolve(); return; }
-                nameSubmitBtn.disabled = true;
-                try {
-                    const r = await api("/holdem/rename", "POST", { name: newName });
-                    if (!r.ok) {
-                        showNameError("Couldn't change name — try again.");
-                        nameSubmitBtn.disabled = false;
-                        return;
-                    }
-                    const data = await r.json();
-                    playerName = data.name || newName;
-                } catch (e) {
-                    showNameError("Network error — try again.");
-                    nameSubmitBtn.disabled = false;
-                    return;
-                } finally {
-                    nameSubmitBtn.disabled = false;
-                }
-            } else {
-                playerName = newName;
-            }
-            localStorage.setItem(NAME_KEY, playerName);
-            cleanup();
-            if (mode === "rename") poll(); // refresh immediately so the new name shows
-            resolve();
-        };
-        nameSubmitBtn.onclick = submit;
-        nameCancelBtn.onclick = () => { cleanup(); resolve(); };
-        nameInput.onkeydown = (e) => {
-            if (e.key === "Enter") submit();
-            else if (e.key === "Escape" && mode === "rename") { cleanup(); resolve(); }
-        };
-    });
-}
-
-// --- rendering --------------------------------------------------------------
-const seatsEl = document.getElementById("seats");
-const communityEl = document.getElementById("community");
-const potEl = document.getElementById("pot-display");
-const boardMsgEl = document.getElementById("board-msg");
-const bannerEl = document.getElementById("status-banner");
-const holeEl = document.getElementById("your-hole");
-const showdownEl = document.getElementById("showdown");
-const startArea = document.getElementById("start-area");
-
-function tileHTML(t, extraClass = "") {
-    if (!t) return "";
-    if (t.blank) {
-        return `<span class="tile blank ${extraClass}"><span class="tile-letter">★</span></span>`;
-    }
-    return `<span class="tile ${extraClass}"><span class="tile-letter">${t.letter}</span><span class="tile-pts">${t.points}</span></span>`;
-}
-
-// Render a best play's word(s) as tiles. River-origin tiles get an accent ring.
-function playWordsHTML(play, sizeClass = "") {
-    if (!play || !play.words || !play.words.length) return "";
-    return play.words.map(word =>
-        `<span class="play-word">${word.map(t =>
-            tileHTML(t, sizeClass + (t.river ? " from-river" : ""))).join("")}</span>`
-    ).join(`<span class="play-plus">+</span>`);
-}
-
-// Position seats evenly around the oval table.
-function seatPosition(index, total) {
-    // Spread `total` seats around an ellipse, starting at the bottom (you-ish).
-    const angle = (Math.PI / 2) + (2 * Math.PI * index) / total;
-    const cx = 50, cy = 50, rx = 46, ry = 42;
-    const x = cx + rx * Math.cos(angle);
-    const y = cy + ry * Math.sin(angle);
-    return { x, y };
-}
-
-// --- sound effects (synthesized with the Web Audio API) ---------------------
-let audioCtx = null;
-function initAudio() {
-    if (!audioCtx) {
-        try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
-        catch (e) { audioCtx = null; }
-    }
-    // Browsers start the context suspended until a user gesture resumes it.
-    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
-}
-
-// A short pitched blip with an attack/decay envelope.
-function tone(freq, startOffset, dur, type = "sine", gain = 0.18) {
-    if (!audioCtx) return;
-    const t0 = audioCtx.currentTime + startOffset;
-    const osc = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, t0);
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(gain, t0 + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    osc.connect(g).connect(audioCtx.destination);
-    osc.start(t0);
-    osc.stop(t0 + dur + 0.02);
-}
-
-// A filtered noise burst — used for the "card slide" deal sound.
-function noiseBurst(startOffset, dur, gain = 0.12, freq = 2400) {
-    if (!audioCtx) return;
-    const t0 = audioCtx.currentTime + startOffset;
-    const len = Math.max(1, Math.floor(audioCtx.sampleRate * dur));
-    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    const src = audioCtx.createBufferSource();
-    src.buffer = buf;
-    const bp = audioCtx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = freq;
-    const g = audioCtx.createGain();
-    g.gain.setValueAtTime(gain, t0);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    src.connect(bp).connect(g).connect(audioCtx.destination);
-    src.start(t0);
-    src.stop(t0 + dur + 0.02);
-}
-
-const sfx = {
-    check() { // table knock — two soft low thuds
-        tone(170, 0, 0.07, "square", 0.16);
-        tone(150, 0.13, 0.07, "square", 0.16);
-    },
-    call() { // single bright chip clink
-        tone(700, 0, 0.10, "sine", 0.2);
-        tone(950, 0.02, 0.08, "sine", 0.12);
-    },
-    raise() { // assertive rising two-tone
-        tone(523, 0, 0.10, "triangle", 0.22);
-        tone(784, 0.10, 0.18, "triangle", 0.22);
-    },
-    fold() { // soft descending tone
-        tone(320, 0, 0.12, "sine", 0.16);
-        tone(200, 0.10, 0.18, "sine", 0.16);
-    },
-    deal() { // quick card-slide swishes
-        noiseBurst(0, 0.06, 0.12, 2600);
-        noiseBurst(0.08, 0.06, 0.10, 2300);
-    },
-};
-
-function playSfx(type) {
-    if (!audioCtx) return;
-    (sfx[type] || (() => {}))();
-}
-
-// Event sequence trackers (null until the first state arrives, so we don't
-// play a burst of sounds on initial page load).
-let lastActionSeq = null;
-let lastDealSeq = null;
-
-function handleSoundEvents(st) {
-    if (st.dealSeq !== undefined) {
-        if (lastDealSeq === null) lastDealSeq = st.dealSeq;
-        else if (st.dealSeq > lastDealSeq) { lastDealSeq = st.dealSeq; playSfx("deal"); }
-    }
-    if (st.actionSeq !== undefined) {
-        if (lastActionSeq === null) lastActionSeq = st.actionSeq;
-        else if (st.actionSeq > lastActionSeq) {
-            lastActionSeq = st.actionSeq;
-            playSfx(st.lastActionType);
-        }
-    }
-}
-
-let lastResultMsg = null;
-
-// Whether the add-CPU difficulty popup is currently expanded at the open seat.
-let addMenuOpen = false;
-// Most recent state, so UI-only toggles (opening the add menu) can re-render
-// without waiting for the next poll.
-let lastState = null;
-
-function render(st) {
-    lastState = st;
-    handleSoundEvents(st);
-
-    // Banner / queue status.
-    let banner = PHASE_LABELS[st.phase] || st.phase;
-    // During the showdown submit window, nudge a different message if you've
-    // already submitted — you can still resubmit a higher-scoring word.
-    if (st.phase === "SHOWDOWN_SUBMIT" && st.yourWord) {
-        banner = "Showdown — resubmit a better word!";
-    }
-    if (!st.seated && st.joined) {
-        banner = st.queuePos > 0
-            ? `You're #${st.queuePos} in the queue — you'll be seated when a spot opens.`
-            : "Spectating — waiting for a seat.";
-    } else if (st.queueLen > 0) {
-        banner += ` · ${st.queueLen} waiting`;
-    }
-    bannerEl.textContent = banner;
-
-    // Seats. CPU management ("+" to add, "x" to remove) is only available to a
-    // seated player while the table is between rounds — mirrors the server's
-    // betweenRounds() guard so we don't show controls the server would reject.
-    seatsEl.innerHTML = "";
-    // Rotate the seating so you're always at the bottom (index 0), while
-    // preserving everyone's relative (cyclic) order around the table.
-    const rawSeated = st.seats || [];
-    const youIdx = rawSeated.findIndex(s => s.isYou);
-    const seated = youIdx > 0
-        ? rawSeated.slice(youIdx).concat(rawSeated.slice(0, youIdx))
-        : rawSeated;
-    const betweenRounds = ["WAITING", "READY", "SHOWDOWN"].includes(st.phase);
-    const canManage = st.seated && betweenRounds;
-    const showAdd = canManage && seated.length < (st.maxSeats || 10);
-    if (!showAdd) addMenuOpen = false; // close a stale menu if conditions change
-
-    // The add-CPU placeholder occupies one extra position so seats stay evenly
-    // spread around the oval while it's shown.
-    const total = Math.max(seated.length + (showAdd ? 1 : 0), 2);
-    seated.forEach((s, i) => {
-        const pos = seatPosition(i, total);
-        const el = document.createElement("div");
-        el.className = "seat" +
-            (s.isTurn ? " acting" : "") +
-            (s.folded ? " folded" : "") +
-            (s.isYou ? " you" : "") +
-            (!s.inHand ? " sitting-out" : "");
-        el.style.left = pos.x + "%";
-        el.style.top = pos.y + "%";
-
-        const holeMini = (s.hole && s.hole.length)
-            ? `<div class="seat-hole">${s.hole.map(t => tileHTML(t, "mini")).join("")}</div>`
-            : (s.inHand && st.phase !== "WAITING"
-                ? `<div class="seat-hole">${tileHTML({ blank: false, letter: "", points: "" }, "mini back")}${tileHTML({}, "mini back")}${tileHTML({}, "mini back")}</div>`
-                : "");
-
-        // Any seated human may remove a CPU between rounds.
-        const removeBtn = (canManage && s.isCpu)
-            ? `<button class="cpu-remove" data-action="remove-cpu" data-seat="${s.seat}" title="Remove this CPU">×</button>`
-            : "";
-
-        el.innerHTML = `
-            ${removeBtn}
-            ${s.isButton ? '<span class="dealer-btn">D</span>' : ""}
-            <div class="seat-name${s.isYou ? " seat-name--editable" : ""}"${s.isYou ? ' data-action="rename" title="Click to change your name"' : ""}>${escapeHTML(s.name)}</div>
-            <div class="seat-chips">${s.chips} chips</div>
-            ${s.bet > 0 ? `<div class="seat-bet">bet ${s.bet}</div>` : ""}
-            ${s.allIn ? '<div class="seat-tag">ALL IN</div>' : ""}
-            ${s.folded ? '<div class="seat-tag">folded</div>' : ""}
-            ${holeMini}
-        `;
-        seatsEl.appendChild(el);
-    });
-
-    // On the mobile carousel layout, keep the acting player centered in the
-    // strip. We scroll the #seats container directly (rather than
-    // scrollIntoView, which also scrolls ancestors and yanks the viewport).
-    if (window.matchMedia("(max-width: 768px)").matches) {
-        const actingEl = seatsEl.querySelector(".seat.acting");
-        if (actingEl) {
-            const target = actingEl.offsetLeft - (seatsEl.clientWidth - actingEl.offsetWidth) / 2;
-            seatsEl.scrollTo({ left: target, behavior: "smooth" });
-        }
-    }
-
-    if (showAdd) {
-        const pos = seatPosition(seated.length, total);
-        const el = document.createElement("div");
-        el.className = "seat seat-add" + (addMenuOpen ? " open" : "");
-        el.style.left = pos.x + "%";
-        el.style.top = pos.y + "%";
-        el.innerHTML = addMenuOpen
-            ? `<div class="cpu-add-menu">
-                   <div class="cpu-add-title">Add CPU</div>
-                   <button class="cpu-diff" data-action="add-cpu" data-diff="low">Easy</button>
-                   <button class="cpu-diff" data-action="add-cpu" data-diff="medium">Medium</button>
-                   <button class="cpu-diff" data-action="add-cpu" data-diff="high">Hard</button>
-               </div>`
-            : `<button class="cpu-add-plus" data-action="open-add" title="Add a CPU player">+</button>`;
-        seatsEl.appendChild(el);
-    }
-
-    // Pot + community. Tiles consumed by your typed/locked word are shaded by
-    // updateWordArea() once the board is rendered.
-    potEl.textContent = st.pot > 0 ? `Pot: ${st.pot}` : "";
-    communityEl.innerHTML = (st.community || []).map((t) => tileHTML(t)).join("");
-
-    // Board message + showdown panel revealing every player's best word. The
-    // panel lingers through the READY phase so players can see the last result
-    // while deciding to start the next hand.
-    if (st.result && (st.phase === "SHOWDOWN" || st.phase === "READY")) {
-        boardMsgEl.textContent = st.phase === "SHOWDOWN" ? (st.result.winnerMsg || "") : "";
-        lastResultMsg = st.result.winnerMsg;
-        renderShowdown(st.result);
-    } else {
-        boardMsgEl.textContent = "";
-        lastResultMsg = null;
-        showdownEl.classList.add("hidden");
-        showdownEl.innerHTML = "";
-    }
-
-    // Start button: any seated player may deal the next hand when ready.
-    startArea.classList.toggle("hidden", !st.canStart);
-
-    renderYourArea(st);
-    renderActions(st);
-}
-
-// --- word composition -------------------------------------------------------
-const wordZone = document.getElementById("word-zone");
-const wordKept = document.getElementById("word-kept");
-const wordPreview = document.getElementById("word-preview");
-const wordFeedback = document.getElementById("word-feedback");
-const wordInput = document.getElementById("word-input");
-const btnSubmitWord = document.getElementById("btn-submit-word");
-const submitTimer = document.getElementById("submit-timer");
-const submitTimerText = document.getElementById("submit-timer-text");
-const submitTimerBar = document.getElementById("submit-timer-bar");
-
-// Signature of your current hole tiles, used to detect a fresh hand and clear
-// any half-typed word from the previous one.
-let lastHoleSig = null;
-let suppressLockedWordPreview = false;
-
-// analyzeWord greedily binds each typed letter to one of your available tiles
-// (hole tiles first, then community — matching the server), and reports which
-// tiles get used, the score, and whether the word is playable + a real word.
-function analyzeWord(raw, hole, community) {
-    const letters = (raw || "").toUpperCase().replace(/[^A-Z]/g, "").split("");
-    const usedHole = new Set();
-    const usedComm = new Set();
-    const preview = [];
-    let score = 0;
-    let formable = true;
-
-    letters.forEach(ch => {
-        let bound = false;
-        for (let i = 0; i < hole.length; i++) {
-            if (!usedHole.has(i) && hole[i].letter === ch) {
-                usedHole.add(i);
-                preview.push({ letter: ch, points: hole[i].points, river: false });
-                score += hole[i].points;
-                bound = true;
-                break;
-            }
-        }
-        if (!bound) {
-            for (let i = 0; i < community.length; i++) {
-                if (!usedComm.has(i) && community[i].letter === ch) {
-                    usedComm.add(i);
-                    preview.push({ letter: ch, points: community[i].points, river: true });
-                    score += community[i].points;
-                    bound = true;
-                    break;
-                }
-            }
-        }
-        if (!bound) {
-            formable = false;
-            preview.push({ letter: ch, points: LETTER_POINTS[ch] ?? 0, missing: true });
-        }
-    });
-
-    const clean = letters.join("");
-    // If the list failed to load, don't block on the dictionary — let the server decide.
-    const inDict = wordSet.size === 0 ? true : wordSet.has(clean);
-    const valid = clean.length >= 2 && clean.length <= 10 && formable && inDict;
-    return { clean, preview, usedHole, usedComm, score, formable, inDict, valid };
-}
-
-function renderYourArea(st) {
-    const you = (st.seats || []).find(s => s.isYou);
-    const hole = (you && you.hole) || [];
-
-    // Detect a new hand (your hole tiles changed) and reset the input.
-    const sig = hole.map(t => t.letter).join("");
-    if (sig !== lastHoleSig) {
-        lastHoleSig = sig;
-        wordInput.value = "";
-    }
-
-    updateWordArea(st);
-}
-
-// updateWordArea renders the hole tiles, the live word preview, validity
-// feedback, your locked-in word, and the showdown countdown — and shades the
-// tiles (hole + community) used by the word in focus. Safe to call on every poll
-// and on every keystroke without disturbing the input field.
-function updateWordArea(st) {
-    st = st || lastState;
-    if (!st) return;
-    const you = (st.seats || []).find(s => s.isYou);
-    const hole = (you && you.hole) || [];
-    const community = st.community || [];
-
-    // The word in focus: what you're typing, or your locked word when idle.
-    const typed = wordInput.value;
-    const lockedWord = suppressLockedWordPreview ? "" : (st.yourWord || "");
-    const focusRaw = typed.trim().length ? typed : lockedWord;
-    const focus = analyzeWord(focusRaw, hole, community);
-
-    // "Your tiles" = the full pool you can spell from: your private hole tiles
-    // plus the shared community tiles. Hole tiles come first, then community
-    // tiles (marked with the river accent ring). Tiles consumed by the word in
-    // focus are highlighted in both groups.
-    if (hole.length || community.length) {
-        const holeHTML = hole.map((t, i) =>
-            tileHTML(t, "big" + (focus.usedHole.has(i) ? " used" : ""))).join("");
-        const commHTML = community.map((t, i) =>
-            tileHTML(t, "big from-river" + (focus.usedComm.has(i) ? " used" : ""))).join("");
-        // Subtle divider between your private hole tiles and the shared
-        // community tiles, only when both groups are present.
-        const sep = hole.length && community.length
-            ? `<div class="hole-sep" aria-hidden="true"></div>`
-            : "";
-        holeEl.innerHTML =
-            `<div class="hole-label">Available Tiles</div>` +
-            `<div class="hole-tiles">${holeHTML}${sep}${commHTML}</div>`;
-    } else {
-        holeEl.innerHTML = "";
-    }
-
-    // Shade community tiles used by the focus word (on the table board too).
-    Array.from(communityEl.children).forEach((el, i) => {
-        el.classList.toggle("used", focus.usedComm.has(i));
-    });
-
-    // Show the composition zone only while you can submit.
-    wordZone.classList.toggle("hidden", !st.canSubmitWord);
-    if (st.canSubmitWord) {
-        wordKept.innerHTML = st.yourWord
-            ? `Submitted: <strong>${escapeHTML(st.yourWord)}</strong> <span class="best-score">${st.yourWordScore} pts</span> — submit a better one to replace it`
-            : `<span class="best-none">No word submitted yet</span>`;
-
-        // Live preview of the word currently being typed (or the locked word).
-        // The tile block doubles as the input surface, so when nothing is typed
-        // blinking caret while the block is focused.
-        const caret = wordZone.classList.contains("focused") 
-            ? `<span class="word-caret" aria-hidden="true"></span>` : "";
-        const show_placeholder = !wordZone.classList.contains("focused");
-        const placeholder = show_placeholder ? `<span class="word-placeholder">Tap and type your word…</span>` : "";
-
-        wordPreview.innerHTML = focus.preview.length
-            ? focus.preview.map(t => tileHTML(
-                { letter: t.letter, points: t.points },
-                "big" + (t.river ? " from-river" : "") + (t.missing ? " missing" : ""))).join("") + caret
-            : placeholder + caret;
-
-        // Feedback reflects what you've typed (not the idle/locked word).
-        const live = typed.trim().length ? analyzeWord(typed, hole, community) : null;
-        if (!live) {
-            wordFeedback.className = "word-feedback";
-            wordFeedback.textContent = " ";
-        } else if (live.valid) {
-            wordFeedback.className = "word-feedback ok";
-            wordFeedback.textContent = `Valid · ${live.score} pts` +
-                (st.yourWord && live.score < st.yourWordScore ? " (lower than your submitted word)" : "");
-        } else if (!live.formable) {
-            // Still surface the dictionary verdict so the player learns whether
-            // the typed word at least exists, even though they can't play it.
-            wordFeedback.className = "word-feedback bad";
-            if (wordSet.size === 0) {
-                wordFeedback.textContent = "You don't have the tiles for that.";
-            } else if (live.inDict) {
-                wordFeedback.textContent = `${live.clean} is a word, but you don't have the tiles.`;
-            } else {
-                wordFeedback.textContent = "Not in the word list — and you don't have the tiles.";
-            }
-        } else if (!live.inDict) {
-            wordFeedback.className = "word-feedback bad";
-            wordFeedback.textContent = "Not in the word list.";
-        } else {
-            wordFeedback.className = "word-feedback bad";
-            wordFeedback.textContent = "Words must be 2–10 letters.";
-        }
-        btnSubmitWord.disabled = !(live && live.valid);
-    }
-
-    // Showdown countdown to submit a word. If you've already submitted one,
-    // the countdown nudges you to resubmit a higher-scoring word instead.
-    if (st.submitOpen) {
-        submitTimer.classList.remove("hidden");
-        const secs = Math.max(0, Math.ceil((st.submitMsLeft || 0) / 1000));
-        submitTimerText.textContent = st.yourWord
-            ? `Resubmit a better word — ${secs}s`
-            : `Submit a word — ${secs}s`;
-        const total = (st.submitSeconds || 20) * 1000;
-        const pct = Math.max(0, Math.min(100, ((st.submitMsLeft || 0) / total) * 100));
-        submitTimerBar.style.width = pct + "%";
-    } else {
-        submitTimer.classList.add("hidden");
-    }
-}
-
-async function submitWord() {
-    const word = wordInput.value.trim();
-    if (!word) return;
-    initAudio();
-    try {
-        const r = await api("/holdem/word", "POST", { word });
-        if (r.ok) {
-            const data = await r.json();
-            if (lastState) {
-                lastState.yourWord = data.word;
-                lastState.yourWordScore = data.score;
-            }
-            wordInput.value = "";
-            suppressLockedWordPreview = false;
-            playSfx("call");
-            updateWordArea();
-        } else {
-            wordFeedback.className = "word-feedback bad";
-            wordFeedback.textContent = await r.text();
-        }
-    } catch (e) { console.error(e); }
-    poll();
-}
-
-// Reveal every contender's best word at the end of the round.
-function renderShowdown(result) {
-    const entries = result.entries || [];
-    if (!entries.length) {
-        showdownEl.classList.add("hidden");
-        showdownEl.innerHTML = "";
-        return;
-    }
-    const rows = entries.map(e => {
-        const play = (e.play && e.play.words && e.play.words.length)
-            ? `<span class="sd-play">${playWordsHTML(e.play, "sd")}</span>`
-            : `<span class="sd-play sd-noword">— no word —</span>`;
-        const win = e.won ? ' <span class="sd-badge">WIN</span>' : "";
-        const fold = e.folded ? ' <span class="sd-fold-mark">(fold)</span>' : "";
-        const cls = (e.won ? " sd-winner" : "") + (e.folded ? " sd-folded" : "");
-        return `<div class="sd-row${cls}">
-            <span class="sd-name">${escapeHTML(e.name)}${win}</span>
-            ${play}
-            <span class="sd-score">${e.score} pts${fold}</span>
-        </div>`;
-    }).join("");
-    showdownEl.innerHTML =
-        `<div class="sd-title">${escapeHTML(result.winnerMsg || "Showdown")}</div>${rows}`;
-    showdownEl.classList.remove("hidden");
-}
-
-// --- action controls --------------------------------------------------------
-const actionBar = document.getElementById("action-bar");
-const btnFold = document.getElementById("btn-fold");
-const btnCheck = document.getElementById("btn-check");
-const btnCall = document.getElementById("btn-call");
-const btnRaise = document.getElementById("btn-raise");
-const raiseSlider = document.getElementById("raise-slider");
-const raiseAmount = document.getElementById("raise-amount");
-const raiseGroup = document.getElementById("raise-group");
-const timerWrap = document.getElementById("turn-timer");
-const timerBar = document.getElementById("turn-timer-bar");
-const timerText = document.getElementById("turn-timer-text");
-
-function renderActions(st) {
-    if (!st.yourTurn) {
-        actionBar.classList.add("hidden");
-        timerWrap.classList.add("hidden");
-        return;
-    }
-    actionBar.classList.remove("hidden");
-
-    const toCall = st.toCall || 0;
-    // Check vs Call.
-    if (toCall > 0) {
-        btnCheck.classList.add("hidden");
-        btnCall.classList.remove("hidden");
-        btnCall.textContent = `Call ${toCall}`;
-    } else {
-        btnCheck.classList.remove("hidden");
-        btnCall.classList.add("hidden");
-    }
-
-    // Raise slider: from (currentBet + minRaise) up to maxBet (your bet + chips).
-    const minTotal = Math.min(st.currentBet + st.minRaise, st.maxBet);
-    const maxTotal = st.maxBet;
-    if (maxTotal > st.currentBet) {
-        raiseGroup.classList.remove("hidden");
-        raiseSlider.min = minTotal;
-        raiseSlider.max = maxTotal;
-        raiseSlider.step = 10;
-        if (+raiseSlider.value < minTotal || +raiseSlider.value > maxTotal) {
-            raiseSlider.value = minTotal;
-        }
-        raiseAmount.textContent = raiseSlider.value;
-        btnRaise.textContent = toCall > 0 ? "Raise" : "Bet";
-    } else {
-        raiseGroup.classList.add("hidden");
-    }
-
-    // Timer bar + countdown text inside the action bar, so the time pressure
-    // is part of the same visual block as the choices.
-    if (st.timeLeftMs > 0) {
-        timerWrap.classList.remove("hidden");
-        const total = (st.turnSeconds || 60) * 1000;
-        const pct = Math.max(0, Math.min(100, (st.timeLeftMs / total) * 100));
-        const secs = Math.max(0, Math.ceil(st.timeLeftMs / 1000));
-        timerBar.style.width = pct + "%";
-        timerText.textContent = `Your turn — ${secs}s`;
-        timerWrap.classList.toggle("warn", pct <= 50 && pct > 25);
-        timerWrap.classList.toggle("danger", pct <= 25);
-    } else {
-        timerWrap.classList.add("hidden");
-    }
-}
-
-raiseSlider.addEventListener("input", () => { raiseAmount.textContent = raiseSlider.value; });
-
-async function sendAction(action, amount = 0) {
-    initAudio(); // unlock/keep audio alive on this user gesture
-    actionBar.classList.add("hidden"); // optimistic hide to prevent double-click
-    try {
-        const r = await api("/holdem/action", "POST", { action, amount });
-        if (!r.ok) {
-            const msg = await r.text();
-            console.warn("action rejected:", msg);
-        }
-    } catch (e) {
-        console.error(e);
-    }
-    poll(); // refresh immediately
-}
-
-// --- CPU management ---------------------------------------------------------
-async function addCPU(difficulty) {
-    addMenuOpen = false;
-    try {
-        const r = await api("/holdem/addcpu", "POST", { difficulty });
-        if (!r.ok) console.warn("addcpu rejected:", await r.text());
-    } catch (e) { console.error(e); }
-    poll();
-}
-
-async function removeCPU(seat) {
-    try {
-        const r = await api("/holdem/removecpu", "POST", { seat });
-        if (!r.ok) console.warn("removecpu rejected:", await r.text());
-    } catch (e) { console.error(e); }
-    poll();
-}
-
-// Seats are rebuilt every render, so delegate clicks from the stable container.
-seatsEl.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-action]");
-    if (!btn) return;
-    switch (btn.dataset.action) {
-        case "open-add": addMenuOpen = true; render(lastState); break;
-        case "add-cpu": addCPU(btn.dataset.diff); break;
-        case "remove-cpu": removeCPU(+btn.dataset.seat); break;
-        case "rename": promptForName("rename"); break;
-    }
-});
-
-btnFold.onclick = () => sendAction("fold");
-btnCheck.onclick = () => sendAction("check");
-btnCall.onclick = () => sendAction("call");
-btnRaise.onclick = () => sendAction("raise", +raiseSlider.value);
-
-// Live word feedback as you type; Enter submits.
-wordInput.addEventListener("input", () => {
-    if (wordInput.value.length > 0) suppressLockedWordPreview = false;
-    updateWordArea();
-});
-wordInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !btnSubmitWord.disabled) submitWord();
-    else if (e.key === "Backspace" && wordInput.value === "") {
-        suppressLockedWordPreview = true;
-        updateWordArea();
-    }
-});
-btnSubmitWord.onclick = submitWord;
-
-// The tile block is the input surface: focus styling drives the accent ring and
-// blinking caret, and tapping anywhere on the block opens the keyboard.
-wordInput.addEventListener("focus", () => { wordZone.classList.add("focused"); updateWordArea(); });
-wordInput.addEventListener("blur", () => {
-    suppressLockedWordPreview = false;
-    wordZone.classList.remove("focused");
-    updateWordArea();
-});
-wordZone.addEventListener("click", () => {
-    // Any click into the block clears the previous word so you start fresh.
-    wordInput.value = "";
-    wordInput.focus();
-    updateWordArea();
-});
-// Don't let the zone-level click wipe the word the player is submitting.
-btnSubmitWord.addEventListener("click", (e) => e.stopPropagation());
-
-document.getElementById("btn-start").onclick = async () => {
-    initAudio(); // unlock audio on this user gesture
-    startArea.classList.add("hidden"); // optimistic hide to prevent double-click
-    try {
-        const r = await api("/holdem/start", "POST");
-        if (!r.ok) console.warn("start rejected:", await r.text());
-    } catch (e) {
-        console.error(e);
-    }
-    poll();
-};
-
-// --- util -------------------------------------------------------------------
-function escapeHTML(s) {
-    return String(s).replace(/[&<>"']/g, c => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-    }[c]));
-}
-
-// --- poll loop --------------------------------------------------------------
-let polling = false;
-async function poll() {
-    if (polling) return;
-    polling = true;
-    try {
-        const r = await api("/holdem/state");
-        if (r.ok) render(await r.json());
-    } catch (e) {
-        bannerEl.textContent = "Connection lost — retrying…";
-    } finally {
-        polling = false;
-    }
-}
-
-const btnRedeal = document.getElementById("btn-redeal");
-const redealMsg = document.getElementById("redeal-msg");
-if (btnRedeal) {
-    btnRedeal.addEventListener("click", async () => {
-        btnRedeal.disabled = true;
+let epoch = 0, polling = null, offline = false;
+async function join() { await api("/holdem/join", { name: playerName }); }
+function poll() { return polling ||= fetchState().finally(() => { polling = null; }); }
+async function fetchState() {
+    for (;;) {
+        const asked = epoch;
         try {
-            const r = await api("/holdem/redeal", "POST");
-            if (r.ok) {
-                redealMsg.textContent = "Chips reset to 1000.";
-            } else if (r.status === 409) {
-                redealMsg.textContent = "Can't redeal mid-hand.";
-            } else {
-                redealMsg.textContent = "Redeal failed.";
-            }
+            const r = await api("/holdem/state");
+            if (!r.ok) throw new Error(r.status);
+            const next = await r.json();
+            if (asked !== epoch) continue; // we acted meanwhile, so this is out of date
+            if (offline) { offline = false; $("#note").hidden = true; }
+            sync(next);
+            if (!next.joined) await join(); // dropped for being away: sit back down
         } catch (e) {
-            redealMsg.textContent = "Redeal failed.";
-        } finally {
-            btnRedeal.disabled = false;
-            poll();
+            if (e instanceof TypeError || /^\d+$/.test(e.message)) { offline = true; note("Lost the table. Reconnecting.", true); }
+            else console.error(e);
         }
+        return;
+    }
+}
+let noteTimer = 0;
+function note(text, stay) {
+    clearTimeout(noteTimer);
+    $("#note").textContent = text; $("#note").hidden = false;
+    if (!stay) noteTimer = setTimeout(() => { $("#note").hidden = true; }, 4000);
+}
+
+/* ---------- dialogs and top bar ---------- */
+for (const b of document.querySelectorAll("[data-close]")) b.onclick = () => b.closest("dialog").close();
+$("#menu-open").onclick = () => { $("#menu-msg").textContent = ""; $("#menu").showModal(); $("#menu").scrollTop = 0; };
+$("#mute").setAttribute("aria-pressed", muted);
+$("#mute").onclick = () => { muted = !muted; store.set("dmj-holdem-muted", muted ? "1" : ""); $("#mute").setAttribute("aria-pressed", muted); };
+$("#redeal").onclick = async () => {
+    const r = await api("/holdem/redeal", {}).catch(() => null);
+    $("#menu-msg").textContent = r?.ok ? "You have fresh chips." : r?.status === 409 ? "Finish this hand first." : "That didn't go through. Try again.";
+    epoch++; poll();
+};
+$("#check").onclick = () => { hidCheck = st.handSeq; paint(); };
+$("#seats").addEventListener("click", e => {
+    const drop = e.target.closest("[data-drop]");
+    if (drop) send("/holdem/removecpu", { seat: +drop.dataset.drop });
+    else if (e.target.closest("[data-add]")) $("#add-dialog").showModal();
+});
+$("#add-dialog").addEventListener("click", e => {
+    const b = e.target.closest("[data-diff]");
+    if (b) { $("#add-dialog").close(); send("/holdem/addcpu", { difficulty: b.dataset.diff }); }
+});
+const nameDialog = $("#name-dialog");
+function askName(renaming) {
+    return new Promise(done => {
+        $("#name-title").textContent = renaming ? "Change your name" : "Take a seat";
+        nameDialog.querySelector("[type=submit]").textContent = renaming ? "Save name" : "Sit down";
+        $("#name-cancel").hidden = !renaming;
+        $("#name-error").textContent = "";
+        $("#name-input").value = playerName;
+        nameDialog.oncancel = e => { if (!renaming) e.preventDefault(); };
+        $("#name-cancel").onclick = () => nameDialog.close();
+        nameDialog.onclose = done;
+        nameDialog.querySelector("form").onsubmit = async e => {
+            e.preventDefault();
+            const name = $("#name-input").value.trim();
+            if (!name) { $("#name-error").textContent = "Type a name first."; return; }
+            if (renaming) {
+                const r = await api("/holdem/rename", { name }).catch(() => null);
+                if (!r?.ok) { $("#name-error").textContent = "Couldn't change your name. Try again."; return; }
+            }
+            playerName = name;
+            store.set("dmj-holdem-name", name);
+            nameDialog.close();
+        };
+        nameDialog.showModal();
+        $("#name-input").select();
     });
 }
+$("#rename").onclick = async () => { $("#menu").close(); await askName(true); poll(); };
+$("#admin-link").hidden = !store.get("dmj-auth-token"); // the server still checks
 
-// Note: we intentionally don't /holdem/leave on beforeunload so a refresh
-// keeps the player in the current hand. The server's 15s disconnect grace
-// handles closed-tab cleanup; chips persist via the Past store on rejoin.
-
-// Unlock audio on the first interaction (covers returning players who skip the
-// name prompt). Browsers block audio until a user gesture occurs.
-["click", "keydown", "touchstart"].forEach(ev =>
-    window.addEventListener(ev, initAudio, { once: true }));
-
-// Show the admin link if the user is logged in (token in localStorage). The
-// server still gates the actual admin API; this is just UX.
-if (localStorage.getItem("dmj-auth-token")) {
-    const adminLink = document.getElementById("admin-link");
-    if (adminLink) adminLink.classList.remove("hidden");
+/* ---------- start ---------- */
+async function loadWords() {
+    const [w, l] = await Promise.all([api("/holdem/words"), api("/holdem/letters")]);
+    for (const s of await l.json()) {
+        points[s.letter] = s.points;
+        $("#letters").insertAdjacentHTML("beforeend", `<li><b>${esc(s.letter)}</b>${+s.points} <span>(${+s.count})</span></li>`);
+    }
+    words = new Set((await w.text()).split(/\s+/).filter(Boolean));
 }
-
-// --- boot -------------------------------------------------------------------
-(async function boot() {
-    if (!playerName) await promptForName();
-    await Promise.all([join(), loadWords(), loadLetters()]);
-    poll();
-    setInterval(poll, 1000);
-})();
+new ResizeObserver(layout).observe(stage);
+layout();
+requestAnimationFrame(frame);
+if (!playerName) await askName(false);
+const retry = async f => { for (;;) try { return await f(); } catch { note("Can't reach the table. Trying again.", true); await new Promise(r => setTimeout(r, 2000)); } };
+await Promise.all([retry(join), retry(loadWords)]);
+$("#note").hidden = true;
+poll();
+setInterval(poll, 1000);

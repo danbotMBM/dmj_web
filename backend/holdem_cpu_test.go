@@ -84,15 +84,15 @@ func TestCPUHandCompletesAndConservesChips(t *testing.T) {
 	}
 }
 
-// Equity is always a probability, and a CPU holding three high-value tiles
-// should beat a baseline of three 1-point tiles on a neutral board.
+// Equity is always a probability, and a CPU holding QUIT should beat one
+// holding an unplayable VVWC on a neutral board.
 func TestEquityWellFormedAndOrdered(t *testing.T) {
-	strong := []Tile{{"Q", 10, false}, {"U", 1, false}, {"I", 1, false}}
-	weak := []Tile{{"V", 4, false}, {"V", 4, false}, {"W", 4, false}}
+	strong := []Tile{{"Q", 10, false}, {"U", 1, false}, {"I", 1, false}, {"T", 1, false}}
+	weak := []Tile{{"V", 4, false}, {"V", 4, false}, {"W", 4, false}, {"C", 3, false}}
 
 	tbl := &Table{Phase: phaseBetFlop, Acting: -1}
-	tbl.Players[0] = &Player{ID: "a", Name: "A", Chips: 1000, Hole: strong, InHand: true}
-	tbl.Players[1] = &Player{ID: "b", Name: "B", Chips: 1000, Hole: weak, InHand: true}
+	tbl.Players[0] = &Player{ID: "a", Name: "A", Chips: 100, Hole: strong, InHand: true}
+	tbl.Players[1] = &Player{ID: "b", Name: "B", Chips: 100, Hole: weak, InHand: true}
 	tbl.Community = []Tile{{"A", 1, false}, {"T", 1, false}}
 
 	eqStrong := tbl.cpuEquity(tbl.Players[0], 1200)
@@ -104,6 +104,22 @@ func TestEquityWellFormedAndOrdered(t *testing.T) {
 		}
 	}
 	if eqStrong <= eqWeak {
-		t.Fatalf("expected strong hole (QUI) to out-equity weak (VVW): %.3f vs %.3f", eqStrong, eqWeak)
+		t.Fatalf("expected strong hole (QUIT) to out-equity weak (VVWC): %.3f vs %.3f", eqStrong, eqWeak)
+	}
+}
+
+// Bots get different names even when their difficulties differ, because the
+// table hides the difficulty tag.
+func TestCPUNamesDistinct(t *testing.T) {
+	for range 50 {
+		tbl := newTableWithCPUs(cpuLow, cpuMedium, cpuHigh, cpuLow, cpuMedium, cpuHigh)
+		seen := map[string]bool{}
+		for _, p := range tbl.Players {
+			if name := baseName(p.Name); seen[name] {
+				t.Fatalf("two bots are called %s", name)
+			} else {
+				seen[name] = true
+			}
+		}
 	}
 }

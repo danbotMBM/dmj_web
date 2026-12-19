@@ -267,7 +267,7 @@ func (t *Table) cpuChooseWord(p *Player) (string, int) {
 // ---------------------------------------------------------------------------
 
 // cpuEquity estimates P(this CPU wins the pot) by repeatedly dealing the unknown
-// tiles (remaining community + each live opponent's 3 hole tiles) from the tiles
+// tiles (remaining community + each live opponent's hole tiles) from the tiles
 // not yet seen, then scoring every contender's best word. Ties split equity.
 func (t *Table) cpuEquity(p *Player, samples int) float64 {
 	var opps []*Player
@@ -284,11 +284,11 @@ func (t *Table) cpuEquity(p *Player, samples int) float64 {
 	seen := appendTiles(p.Hole, t.Community)
 	pool := remainingTiles(seen)
 
-	needCommunity := 7 - len(t.Community)
+	needCommunity := communityTiles - len(t.Community)
 	if needCommunity < 0 {
 		needCommunity = 0
 	}
-	need := needCommunity + 3*nOpp
+	need := needCommunity + holeTiles*nOpp
 	if need > len(pool) {
 		return t.heuristicStrength(p) // not enough tiles to simulate (shouldn't happen)
 	}
@@ -303,7 +303,7 @@ func (t *Table) cpuEquity(p *Player, samples int) float64 {
 		}
 		idx := 0
 
-		comm := make([]Tile, 0, 7)
+		comm := make([]Tile, 0, communityTiles)
 		comm = append(comm, t.Community...)
 		for k := 0; k < needCommunity; k++ {
 			comm = append(comm, pool[idx])
@@ -313,8 +313,8 @@ func (t *Table) cpuEquity(p *Player, samples int) float64 {
 		myScore := bestScoreOnly(appendTiles(p.Hole, comm))
 		bestOpp := 0
 		for oi := 0; oi < nOpp; oi++ {
-			oh := pool[idx : idx+3]
-			idx += 3
+			oh := pool[idx : idx+holeTiles]
+			idx += holeTiles
 			sc := bestScoreOnly(appendTiles(oh, comm))
 			oppScores[oi] = sc
 			if sc > bestOpp {
@@ -566,25 +566,31 @@ func diffTag(d string) string {
 	}
 }
 
+// baseName is a name without its difficulty tag.
+func baseName(name string) string {
+	base, _, _ := strings.Cut(name, " (")
+	return base
+}
+
 var cpuNames = []string{"Ada", "Bo", "Cleo", "Dot", "Echo", "Fox", "Gus", "Hex", "Iris", "Jet"}
 
 // uniqueCPUName picks a bot name not already in use at the table, tagged with
-// difficulty (caller holds table.mu).
+// difficulty (caller holds table.mu). The table shows names without the tag, so
+// two bots never share one even at different difficulties.
 func (t *Table) uniqueCPUName(diff string) string {
 	tag := diffTag(diff)
 	used := map[string]bool{}
 	for _, p := range t.Players {
 		if p != nil {
-			used[p.Name] = true
+			used[baseName(p.Name)] = true
 		}
 	}
 	for _, p := range t.Queue {
-		used[p.Name] = true
+		used[baseName(p.Name)] = true
 	}
 	for _, i := range rand.Perm(len(cpuNames)) {
-		nm := fmt.Sprintf("%s (%s)", cpuNames[i], tag)
-		if !used[nm] {
-			return nm
+		if !used[cpuNames[i]] {
+			return fmt.Sprintf("%s (%s)", cpuNames[i], tag)
 		}
 	}
 	return fmt.Sprintf("CPU%d (%s)", rand.Intn(1000), tag)
