@@ -214,6 +214,12 @@ export class TacticsAI {
     this.lastRule = -1;
     this.vars = {};
     for (const [n, d] of Object.entries(tactics.vars || {})) this.vars[n] = d.start;
+    // Debug tracing (debug.js reads it). Only records what decide() already
+    // works out; it never evaluates anything extra, so it can't use up the
+    // RNG or change a single decision.
+    this.debug = false;
+    this.trace = null;     // the last decision, explained
+    this.ruleLog = [];     // [tick, rule index] per decision this round
   }
 
   resetRound(s) {
@@ -225,6 +231,8 @@ export class TacticsAI {
     this.phase = null;
     this.lastRule = -1;
     this.ruleSince = 0;
+    this.trace = null;
+    this.ruleLog = [];
     for (const [n, d] of Object.entries(this.t.vars || {})) if (d.keep !== "match") this.vars[n] = d.start;
     // what it has noticed this round
     this.seen = { enemyShots: 0, enemyLastShot: -Infinity, enemyMaxId: -1, myShots: 0, myLastShot: -Infinity, myMaxId: -1,
@@ -287,9 +295,12 @@ export class TacticsAI {
     ctx.penalty = this.minePenalty(ctx);
     ctx.rt = this.runtime(ctx);
     if (ctx.enemy.alive && lineOfSight(ctx.map, self.x, self.y, ctx.enemy.x, ctx.enemy.y, T.bulletWall)) {
+      ctx.sees = true;
       this.seen.lastSeen = v.tick; this.seen.lastSeenX = ctx.enemy.x; this.seen.lastSeenY = ctx.enemy.y;
     }
     let chosen = -1, a, b;
+    // per rule: { skip: "same_mode" | "too_soon" } or { conds: [true, false] } (unchecked ones left off)
+    const tr = this.debug ? { tick: s.tick, modeBefore: this.mode, rules: [], fallback: false } : null;
     try {
       this.assign(ctx, this.t.update);
       for (let i = 0; i < this.t.rules.length; i++) {
@@ -297,18 +308,30 @@ export class TacticsAI {
         // A mode switch that would do nothing (already in that mode) or flip
         // modes too soon is skipped, so phases settle instead of thrashing.
         const sw = r.do && r.do.switch_mode;
-        if (sw && (sw.name === this.mode || s.tick - this.modeSince < AI_LIMITS.modeDwell)) continue;
-        if (!r.when.every((c) => this.cond(ctx, c))) continue;
+        if (sw && (sw.name === this.mode || s.tick - this.modeSince < AI_LIMITS.modeDwell)) {
+          if (tr) tr.rules[i] = { skip: sw.name === this.mode ? "same_mode" : "too_soon" };
+          continue;
+        }
+        let ok = true;
+        const res = tr ? [] : null;
+        for (const c of r.when) { // same short-circuit as every()
+          const v = this.cond(ctx, c);
+          if (res) res.push(v);
+          if (!v) { ok = false; break; }
+        }
+        if (tr) tr.rules[i] = { conds: res, ok };
+        if (!ok) continue;
         if (!r.do) { this.assign(ctx, r.set); continue; } // set-only rule: remember, keep checking
         chosen = i; break;
       }
-      if (chosen < 0) chosen = this.t.rules.length - 1;
+      if (chosen < 0) { chosen = this.t.rules.length - 1; if (tr) tr.fallback = true; }
       const rule = this.t.rules[chosen];
       a = this.act(ctx, rule.do);
       b = rule.then ? this.act(ctx, rule.then) : {};
       this.assign(ctx, rule.set);
     } catch (err) {
       if (!err || !err.overBudget) throw err;
+      if (tr) { tr.overBudget = true; this.trace = tr; }
       return; // can't happen for a validated Tactics; keep the last plan
     }
     if (chosen !== this.lastRule) this.ruleSince = s.tick;
@@ -329,6 +352,35 @@ export class TacticsAI {
       mine: !!(a.mine || b.mine),
       expires: s.tick + AI_LIMITS.decisionEvery,
     };
+    if (tr) this.finishTrace(tr, ctx, chosen, a, b, move === prev && !!prev);
+  }
+
+  // Everything below comes from what this decision already computed
+  // (ctx.cache), never from new searches, so tracing is free of side effects.
+  finishTrace(tr, ctx, chosen, a, b, keptPath) {
+    const frag = (f) => ({
+      aim: f.aim ?? null, fire: !!f.fire, mine: !!f.mine,
+      move: f.move ? (f.move.dir ? "dir" : f.move.path ? (f.move.path.length ? "path" : "stay") : null) : null,
+    });
+    const c = ctx.cache;
+    tr.chosen = chosen;
+    tr.do = frag(a);
+    tr.then = this.t.rules[chosen].then ? frag(b) : null;
+    tr.keptPath = keptPath;
+    tr.mode = this.mode;
+    tr.modeSince = this.modeSince;
+    tr.ruleSince = this.ruleSince;
+    tr.vars = { ...this.vars };
+    tr.believed = { x: ctx.enemy.x, y: ctx.enemy.y, alive: ctx.enemy.alive, tick: ctx.v.tick };
+    tr.lastSeen = { x: this.seen.lastSeenX, y: this.seen.lastSeenY, tick: this.seen.lastSeen };
+    tr.sees = !!ctx.sees;
+    tr.threats = c.threats ? c.threats.map((t) => ({ id: t.b.id, t: t.t })) : null;
+    tr.bank = "bank" in c ? c.bank : undefined;
+    tr.phase = this.phase ? { ...this.phase } : null;
+    tr.seen = { ...this.seen };
+    this.trace = tr;
+    this.ruleLog.push([tr.tick, chosen]);
+    if (this.ruleLog.length > 1200) this.ruleLog.shift();
   }
 
   minePenalty(ctx) {
@@ -831,6 +883,7 @@ export class TacticsAI {
     let fire = false;
     // hold the shot (rather than waste it) while every slot is in flight or reloading
     if (it.fire && shellsReady(s, this.me) > 0 && Math.abs(angleDiff(self.turret, aim)) < AI_LIMITS.fireTolerance) { fire = true; it.fire = false; }
+    if (this.debug) it.held = it.fire ? (shellsReady(s, this.me) > 0 ? "turning" : "no_shells") : null;
     const mine = it.mine; it.mine = false;
     return { mx, my, aim, fire, mine };
   }

@@ -1,16 +1,19 @@
 // Tank Tactics: home screen, tank workshop, battles and replays.
 
 import { createMatch, step, startRound, bulletsOut, minesOut, shellsReady, angleDiff, T, TPS, MAPS, SIM_VERSION } from "./sim.js";
-import { TacticsAI } from "./ai.js";
+import { TacticsAI, AI_LIMITS } from "./ai.js";
 import { PRESETS, validate, readable, readableSetup } from "./tactics.js";
 import { Renderer } from "./render.js";
 import { api, PLAYER_ID } from "./api.js";
 import { setPlayerId, bindRevealButton, copyPlayerLink } from "/utils.js";
 import { Dial } from "./dial.js";
+import { DebugPanel, drawOverlay } from "./debug.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const DEV = new URLSearchParams(location.search).has("dev");
+// ?debug: draw what the AI tanks intend and show their compiled tactics live.
+const DEBUG = new URLSearchParams(location.search).has("debug");
 const LS_DRAFT = "tt.draft.v2", LS_PENDING = "tt.pending.v1";
 
 let me = null;          // GET /me: name, streak, record, active tank
@@ -467,6 +470,12 @@ function startPlaying() {
   $("replay-speed").textContent = "1×";
   $("bar-me-name").textContent = game.names[0];
   $("bar-opp-name").textContent = game.names[1];
+  if (DEBUG) {
+    for (const ai of game.ais) if (ai) ai.debug = true;
+    dbg.attach(game.ais, game.names);
+    dbg.setPaused(false);
+    dbg.setSpeed(1);
+  }
   requestAnimationFrame(() => { renderer.resize(game.s.map); renderer.newRound(); });
   ready();
 }
@@ -606,8 +615,18 @@ async function watchReplay(id) {
   $("bar-opp-rate").textContent = "replay";
   startPlaying();
 }
-$("replay-pause").onclick = () => { game.paused = !game.paused; $("replay-pause").textContent = game.paused ? "Play" : "Pause"; };
-$("replay-speed").onclick = () => { game.speed = game.speed === 4 ? 1 : game.speed * 2; $("replay-speed").textContent = `${game.speed}×`; };
+function setPaused(p) {
+  game.paused = p;
+  $("replay-pause").textContent = p ? "Play" : "Pause";
+  if (DEBUG) dbg.setPaused(p);
+}
+function setSpeed(v) {
+  game.speed = v;
+  $("replay-speed").textContent = `${v}×`;
+  if (DEBUG) dbg.setSpeed(v);
+}
+$("replay-pause").onclick = () => setPaused(!game.paused);
+$("replay-speed").onclick = () => setSpeed(game.speed >= 4 ? 1 : game.speed * 2);
 
 // ================================================================ HUD
 
@@ -743,14 +762,97 @@ mineBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropa
 let acc = 0, last = performance.now();
 const DT = 1000 / TPS;
 function frame(now) {
-  acc += Math.min(now - last, 100) * (game.mode === "replay" ? (game.paused ? 0 : game.speed) : 1);
+  acc += Math.min(now - last, 100) * (game.mode === "replay" || DEBUG ? (game.paused ? 0 : game.speed) : 1);
   last = now;
   while (acc >= DT) { if (game.s) tick(); acc -= DT; }
   if (game.s && game.phase !== "idle") {
-    renderer.draw(game.s, { aimFor: game.mode === "pilot" && game.phase === "play" ? 0 : null, aimAt: human.aim });
+    renderer.draw(game.s, {
+      aimFor: game.mode === "pilot" && game.phase === "play" ? 0 : null, aimAt: human.aim,
+      overlay: DEBUG ? (c) => drawOverlay(c, game.s, game.ais, dbg.layers) : null,
+    });
     hud();
+    if (DEBUG) dbg.update(game.s, game.paused);
   }
   requestAnimationFrame(frame);
+}
+
+// ================================================================ debug view
+
+// Run until the AIs have made their next decision (or the round moves on).
+function stepDecision() {
+  if (!game.s) return;
+  setPaused(true);
+  for (let k = 0; k < 600; k++) {
+    const was = game.phase;
+    tick();
+    if (!game.s || game.phase !== was) break;
+    if (game.phase === "play" && (game.s.tick - 1) % AI_LIMITS.decisionEvery === 0) break; // step() just ran a decision tick
+  }
+}
+
+const dbg = DEBUG ? new DebugPanel($("dbg-panel"), {
+  onPause: () => setPaused(!game.paused),
+  onStep: stepDecision,
+  onSpeed: setSpeed,
+}) : null;
+
+if (DEBUG) {
+  $("dbg-panel").hidden = false;
+  $("scr-battle").classList.add("tt-debugging");
+  $("btn-debug").hidden = false;
+  addEventListener("keydown", (e) => {
+    if (!game.s || game.phase === "idle" || e.target.closest?.("input, textarea, select")) return;
+    if (e.key === "p" || e.key === "P") setPaused(!game.paused);
+    else if (e.key === ".") stepDecision();
+  });
+
+  const pick = (selId, jsonId) => {
+    const sel = $(selId);
+    const opts = [`<option value="json">Paste JSON…</option>`];
+    if (me?.active) opts.unshift(`<option value="active">My tank: ${esc(me.active.name)}</option>`);
+    sel.innerHTML = opts.concat(Object.entries(PRESETS).map(([k, t]) => `<option value="p:${k}">${esc(t.name || k)}</option>`)).join("");
+    sel.onchange = () => { $(jsonId).hidden = sel.value !== "json"; };
+  };
+  const chosen = (selId, jsonId) => {
+    const v = $(selId).value;
+    if (v === "active") return { t: me.active.tactics, name: me.active.name };
+    if (v.startsWith("p:")) return { t: PRESETS[v.slice(2)], name: PRESETS[v.slice(2)].name || v.slice(2) };
+    const raw = JSON.parse($(jsonId).value); // throws on bad JSON
+    const t = raw.tactics || raw;
+    return { t, name: t.name || "Pasted" };
+  };
+  $("btn-debug").onclick = () => {
+    showSheet("scr-debug");
+    const keepB = $("dbg-blue").value, keepR = $("dbg-red").value;
+    pick("dbg-blue", "dbg-blue-json");
+    pick("dbg-red", "dbg-red-json");
+    const ps = Object.keys(PRESETS);
+    $("dbg-blue").value = keepB || (me?.active ? "active" : `p:${ps[0]}`);
+    $("dbg-red").value = keepR || `p:${ps[1] || ps[0]}`;
+    $("dbg-blue").onchange(); $("dbg-red").onchange();
+    if (!$("dbg-map").options.length) $("dbg-map").innerHTML = Object.entries(MAPS).map(([k, m]) => `<option value="${k}">${esc(m.name)}</option>`).join("");
+    if (!$("dbg-seed").value) $("dbg-seed").value = String(Math.floor(Math.random() * 1e6));
+    $("dbg-msg").textContent = "";
+  };
+  $("dbg-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    let a, b;
+    try { a = chosen("dbg-blue", "dbg-blue-json"); b = chosen("dbg-red", "dbg-red-json"); }
+    catch { $("dbg-msg").textContent = "That JSON doesn't parse."; return; }
+    const va = validate(a.t), vb = validate(b.t);
+    if (!va.tactics || !vb.tactics) { $("dbg-msg").textContent = [...va.errors, ...vb.errors].join(" ") || "Those tactics don't validate."; return; }
+    const map = $("dbg-map").value, seed = (+$("dbg-seed").value >>> 0) || 1;
+    await enterBattleScreen();
+    // Played like a replay of two tactics: same ending card, nothing reported.
+    game.mode = "replay";
+    game.opp = { opp: "debug", map, seed };
+    game.s = createMatch(map, seed);
+    game.ais = [new TacticsAI(va.tactics, 0, seed), new TacticsAI(vb.tactics, 1, seed)];
+    game.replay = {};
+    game.names = [a.name, b.name];
+    $("bar-opp-rate").textContent = `debug · seed ${seed}`;
+    startPlaying();
+  });
 }
 addEventListener("resize", () => { if (game.s) renderer.resize(game.s.map); });
 document.addEventListener("fullscreenchange", () => { if (game.s) requestAnimationFrame(() => renderer.resize(game.s.map)); });

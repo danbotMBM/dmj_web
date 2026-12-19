@@ -204,6 +204,9 @@ export class Renderer {
       c.fillStyle = `rgba(90, 80, 70, ${0.45 * (1 - p)})`;
       c.beginPath(); c.arc(f.x, f.y, f.r * (0.4 + p), 0, Math.PI * 2); c.fill();
     }
+
+    // extra layer drawn in world units (the ?debug view)
+    if (opts.overlay) { c.save(); opts.overlay(c); c.restore(); }
   }
 }
 

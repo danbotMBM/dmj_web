@@ -37,6 +37,7 @@ extraCss:
           <button type="button" class="tt-pill" id="btn-games">Past battles</button>
           <button type="button" class="tt-pill" id="btn-board">Leaderboard</button>
           <button type="button" class="tt-pill" id="btn-settings">Settings</button>
+          <button type="button" class="tt-pill" id="btn-debug" hidden>Debug match</button>
         </div>
       </div>
 
@@ -191,6 +192,27 @@ extraCss:
 
     <!-- matchmaking, versus and result cards -->
     <div class="tt-overlay" id="battle-card" hidden></div>
+
+    <!-- ?debug: the AI's compiled tactics, live -->
+    <aside class="tt-dbg" id="dbg-panel" hidden aria-label="AI debug"></aside>
+  </section>
+
+  <!-- ?debug: AI vs AI without the server -->
+  <section class="tt-sheet" id="scr-debug" hidden aria-label="Debug match">
+    <div class="tt-sheet-card">
+      <header class="tt-sheet-head"><h2>Debug match</h2><button type="button" class="tt-x" data-close aria-label="Close">×</button></header>
+      <p class="tt-small tt-dim">Two tactics fight with the debug view on. Nothing is saved.</p>
+      <form class="tt-dbg-form" id="dbg-form">
+        <label>Blue <select id="dbg-blue"></select></label>
+        <textarea id="dbg-blue-json" rows="4" placeholder="Paste compiled tactics JSON" hidden></textarea>
+        <label>Red <select id="dbg-red"></select></label>
+        <textarea id="dbg-red-json" rows="4" placeholder="Paste compiled tactics JSON" hidden></textarea>
+        <label>Arena <select id="dbg-map"></select></label>
+        <label>Seed <input id="dbg-seed" inputmode="numeric" autocomplete="off"></label>
+        <p class="tt-small tt-bad" id="dbg-msg"></p>
+        <div class="tt-card-actions"><button type="submit" class="tt-go">Watch</button></div>
+      </form>
+    </div>
   </section>
 
 </main>
