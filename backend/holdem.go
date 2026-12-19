@@ -971,7 +971,7 @@ func (t *Table) finalizeShowdown() {
 		winners = contenders
 	} else {
 		for _, r := range results {
-			if r.score == best {
+			if !r.folded && r.score == best {
 				winners = append(winners, r.p)
 			}
 		}
