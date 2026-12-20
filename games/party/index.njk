@@ -1,0 +1,22 @@
+---
+title: Toy Party · danbot lab
+description: "A party game for 2 to 10: everyone secretly coaches a toy from their phone, then watches it play."
+noindex: true
+extraCss:
+  - /games/party/party.css
+---
+{% extends "layouts/base.njk" %}
+{% block head %}
+<script type="importmap">{ "imports": { "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js" } }</script>
+<script src="/games/motion/qrcode.js"></script>
+{% endblock %}
+{% block header %}{% endblock %}
+{% block content %}
+<main class="party">
+  <canvas id="stage" aria-label="The game table"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="hud"></div>
+  <nav class="corner"><button type="button" id="mute">Sound on</button><button type="button" id="full">Full screen</button></nav>
+</main>
+<script type="module" src="/games/party/main.js"></script>
+{% endblock %}

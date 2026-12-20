@@ -6,3 +6,5 @@ external-features
 **/README.md
 SECURITY_AUDIT.md
 games/paper-plane/test
+games/party/plans
+games/party/test

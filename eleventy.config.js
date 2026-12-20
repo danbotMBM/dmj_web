@@ -49,6 +49,7 @@ module.exports = function (eleventyConfig) {
   // (their own complete HTML documents). Copied verbatim.
   eleventyConfig.addPassthroughCopy("blogs/webgpu/sandbox.html");
   eleventyConfig.addPassthroughCopy("games/paper-plane/pad.html");
+  eleventyConfig.addPassthroughCopy("games/party/pad.html");
   eleventyConfig.addPassthroughCopy("googleb013b887decc3e89.html");
 
   return {

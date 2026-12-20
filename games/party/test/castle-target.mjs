@@ -1,0 +1,5 @@
+// How many zombies get in if the round always runs the full clock? Use it to set TARGET in games/castle.js.
+// node test/castle-target.mjs [matches] [players]. Prints, per archer count, the break-ins that split the matches in half.
+import { create, manifest, TARGET } from "../games/castle.js"; const N = +(process.argv[2] || 150), COL = ["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink", "white", "black"];
+const only = +process.argv[3]; for (let n = only || 2; n <= (only || 10); n++) { const got = []; for (let s = 0; s < N; s++) { const g = create({ seed: s * 977 + n, target: 999, players: Array.from({ length: n }, (_, i) => ({ id: "p" + i, name: "P" + i, color: COL[i], team: i % 2, cls: manifest.sides[i % 2].classes[((i >> 1) + s + ((s / 4) | 0)) % 4].id })) }); while (!g.over) { g.step(); g.events.length = 0; } got.push(g.inside); }
+  got.sort((a, b) => a - b); const A = n >> 1, T = TARGET[n]; console.log(`players ${n} archers ${A}  in: 10% ${got[(N * 0.1) | 0]} median ${got[N >> 1]} 90% ${got[(N * 0.9) | 0]}   target ${T} -> zombies win ${((100 * got.filter((x) => x >= T).length) / N).toFixed(0)}%`); }
