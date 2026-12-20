@@ -155,7 +155,7 @@ The user's description: the castle team has bows and shoots at the approaching z
 - **Suspense:** a final jump over a gap that can reorder everyone.
 - **Notes:** physics in track coordinates (distance along, sideways, height above) with gravity along the slope: no mesh collisions and no physics library, and stable. Rapier would be the pick if free tumbling were ever needed.
 
-## 14. Derby Day (horse race)
+## 14. Derby Day (horse race) — BUILT
 **Goal:** first past the post with whatever is left in the tank.
 - Rocking horses on a felt oval. Whip for speed, costs stamina. Hurdles, mud, hay bales.
 - **Finish:** two laps, about 70 s. The last stretch is wide, for overtaking.
