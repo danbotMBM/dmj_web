@@ -14,6 +14,7 @@ import * as volcano from "../games/volcano.js";
 import * as smash from "../games/smash.js";
 import * as cars from "../games/cars.js";
 import * as flag from "../games/flag.js";
+import * as kitchen from "../games/kitchen.js";
 
-export const GAMES = { sumo, tanks, soccer, poker, castle, bikes, marbles, stocks, hill, snake, horses, volcano, smash, cars, flag };
+export const GAMES = { sumo, tanks, soccer, poker, castle, bikes, marbles, stocks, hill, snake, horses, volcano, smash, cars, flag, kitchen };
 export const suits = (n) => Object.keys(GAMES).filter((id) => n >= GAMES[id].manifest.min && n <= GAMES[id].manifest.max);
