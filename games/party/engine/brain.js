@@ -12,6 +12,7 @@
 //   opening: action or null            favored for the first seconds
 //   orders:  [{ reading, op: at_least|at_most, value, action, strength 1..3 }]
 //   quotes:  [{ text, action }]          the player's own words behind each action, for the phone
+//   talk:    [{ when, line }]            things the toy says out loud, and when (TALK_WHEN)
 //   summary: one line shown back to the player
 // }
 import { clamp } from "./core.js";
@@ -23,11 +24,17 @@ export const teamName = (man, t) => man.sides?.[t].name || (t ? "Team Moon" : "T
 export const COLORS = ["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink", "white", "black"];
 export const TARGETS = ["any", "nearest", "leader", "weakest", "strongest"];
 const OPENING_SECS = 7;
+/** Moments a toy can say something. The big screen spots them in any game. */
+export const TALK_WHEN = {
+  start: "as the game starts", hit: "it hits, tags, shoves or knocks out someone", hurt: "it gets hit, tagged or knocked out",
+  lead: "it takes the lead, or its team scores", behind: "someone takes the lead from it, or the other team scores",
+  win: "it wins the game", lose: "it loses the game",
+};
 const MAX_ORDERS = 5;
 
 export function emptySpec(man) {
   return { dials: Object.fromEntries(Object.keys(man.dials).map((k) => [k, 0])), target: "any", rival: null, ally: null,
-    favor: [], avoid: [], opening: null, orders: [], quotes: [], summary: "Plays it straight." };
+    favor: [], avoid: [], opening: null, orders: [], quotes: [], talk: [], summary: "Plays it straight." };
 }
 
 /** Clamp anything (model output, a saved spec, junk) into a legal spec for this game. */
@@ -54,6 +61,7 @@ export function validateSpec(man, raw) {
   }
   // which words of the coaching asked for which action, so the phone can light them up while the toy does it
   for (const q of Array.isArray(o.quotes) ? o.quotes : []) if (s.quotes.length < 8 && typeof q?.text === "string" && q.text.trim() && acts.includes(q.action)) s.quotes.push({ text: q.text.trim().slice(0, 120), action: q.action });
+  for (const t of Array.isArray(o.talk) ? o.talk : []) { const line = typeof t?.line === "string" ? t.line.replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40) : ""; if (s.talk.length < 6 && line && TALK_WHEN[t.when]) s.talk.push({ when: t.when, line }); }
   if (typeof o.summary === "string" && o.summary.trim()) s.summary = o.summary.trim().slice(0, 140);
   return s;
 }
@@ -129,6 +137,7 @@ export function specSchema(man) {
     orders: { type: "array", items: obj({ reading: str(Object.keys(man.readings)), op: str(["at_least", "at_most"]),
       value: { type: "number" }, action: str(acts), strength: { type: "integer", enum: [1, 2, 3] } }) },
     quotes: { type: "array", items: obj({ text: { type: "string" }, action: str(acts) }) },
+    talk: { type: "array", items: obj({ when: str(Object.keys(TALK_WHEN)), line: { type: "string" } }) },
     summary: { type: "string" },
   });
 }

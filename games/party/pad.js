@@ -1,4 +1,4 @@
-// Phone: pick a look, pick or vote for games, coach in secret, watch your toy think, talk trash. The first person in runs the party from here.
+// Phone: pick a look, pick or vote for games, coach in secret, watch your toy think. The first person in runs the party from here.
 import { joinRoom, stayAwake } from "./net.js";
 import { GAMES } from "./engine/registry.js";
 import { sideOf, teamName, COLORS } from "./engine/brain.js";
@@ -9,7 +9,7 @@ const el = (tag, o = {}, ...kids) => { const e = document.createElement(tag); fo
 const btn = (o, ...k) => el("button", { type: "button", ...o }, ...k), paint = (c) => ({ "--s": PALETTE[c], "--t": inkOn(c) });
 let pid = store.get("pid"); if (!pid) store.set("pid", (pid = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("")));
 let me = { name: store.get("name") || "", color: store.get("color"), hat: store.get("hat") }, S = null, link = null, drawn = "", ready = false, endAt = 0, total = 1, preview = null, hats = null;
-let hostOpen = false, doing = { a: null, label: "" }, talk = store.get("talk") || "", talkSent = null, emoteAt = 0;
+let hostOpen = false, doing = { a: null, label: "" };
 const tab = Math.random().toString(36).slice(2); // tells this page from another tab on the same phone
 const panel = el("div", { className: "hostpanel" }); // the host's controls live outside the redrawn screen, so they never wipe what's being typed
 const note = (t, ...more) => { drawn = ""; stopPreview(); app.replaceChildren(el("div", { className: "note" }, el("p", {}, t), ...more)); };
@@ -24,12 +24,10 @@ function say(t) { if (t === trouble) return; trouble = t; clearTimeout(stripT); 
 /** Votes and plans are remembered until the round moves on, and sent again if the connection dropped under them. */
 function tell(d) { slot = { ...d, game: d.game ?? S.game, round: S.round, phase: S.phase }; link.send({ ...d, round: S.round }); }
 function resend() {
-  if (talk && talkSent !== talk) sendTalk();
   if (!slot) return; if (slot.round !== S.round || slot.phase !== S.phase || (slot.phase === "coach" && slot.game !== S.game)) { slot = null; return; } const { k, game, text, target } = slot;
   if (k === "vote" ? S.me.vote !== game : k === "unlock" ? S.me.locked : !S.me.locked && (k === "lock" || S.me.text !== text || S.me.target !== target)) link.send({ k, game, text, target, round: S.round });
 }
 const save = () => { for (const k of ["name", "color", "hat"]) if (me[k]) store.set(k, me[k]); };
-const sendTalk = () => { talkSent = talk; store.set("talk", talk); link.send({ k: "talk", text: talk }); };
 const host = (d) => link.send({ k: "host", ...d });
 
 function connect() {
@@ -73,7 +71,7 @@ function draw() {
   const key = JSON.stringify([S.phase, S.game, S.round, S.me.locked, S.phase === "lobby" || (!ready && !store.get("name")) ? [ready, S.taken, me.color, me.hat] : 0, S.phase === "choose" ? [S.me.vote, S.mine, S.chooser, S.options] : 0, S.phase === "coach" ? 0 : S.me.score, S.me.summary, S.host, hostOpen]); if (key === drawn) return; drawn = key;
   if (S.phase !== "lobby" || ready) stopPreview(); const bar = () => el("div", { className: "bar" }, el("i"));
   const naming = !ready && S.phase !== "lobby" && !store.get("name"); // new mid-party: make a toy first
-  const screens = { lobby: ready ? waiting : dress, choose: chooseScreen, coach: S.me.locked ? lockedScreen : coachScreen, demo: () => [S.game && roleCard(), card("Eyes on the big screen", "Here's how the next game works.")], play: playScreen, results: resultScreen, podium: resultScreen, wait: () => [card("You're in", "You'll join from the next game. Watch the big screen."), talkCard()] };
+  const screens = { lobby: ready ? waiting : dress, choose: chooseScreen, coach: S.me.locked ? lockedScreen : coachScreen, demo: () => [S.game && roleCard(), card("Eyes on the big screen", "Here's how the next game works.")], play: playScreen, results: resultScreen, podium: resultScreen, wait: () => [card("You're in", "You'll join from the next game. Watch the big screen.")] };
   app.replaceChildren(...[badge(), S.host && hostOpen ? panel : null, ...(["choose", "coach"].includes(S.phase) && !naming ? [bar()] : []), ...(naming ? dress() : (screens[S.phase] || screens.wait)())].filter(Boolean));
 }
 const man = () => sideOf(GAMES[S.game].manifest, S.me.team), roleCard = () => { const m = man(); return m.role && el("section", { className: "card role", style: { "--r": m.color } }, el("h2", {}, m.role), el("p", {}, m.job)); };
@@ -100,7 +98,7 @@ function dress() {
   return [card("Make your toy", name, el("div", { className: "swatches" }, ...COLOR_IDS.map((c) => btn({ style: paint(c), disabled: S.taken.includes(c), "aria-pressed": String(c === me.color), onclick: () => { me.color = c; send(); } }, c))), el("div", { className: "hat" }, btn({ onclick: () => step(-1) }, "Prev hat"), canvas, btn({ onclick: () => step(1) }, "Next hat"), hatLine)),
     btn({ className: "go", onclick: () => { if (!me.name.trim()) return name.focus(); ready = true; send(); drawn = ""; draw(); } }, "I'm ready"), el("p", { className: "fine" }, "Plans are saved without your name, to help balance the games.")];
 }
-const waiting = () => [card("You're in the box", S.host ? "You're the host. Start the party when everyone's in." : `Watch the big screen. ${S.hostName || "The host"} starts the party.`), S.host && !hostOpen && btn({ className: "go", disabled: S.count < 2, onclick: () => host({ do: "start" }) }, S.count < 2 ? "Waiting for one more" : "Start the party"), btn({ className: "soft", onclick: share }, "Invite people"), talkCard(), btn({ className: "soft", onclick: () => { ready = false; draw(); } }, "Change my toy")];
+const waiting = () => [card("You're in the box", S.host ? "You're the host. Start the party when everyone's in." : `Watch the big screen. ${S.hostName || "The host"} starts the party.`), S.host && !hostOpen && btn({ className: "go", disabled: S.count < 2, onclick: () => host({ do: "start" }) }, S.count < 2 ? "Waiting for one more" : "Start the party"), btn({ className: "soft", onclick: share }, "Invite people"), btn({ className: "soft", onclick: () => { ready = false; draw(); } }, "Change my toy")];
 function chooseScreen() {
   if (!S.mine) return [card(`${S.chooser || "Someone"} is picking`, "The next game is theirs to choose. Watch the big screen.")];
   return [card(S.pick === "vote" ? "Vote for the next game" : "Your pick", ...S.options.map((id) => { const m = GAMES[id].manifest; return btn({ className: "opt", "aria-pressed": String(S.me.vote === id), onclick: () => tell({ k: "vote", game: id }) }, el("b", {}, m.name), el("span", {}, m.goal)); }))];
@@ -118,17 +116,14 @@ function coachScreen() {
   const pick = (c) => { target = c; for (const b of chips) b.setAttribute("aria-pressed", String(b.dataset.c === (c || ""))); draft(); };
   const chips = [btn({ className: "opt slim", "data-c": "", "aria-pressed": String(!target), onclick: () => pick(null) }, "Anyone"), ...pool.map((r) => btn({ className: "tgt", "data-c": r.color, style: paint(r.color), "aria-pressed": String(target === r.color), onclick: () => pick(r.color) }, r.name, el("small", {}, r.score === first && first > 0 ? "in 1st" : r.color)))];
   return [roleCard(), card(m.name, el("p", {}, m.goal), m.teams && !m.role && el("p", {}, `You're on ${teamName(base, S.me.team)}.`)),
-    card(m.role ? `Your secret plan as ${m.noun}` : "Your secret plan", text, el("div", { className: "chips" }, ...m.ideas.map((t) => aimAt(t, lead)).map((t) => btn({ onclick: () => { text.value = text.value.trim() ? text.value.trim() + " " + t : t; draft(); } }, t))), el("p", { className: "dim" }, `It knows how to ${Object.values(m.actions).map((a) => a.label).join(", ")}.`)),
+    card(m.role ? `Your secret plan as ${m.noun}` : "Your secret plan", text, el("div", { className: "chips" }, ...m.ideas.map((t) => aimAt(t, lead)).map((t) => btn({ onclick: () => { text.value = text.value.trim() ? text.value.trim() + " " + t : t; draft(); } }, t))), el("p", { className: "dim" }, `It knows how to ${Object.values(m.actions).map((a) => a.label).join(", ")}. It can talk too: when you knock someone out, yell "See ya!"`)),
     pool.length ? card("Go after", el("div", { className: "targets" }, ...chips), el("p", { className: "dim" }, "One tap. Your toy hunts them down where the game allows it.")) : null,
-    talkCard(), btn({ className: "go", onclick: () => { clearTimeout(timer); tell({ k: "lock", text: text.value, target }); } }, "Lock it in")];
+    btn({ className: "go", onclick: () => { clearTimeout(timer); tell({ k: "lock", text: text.value, target }); } }, "Lock it in")];
 }
-/** A line your toy says out loud when things go its way. Kept between games. */
-function talkCard() {
-  const t = el("input", { type: "text", maxLength: 40, value: talk, placeholder: "Too easy!", autocomplete: "off", "aria-label": "Trash talk" });
-  t.onchange = () => { talk = t.value.trim(); sendTalk(); };
-  return card("Trash talk", el("p", { className: "dim" }, "Your toy shouts this when it scores, takes the lead or knocks someone."), t);
-}
-const lockedScreen = () => [roleCard(), card("Locked in", S.me.summary ? `Your toy understood: ${S.me.summary}` : "Your toy is reading your plan."), btn({ className: "soft", onclick: () => tell({ k: "unlock" }) }, "Change my plan")];
+const WHEN = { start: "At the start", hit: "When it gets someone", hurt: "When it gets hit", lead: "When it pulls ahead", behind: "When it falls behind", win: "When it wins", lose: "When it loses" };
+/** What the toy will say out loud, as the compiler read it from the plan. */
+const saysCard = () => (S.me.talk?.length ? card("It will say", ...S.me.talk.map((t) => el("p", { className: "says" }, el("small", {}, WHEN[t.when] || t.when), `"${t.line}"`))) : null);
+const lockedScreen = () => [roleCard(), card("Locked in", S.me.summary ? `Your toy understood: ${S.me.summary}` : "Your toy is reading your plan."), saysCard(), btn({ className: "soft", onclick: () => tell({ k: "unlock" }) }, "Change my plan")];
 /** Your own words, with the ones behind what your toy is doing right now lit up. */
 function marked(text, quotes, act) {
   const lo = text.toLowerCase(), spans = [];
@@ -139,16 +134,8 @@ function showDoing() {
   const d = document.querySelector("#doing"), plan = document.querySelector("#plan"); if (!d || !S) return;
   d.textContent = doing.label ? `Right now: ${doing.label}` : "Getting going"; if (plan) plan.replaceChildren(...(S.me.text ? marked(S.me.text, S.me.quotes, doing.a) : [el("i", {}, "No plan. It plays its own game.")]));
 }
-const EMOTES = ["Ha!", "Oops", "Come on!", "Nooo", "Too easy", "GG"];
-function emote(t) { const now = performance.now(); if (!t || now - emoteAt < 3500) return; emoteAt = now; link.send({ k: "emote", text: t }); for (const b of document.querySelectorAll(".emotes button")) { b.disabled = true; setTimeout(() => (b.disabled = false), 3500); } }
-const playScreen = () => {
-  const own = el("input", { type: "text", maxLength: 40, placeholder: "Say something", autocomplete: "off", "aria-label": "Say something" });
-  const out = [roleCard(), card("Your toy", el("p", { id: "doing", className: "doing" }, ""), el("p", { id: "plan", className: "plan" }, ""), S.me.summary && el("p", { className: "dim" }, S.me.summary)),
-    card("Shout", el("div", { className: "emotes" }, ...EMOTES.map((t) => btn({ onclick: () => emote(t) }, t))), el("form", { className: "say", onsubmit: (e) => { e.preventDefault(); emote(own.value.trim()); own.value = ""; } }, own, el("button", { type: "submit", className: "soft" }, "Say")))];
-  setTimeout(showDoing); return out;
-};
-const resultScreen = () => [card(S.phase === "podium" ? (S.me.rank === 1 ? "You won the party" : `You finished number ${S.me.rank}`) : S.me.place === 1 ? "You won that one" : `Number ${S.me.place} in that one`, el("p", { className: "huge" }, `+${S.me.gained ?? 0}`), `${points(S.me.score)}, number ${S.me.rank} overall.`),
-  card("Shout", el("div", { className: "emotes" }, ...EMOTES.map((t) => btn({ onclick: () => emote(t) }, t))))];
+const playScreen = () => { const out = [roleCard(), card("Your toy", el("p", { id: "doing", className: "doing" }, ""), el("p", { id: "plan", className: "plan" }, ""), S.me.summary && el("p", { className: "dim" }, S.me.summary)), saysCard()]; setTimeout(showDoing); return out; };
+const resultScreen = () => [card(S.phase === "podium" ? (S.me.rank === 1 ? "You won the party" : `You finished number ${S.me.rank}`) : S.me.place === 1 ? "You won that one" : `Number ${S.me.place} in that one`, el("p", { className: "huge" }, `+${S.me.gained ?? 0}`), `${points(S.me.score)}, number ${S.me.rank} overall.`)];
 
 // A little 3D preview. The page works without it if three.js can't load.
 async function startPreview(canvas, line) {

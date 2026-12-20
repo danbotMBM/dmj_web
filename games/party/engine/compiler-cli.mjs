@@ -1,7 +1,7 @@
 // Prints { gameId: { system, schema } } for the backend (backend/party.go), so the
 // compiler prompt always matches the games that are actually in the code.
 import { GAMES } from "./registry.js";
-import { specSchema, sideOf } from "./brain.js";
+import { specSchema, sideOf, TALK_WHEN } from "./brain.js";
 
 const list = (o, f) => Object.entries(o).map(([k, v]) => `- \`${k}\`: ${f(v)}`).join("\n");
 
@@ -28,6 +28,9 @@ ${list(m.readings, (r) => `${r.desc} (${r.lo} to ${r.hi})`)}
 - \`target\`: whom it goes for: any, nearest, leader, weakest, strongest.
 - \`rival\`: the one color the plan singles out to act on: to go after, or to copy or follow where the game has an action for that. \`ally\`: a color to leave alone, avoid or stay away from; never put that color in \`rival\`. Otherwise "none". Players are known only by color.
 - \`quotes\`: for each action the plan asks for (in \`favor\`, \`opening\` or an order), the player's exact words that ask for it, copied character for character from the coaching (a short phrase, not the whole text), with that action. The player's phone lights these words up while the toy does that action. Leave it empty if the plan names no actions.
+- \`talk\`: things the toy says out loud in a speech bubble on the big screen, each with the moment it says it:
+${list(TALK_WHEN, (w) => w)}
+  Take lines from the coaching: a quoted line ("when you knock someone off, yell 'See ya!'") is used word for word. If the player asks for a manner of talking without the words ("trash talk everyone", "be a sore loser", "cheer when we score"), write short lines in that spirit for the moments they mean. Up to 6, each at most 40 characters, no emoji. If the coaching says nothing about talking, leave it empty: never invent talk.
 - \`summary\`: one short sentence to the player, in second person about their toy ("Hangs back until three are left, then goes all out."). Say only what the settings really do. If part of the request isn't possible in this game, do the closest thing and say so. No emoji.
 
 ## Rules
