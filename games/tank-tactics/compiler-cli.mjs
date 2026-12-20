@@ -11,7 +11,7 @@ import {
   validateSpec, describeFull,
 } from "./temperament.js";
 import { EXAMPLE_SPECS } from "./spec-examples.js";
-import { T } from "./sim.js";
+import { T, TPS } from "./sim.js";
 
 // Compact on purpose: every line here is read on every build.
 function vocab() {
@@ -25,7 +25,7 @@ function vocab() {
   out.push("Habit channels and responses: " + Object.entries(HABIT_RESPONSES).map(([c, rs]) => `${c}: ${rs.join(", ")}`).join("; ") + ".");
   out.push(`Breaking point triggers: ${BREAKING.join(", ")}.`);
   out.push("Limits: 6 stances, 3 `when` entries per stance, 6 habits; traits -3..3 except preferred_range 2..14 tiles; habit duration_s 0.2..3; rank and priority 1..3; weight 0..3.");
-  out.push(`Arena 21x13 tiles. Tank ${T.tankSpeed * 60} tiles/s, shell ${(T.bulletSpeed * 60).toFixed(1)} tiles/s, ${T.bounces} bounce, ${T.bulletCap} shells (0.25 s reload per slot), ${T.mineCap} mines (arm 1 s, blast ${T.mineBlast} tiles hurts every tank including its owner). Firing slows the tank toward the shot for 0.25 s. Best of 3 rounds of 90 s.`);
+  out.push(`Arena 21x13 tiles. Tank ${T.tankSpeed * 60} tiles/s, shell ${(T.bulletSpeed * 60).toFixed(1)} tiles/s, ${T.bounces} bounce, one shot per 0.2 s. Each shot adds ${T.heatPerShot * 100}% heat (cools ${Math.round(T.heatCool * TPS * 100)}%/s); at 100% the tank overheats: no firing and ${T.overheatSpeed * 100}% speed until heat is back to 0 (${(1 / (T.overheatCool * TPS)).toFixed(1)} s). ${T.mineCap} mines (arm 1 s, blast ${T.mineBlast} tiles hurts every tank including its owner). Firing slows the tank toward the shot for 0.25 s. Best of 3 rounds of 90 s.`);
   return out.join("\n");
 }
 

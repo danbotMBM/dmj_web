@@ -7,7 +7,7 @@
 
 import {
   T, TPS, rng, stepBullet, lineOfSight, circleHitsWalls, angleDiff,
-  bulletsOut, minesOut, shellsReady,
+  bulletsOut, minesOut,
 } from "./sim.js";
 
 export const AI_LIMITS = {
@@ -214,6 +214,7 @@ export class TankAI {
       tick: s.tick,
       enemy: { x: e.x, y: e.y, alive: e.alive, turret: e.turret },
       enemyBullets: bulletsOut(s, 1 - this.me),
+      enemyHeat: e.heat, enemyOverheated: e.overheated, // shown on the tank, so it can be seen
       bullets: s.bullets.map((b) => ({ id: b.id, x: b.x, y: b.y, vx: b.vx, vy: b.vy, bounces: b.bounces, owner: b.owner })),
       mines: s.mines.map((m) => ({ x: m.x, y: m.y, owner: m.owner, age: m.age })),
     };
@@ -426,9 +427,9 @@ export class TankAI {
     }
     const aim = it.aim ?? self.turret;
     let fire = false;
-    // hold the shot (rather than waste it) while every slot is in flight or reloading
-    if (it.fire && shellsReady(s, this.me) > 0 && Math.abs(angleDiff(self.turret, aim)) < AI_LIMITS.fireTolerance) { fire = true; it.fire = false; }
-    if (this.debug) it.held = it.fire ? (shellsReady(s, this.me) > 0 ? "turning" : "no_shells") : null;
+    // hold the shot (rather than waste it) while overheated or still turning
+    if (it.fire && !self.overheated && Math.abs(angleDiff(self.turret, aim)) < AI_LIMITS.fireTolerance) { fire = true; it.fire = false; }
+    if (this.debug) it.held = it.fire ? (self.overheated ? "overheated" : "turning") : null;
     const mine = it.mine; it.mine = false;
     return { mx, my, aim, fire, mine };
   }

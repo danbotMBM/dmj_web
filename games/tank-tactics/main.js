@@ -1,6 +1,6 @@
 // Tank Tactics: home screen, tank workshop, battles and replays.
 
-import { createMatch, step, startRound, bulletsOut, minesOut, shellsReady, angleDiff, T, TPS, MAPS, SIM_VERSION } from "./sim.js";
+import { createMatch, step, startRound, minesOut, angleDiff, T, TPS, MAPS, SIM_VERSION } from "./sim.js";
 import { AI_LIMITS } from "./ai.js";
 import { makeAI, checkProgram, describeFull } from "./temperament.js";
 import { EXAMPLE_SPECS } from "./spec-examples.js";
@@ -359,8 +359,6 @@ async function enterBattleScreen() {
   $("scr-battle").hidden = false;
   document.body.classList.add("tt-noscroll");
   const el = $("scr-battle");
-  try { if (el.requestFullscreen && !document.fullscreenElement) await el.requestFullscreen({ navigationUI: "hide" }); } catch {}
-  try { await screen.orientation?.lock?.("landscape"); } catch {}
 }
 
 function leaveBattleScreen() {
@@ -370,7 +368,6 @@ function leaveBattleScreen() {
   card.hidden = true;
   banner.hidden = true;
   document.body.classList.remove("tt-noscroll");
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   refreshMe();
 }
 
@@ -644,16 +641,11 @@ function hud() {
   const left = Math.max(0, Math.ceil((T.roundTicks - s.tick) / TPS));
   $("bar-time").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   $("bar-time").classList.toggle("tt-hurry", left <= 10);
-  // Your shells: ready ones full, spent ones refilling over the reload time,
-  // ones still in the air empty. Then your mines.
-  const me0 = s.tanks[0], flying = bulletsOut(s, 0);
-  const refill = me0.reload.map((until) => 1 - Math.max(0, until - s.tick) / T.bulletReload).sort((x, y) => y - x);
-  const rdy = Math.max(0, T.bulletCap - flying - refill.length);
+  // Your gun's heat, then your mines.
+  const me0 = s.tanks[0];
   const m = T.mineCap - minesOut(s, 0);
   const html =
-    "<i class='tt-shell'></i>".repeat(rdy) +
-    refill.map((p) => `<i class='tt-shell tt-reload' style='--p:${p.toFixed(2)}'></i>`).join("") +
-    "<i class='tt-shell tt-empty'></i>".repeat(Math.min(flying, T.bulletCap)) +
+    `<span class='tt-heat${me0.overheated ? " tt-overheated" : ""}' title='Gun heat'><i style='--p:${me0.heat.toFixed(2)}'></i>${me0.overheated ? "<span class='tt-heat-label'>OVERHEATED</span>" : ""}</span>` +
     `<span class='tt-ammo-gap'></span>` +
     "<i class='tt-minei'></i>".repeat(m) + "<i class='tt-minei tt-used'></i>".repeat(T.mineCap - m);
   if (html !== game.ammoHtml) $("bar-ammo").innerHTML = game.ammoHtml = html;
@@ -856,7 +848,6 @@ if (DEBUG) {
   });
 }
 addEventListener("resize", () => { if (game.s) renderer.resize(game.s.map); });
-document.addEventListener("fullscreenchange", () => { if (game.s) requestAnimationFrame(() => renderer.resize(game.s.map)); });
 
 // ================================================================ wire up
 

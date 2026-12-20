@@ -22,6 +22,7 @@ export class Renderer {
     this.trails = new Map();   // bullet id -> [{x,y}]
     this.fx = [];              // short-lived puffs
     this.scorch = [];
+    this.frame = 0;
   }
 
   resize(map) {
@@ -47,6 +48,10 @@ export class Renderer {
   events(s) {
     for (const e of s.events) {
       if (e.type === "pop" || e.type === "clash") this.fx.push({ x: e.x, y: e.y, t: 0, life: 14, r: 0.35 });
+      if (e.type === "overheat") {
+        const t = s.tanks[e.tank];
+        this.fx.push({ x: t.x, y: t.y, t: 0, life: 24, r: 0.8, hot: true });
+      }
       if (e.type === "kill") {
         const t = s.tanks[e.tank];
         this.scorch.push({ x: t.x, y: t.y });
@@ -165,16 +170,34 @@ export class Renderer {
       c.fillStyle = "rgba(255,255,255,0.28)";
       rrect(c, -0.34, -0.26, 0.5, 0.14, 0.06); c.fill();
       c.restore();
+      // overheated: a pulsing glow round the hull
+      if (t.overheated) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.frame * 0.25);
+        c.fillStyle = `rgba(255, 90, 30, ${0.18 + 0.22 * pulse})`;
+        c.beginPath(); c.arc(0, 0, 0.78 + 0.06 * pulse, 0, Math.PI * 2); c.fill();
+      }
       c.rotate(t.turret);
       c.strokeStyle = INK; c.lineWidth = 0.07;
-      c.fillStyle = pal.dark;
+      // the barrel glows as it heats up
+      c.fillStyle = t.heat > 0.05 ? mix(pal.dark, "#ff5a1f", Math.min(1, t.heat)) : pal.dark;
       rrect(c, 0.05, -0.09, 0.62, 0.18, 0.05); c.fill(); c.stroke();
       c.fillStyle = pal.turret;
       c.beginPath(); c.arc(0, 0, 0.26, 0, Math.PI * 2); c.fill(); c.stroke();
       c.fillStyle = "rgba(255,255,255,0.35)";
       c.beginPath(); c.arc(-0.07, -0.08, 0.08, 0, Math.PI * 2); c.fill();
       c.restore();
+      // heat bar under the tank while there's any heat
+      if (t.heat > 0) {
+        const w = 0.9, y = t.y + 0.66;
+        c.fillStyle = "rgba(43, 33, 24, 0.35)";
+        rrect(c, t.x - w / 2, y, w, 0.12, 0.05); c.fill();
+        c.fillStyle = t.overheated ? "#e8401c" : mix("#f2c14e", "#e8401c", t.heat);
+        rrect(c, t.x - w / 2, y, w * t.heat, 0.12, 0.05); c.fill();
+      }
+      // steam while overheated
+      if (t.overheated && this.frame % 7 === 0) this.fx.push({ x: t.x + (Math.random() - 0.5) * 0.5, y: t.y - 0.2, t: 0, life: 26, r: 0.22, rise: true });
     }
+    this.frame++;
 
     // aim line for the human (direction only, no bounce preview)
     if (opts.aimFor != null && s.tanks[opts.aimFor].alive && opts.aimAt) {
@@ -201,13 +224,19 @@ export class Renderer {
     this.fx = this.fx.filter((f) => ++f.t < f.life);
     for (const f of this.fx) {
       const p = f.t / f.life;
-      c.fillStyle = `rgba(90, 80, 70, ${0.45 * (1 - p)})`;
-      c.beginPath(); c.arc(f.x, f.y, f.r * (0.4 + p), 0, Math.PI * 2); c.fill();
+      c.fillStyle = f.hot ? `rgba(255, 110, 40, ${0.5 * (1 - p)})` : f.rise ? `rgba(235, 230, 220, ${0.6 * (1 - p)})` : `rgba(90, 80, 70, ${0.45 * (1 - p)})`;
+      c.beginPath(); c.arc(f.x, f.rise ? f.y - p * 0.8 : f.y, f.r * (0.4 + p), 0, Math.PI * 2); c.fill();
     }
 
     // extra layer drawn in world units (the ?debug view)
     if (opts.overlay) { c.save(); opts.overlay(c); c.restore(); }
   }
+}
+
+// blend two #rrggbb colours
+function mix(a, b, t) {
+  const p = (h, i) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return `rgb(${[0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * t)).join(",")})`;
 }
 
 // rounded rectangle path

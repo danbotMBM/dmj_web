@@ -6,7 +6,7 @@
 // that needs working out (shot previews) uses the pure sim helpers here, never
 // the AI's own methods, so watching a match can't change how it plays.
 
-import { T, TPS, stepBullet, lineOfSight, bulletsOut, shellsReady } from "./sim.js";
+import { T, TPS, stepBullet, lineOfSight } from "./sim.js";
 import { AI_LIMITS } from "./ai.js";
 import { describeSpec, considerationEn, habitEn } from "./temperament.js";
 
@@ -127,7 +127,8 @@ function drawTag(c, s, t, ai, tr, it, col) {
   else if (tr.move?.src === "habit") parts.push(tr.move.why);
   label(c, t.x, t.y - 0.95, parts.join(" · "), col.ink, 0.3, true);
   const a = tr.aim;
-  if (a?.chosen) label(c, t.x, t.y + 0.95, `${a.chosen} ${a.cands[0].p.toFixed(2)}/${a.need.toFixed(2)}${a.fire ? " fire" : a.veto ? " vetoed" : " hold"}`, col.ink, 0.24);
+  if (a?.overheated) label(c, t.x, t.y + 0.95, "overheated", col.ink, 0.24);
+  else if (a?.chosen) label(c, t.x, t.y + 0.95, `${a.chosen} ${a.cands[0].p.toFixed(2)}/${a.need.toFixed(2)}${a.fire ? " fire" : a.veto ? " vetoed" : " hold"}`, col.ink, 0.24);
   if (tr.mines?.mine) label(c, t.x, t.y + 1.3, "mine", col.ink, 0.24);
 }
 
@@ -242,7 +243,7 @@ export class DebugPanel {
     const chan = [
       ["Move", `${m.src || "-"}: ${m.why || ""}${tr.keptRoute ? " (kept route)" : ""}`],
       ["Aim", a.chosen ? `${a.chosen}, hit ${a.cands[0].p.toFixed(2)}${a.why ? ` (${a.why})` : ""}` : (a.why || "no shot")],
-      ["Fire", a.chosen ? `${a.fire ? "fire" : "hold"}: need ${a.need.toFixed(2)}, ${a.out}/${T.bulletCap} out${a.veto ? `, ${a.veto}` : ""}` : "-"],
+      ["Fire", a.overheated ? "overheated: cooling down" : a.chosen ? `${a.fire ? "fire" : "hold"}: need ${a.need.toFixed(2)}, heat ${Math.round(a.heat * 100)}%${a.veto ? `, ${a.veto}` : ""}` : "-"],
       ["Mines", tr.mines?.mine ? tr.mines.why : "idle"],
     ];
     if (tr.habits?.length) chan.push(["Habits", tr.habits.map((i) => sp.habits[i].label).join(", ")]);

@@ -17,7 +17,7 @@
 // 64-angle bank search, decisions at 10/s. Everything is deterministic: the
 // only randomness is the seeded stream, drawn in a fixed order.
 
-import { T, TPS, lineOfSight, circleHitsWalls, bulletsOut, minesOut, shellsReady, stepBullet as stepBulletPure, recoilTarget } from "./sim.js";
+import { T, TPS, lineOfSight, circleHitsWalls, bulletsOut, minesOut, shotsLeft, stepBullet as stepBulletPure, recoilTarget } from "./sim.js";
 import { TankAI, AI_LIMITS, search, centre, traceShot, hidden } from "./ai.js";
 
 export const SPEC_VERSION = "tt-temperament-1";
@@ -47,9 +47,12 @@ export const READINGS = {
   me_hidden: "1 if they can't see me",
   enemy_hidden: "1 if they're behind cover",
   threat_soon: "seconds until a shell hits me (999 if none)",
-  shells_ready: "my shells ready to fire",
+  shells_ready: "shots I can fire before I overheat (0 while overheated)",
   my_shells_out: "my shells in the air",
-  enemy_shells_out: "their shells in the air (3+ means they have just emptied their gun)",
+  enemy_shells_out: "their shells in the air (3+ means they are firing fast)",
+  my_heat: "my gun's heat, 0 cool to 1 overheated",
+  enemy_heat: "their gun's heat, 0 to 1",
+  enemy_overheated: "1 while they're overheated: they can't fire and are slow",
   enemy_approach: "how fast they're closing on me (tiles/s)",
   enemy_speed: "how fast they're moving (tiles/s)",
   time_left: "seconds left in the round",
@@ -207,7 +210,10 @@ export class TemperamentAI extends TankAI {
       case "me_hidden": x = hidden(map, enemy, me) ? 1 : 0; break;
       case "enemy_hidden": x = hidden(map, me, enemy) ? 1 : 0; break;
       case "threat_soon": { const th = this.threats(ctx); x = th.length ? th[0].t / TPS : NEVER; break; }
-      case "shells_ready": x = shellsReady(s, this.me); break;
+      case "shells_ready": x = shotsLeft(ctx.self); break;
+      case "my_heat": x = ctx.self.heat; break;
+      case "enemy_heat": x = v.enemyHeat; break;
+      case "enemy_overheated": x = v.enemyOverheated ? 1 : 0; break;
       case "my_shells_out": x = bulletsOut(s, this.me); break;
       case "enemy_shells_out": x = v.enemyBullets; break;
       case "enemy_approach": { const e = this.enemyVel(), d = dist(me, enemy) || 1; x = ((e.x * (me.x - enemy.x) + e.y * (me.y - enemy.y)) / d) * TPS; break; }
@@ -379,9 +385,10 @@ export class TemperamentAI extends TankAI {
       let px = ctx.me.x, py = ctx.me.y, vx = ctx.self.vx, vy = ctx.self.vy, minClear = Infinity;
       let recoil = ctx.self.recoil || 0;
       const rx = ctx.self.recoilX, ry = ctx.self.recoilY;
+      const top = T.tankSpeed * (ctx.self.overheated ? T.overheatSpeed : 1);
       const bs = th.slice(0, 3).map((x) => ({ ...x.b }));
       for (let t = 1; t <= 40; t++) {
-        const [tx, ty] = recoilTarget(dx * k * T.tankSpeed, dy * k * T.tankSpeed, recoil, rx, ry);
+        const [tx, ty] = recoilTarget(dx * k * top, dy * k * top, recoil, rx, ry);
         if (recoil > 0) recoil--;
         const ex = tx - vx, ey = ty - vy, e = Math.hypot(ex, ey), rate = dx || dy ? T.tankAccel : T.tankBrake;
         if (e <= rate) { vx = tx; vy = ty; } else { vx += (ex / e) * rate; vy += (ey / e) * rate; }
@@ -551,7 +558,7 @@ export class TemperamentAI extends TankAI {
     cands.sort((x, y) => y.v - x.v);
     const best = cands[0];
     // fire gate
-    const out = bulletsOut(ctx.s, this.me);
+    const left = shotsLeft(ctx.self), heat = ctx.self.heat;
     let need = clamp(0.2 + 0.06 * t.fire_discipline, 0.04, 0.5);
     // Firing slows the tank toward its shot, which is usually toward them. A
     // tank far from where its stance wants it pays for that, more the more
@@ -560,9 +567,15 @@ export class TemperamentAI extends TankAI {
     if (want_ != null && t.aggression > 0 && dNow - want_ > 2) need += 0.06 * t.aggression;
     const keep = [0, 1, 1, 2][Math.max(0, Math.round(t.ammo_reserve))];
     if (t.ammo_reserve < 0) need = Math.max(0.05, need + 0.03 * t.ammo_reserve);
-    if (best && best.kind !== "block" && keep && out >= 5 - keep) need += 0.25 * (out - (5 - keep) + 1); // soft reserve for defence
+    if (best && best.kind !== "block" && keep && left <= keep) need += 0.25 * (keep - left + 1); // keep heat in hand for shooting shells down
+    if (ctx.self.overheated) need = Infinity;
     if (this.kind === "all_in") need -= 0.15; else if (this.kind === "press") need -= 0.05;
     if (want) need = Math.min(need, 0.1);
+    // The shot that overheats me leaves me slow and unable to fire for 2.5 s:
+    // it has to count, habit or not. Shooting down a shell about to hit me is
+    // the exception.
+    if (best && left === 1 && !(best.kind === "block" && this.read(ctx, "threat_soon") < 0.4))
+      need = Math.max(need, clamp(0.7 + 0.05 * t.ammo_reserve, 0.5, 0.85));
     let fire = false, veto = null;
     if (best) {
       fire = best.p >= need;
@@ -575,7 +588,7 @@ export class TemperamentAI extends TankAI {
     }
     this.aimKind = best ? best.kind : null;
     const angle = best ? this.aimWithError(best.angle) : toEnemy;
-    if (tr) tr.aim = { cands: cands.map(({ kind, p, v }) => ({ kind, p, v })), chosen: best ? best.kind : null, need, fire, veto, out, angle: best ? best.angle : null, why: want ? `habit: ${habit.label}` : null };
+    if (tr) tr.aim = { cands: cands.map(({ kind, p, v }) => ({ kind, p, v })), chosen: best ? best.kind : null, need, fire, veto, heat, overheated: ctx.self.overheated, angle: best ? best.angle : null, why: want ? `habit: ${habit.label}` : null };
     return { angle, fire };
   }
 

@@ -6,8 +6,9 @@
 //   { mx: -1|0|1, my: -1|0|1, aim: radians, fire: bool, mine: bool }
 
 // 0.4.0: house tanks run the temperament engine, and firing slows the tank
-// toward the shot instead of stopping it, so older replays would not match.
-export const SIM_VERSION = "0.4.0";
+// toward the shot instead of stopping it. 0.5.0: heat and overheating replace
+// the five-shell limit. Older replays would not match.
+export const SIM_VERSION = "0.5.0";
 export const TPS = 60;
 
 export const T = {
@@ -17,7 +18,13 @@ export const T = {
   bodyTurn: (540 * Math.PI / 180) / TPS, // hull swings round to face its heading
   bulletSpeed: 5.1 / TPS,
   bounces: 1,
-  bulletCap: 5,
+  // Heat instead of a shell limit: each shot adds heatPerShot; reaching 1
+  // overheats the tank, which can't fire and drives slower until it has
+  // cooled all the way down.
+  heatPerShot: 0.2,
+  heatCool: 0.3 / TPS,           // per tick, normally (0.3 of the bar per second)
+  overheatCool: 0.4 / TPS,       // per tick while overheated (2.5 s from full)
+  overheatSpeed: 0.6,            // share of top speed while overheated
   fireCooldown: 12,              // ticks between shots (0.2 s); a press during it is buffered
   recoilTicks: 15,               // after firing, for this long (0.25 s)...
   recoilForward: 0.35,           // ...speed toward where it fired is cut to this share
@@ -26,7 +33,6 @@ export const T = {
   mineCap: 2,
   mineArm: 60,                   // ticks
   mineDetonateCooldown: 45,      // ticks between remote detonations (0.75 s)
-  bulletReload: 15,              // ticks a spent shell's slot stays empty (0.25 s)
   mineTrigger: 1.0,              // enemy tank centre within this of an armed mine (owners don't set off their own)
   mineBlast: 1.75,
   bulletVsMine: 0.4,             // a shell this close to a mine sets it off
@@ -34,7 +40,7 @@ export const T = {
   tankHit: 0.58,                 // vs bullets
   bulletHit: 0.32,               // vs tanks
   bulletWall: 0.12,              // vs walls
-  bulletVsBullet: 0.4,           // centre distance at which two bullets cancel
+  bulletVsBullet: 0.28,          // centre distance at which two bullets cancel
   muzzle: 0.95,                  // bullet spawns this far from tank centre
   roundTicks: 90 * TPS,
   rounds: 3,
@@ -193,7 +199,8 @@ function newTank(i, spawn) {
     fireBuf: 0,        // ticks a buffered fire press stays live
     recoil: 0,         // ticks of recoil left (slower toward recoilX/Y, the last shot's direction)
     recoilX: 0, recoilY: 0,
-    reload: [],        // tick each spent shell's slot frees up again
+    heat: 0,           // 0..1; firing adds heatPerShot
+    overheated: false, // hit 1: no firing and slower until heat is back to 0
     detonateCooldown: 0,
   };
 }
@@ -222,10 +229,10 @@ export function startRound(s) {
   s.events = [];
 }
 
-// Shells this tank could fire right now: the cap, minus shells in the air,
-// minus spent shells whose slot hasn't come back yet.
-export function shellsReady(s, owner) {
-  return T.bulletCap - bulletsOut(s, owner) - s.tanks[owner].reload.length;
+// Shots this tank can fire before it overheats (0 while overheated).
+export function shotsLeft(t) {
+  if (t.overheated) return 0;
+  return Math.max(1, Math.ceil((1 - t.heat) / T.heatPerShot - 1e-9));
 }
 
 export function bulletsOut(s, owner) {
@@ -262,7 +269,8 @@ export function recoilTarget(tx, ty, recoil, rx, ry) {
 function moveTank(s, t, mx, my) {
   let dx = mx, dy = my;
   if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
-  const [tx, ty] = recoilTarget(dx * T.tankSpeed, dy * T.tankSpeed, t.recoil, t.recoilX, t.recoilY);
+  const top = T.tankSpeed * (t.overheated ? T.overheatSpeed : 1);
+  const [tx, ty] = recoilTarget(dx * top, dy * top, t.recoil, t.recoilX, t.recoilY);
   const ex = tx - t.vx, ey = ty - t.vy, e = Math.hypot(ex, ey);
   const rate = dx || dy ? T.tankAccel : T.tankBrake;
   if (e <= rate) { t.vx = tx; t.vy = ty; }
@@ -308,7 +316,6 @@ export function step(s, inputs) {
   s.events = [];
   s.tick++;
 
-  const flying = s.bullets.slice(); // every shell alive at any point this tick
 
   // tanks: turret, move, mine, fire
   for (const t of s.tanks) {
@@ -323,7 +330,10 @@ export function step(s, inputs) {
     if (t.recoil > 0) t.recoil--;
     if (t.cooldown > 0) t.cooldown--;
     if (t.detonateCooldown > 0) t.detonateCooldown--;
-    t.reload = t.reload.filter((until) => until > s.tick);
+    if (t.heat > 0) {
+      t.heat = Math.max(0, t.heat - (t.overheated ? T.overheatCool : T.heatCool));
+      if (t.heat === 0 && t.overheated) { t.overheated = false; s.events.push({ type: "cooled", tank: t.id }); }
+    }
 
     // Mine button: lay a mine, or with both out, remote-detonate the older one.
     if (inp.mine) {
@@ -341,7 +351,7 @@ export function step(s, inputs) {
     // one cooldown's worth of ticks and fires as soon as it can.
     if (inp.fire) t.fireBuf = T.fireCooldown + 1;
     if (t.fireBuf > 0) t.fireBuf--;
-    if (t.fireBuf > 0 && t.cooldown === 0 && shellsReady(s, t.id) > 0) {
+    if (t.fireBuf > 0 && t.cooldown === 0 && !t.overheated) {
       t.fireBuf = 0;
       const cx = Math.cos(t.turret), cy = Math.sin(t.turret);
       // the kick: speed toward the shot drops at once, and stays down while the recoil lasts
@@ -350,6 +360,8 @@ export function step(s, inputs) {
       if (along > 0) { t.vx -= along * (1 - T.recoilForward) * cx; t.vy -= along * (1 - T.recoilForward) * cy; }
       const bx = t.x + cx * T.muzzle, by = t.y + cy * T.muzzle;
       t.cooldown = T.fireCooldown;
+      t.heat += T.heatPerShot;
+      if (t.heat >= 1 - 1e-9) { t.heat = 1; t.overheated = true; t.fireBuf = 0; s.events.push({ type: "overheat", tank: t.id }); }
       // Barrel poking through a wall: the shell fizzles.
       if (lineOfSight(s.map, t.x, t.y, bx, by, T.bulletWall)) {
         const shell = {
@@ -357,7 +369,6 @@ export function step(s, inputs) {
           vx: cx * T.bulletSpeed, vy: cy * T.bulletSpeed, bounces: T.bounces,
         };
         s.bullets.push(shell);
-        flying.push(shell);
         t.shots++;
         s.events.push({ type: "fire", tank: t.id });
       } else {
@@ -431,12 +442,6 @@ export function step(s, inputs) {
       }
     }
     if (go) explode(s, m);
-  }
-  // Any shell that disappeared this tick (wall, hit, clash, blast) keeps its
-  // slot empty for a moment, so spraying shells costs you.
-  {
-    const left = new Set(s.bullets);
-    for (const bl of flying) if (!left.has(bl)) s.tanks[bl.owner].reload.push(s.tick + T.bulletReload);
   }
   for (const bl of s.blasts) bl.ttl--;
   s.blasts = s.blasts.filter((bl) => bl.ttl > 0);
