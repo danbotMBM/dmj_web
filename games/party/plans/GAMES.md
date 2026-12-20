@@ -177,16 +177,16 @@ The user's description: the castle team has bows and shoots at the approaching z
 - **Suspense:** lava at the heels of the last runner.
 - **Notes:** shadows are the readable warning; hitboxes are kinder than they look. The warning time shrinks from 1.6 s to 0.8 s. The AI keeps a danger map by arrival time: a tile is dangerous only if I'd be there when it lands.
 
-## 16. Wipeout
-**Goal:** finish the course, or get the farthest.
-- Foam course over a paddling pool: big balls, sweeper arm, punching wall, spinning logs, moving steps.
-- **Finish:** 100 s clock. The pool rises over the last section from 70 s. Fall = back to checkpoint.
-- **Scale:** path width and parallel lanes; a random 5 of 8 obstacle modules per match.
-- **Classes:** Sprinter, Jumper, Sturdy (resists knocks), Lucky (one free save).
-- **Actions:** go now, wait for the gap, take the safe side, take the fast side, shove, follow someone. **Dials:** patience, risk, aggression, confidence.
-- **Demo:** each obstacle hits a dummy once, then is beaten once.
-- **Suspense:** a crowd forming before the sweeper.
-- **Notes:** Fall Guys' designers start from combinations of a small obstacle set, and say objectives must be obvious. Obstacles are functions of time, so the AI can ask "safe to cross if I leave now?" exactly, then timing noise makes it human. No rubber-banding.
+## 16. Wipeout — BUILT
+**Goal:** finish the course first, or get the farthest.
+- Foam course over a paddling pool. Eight obstacles, six per match: sweeper, big balls, punching walls, rolling log, sinking steps, door wall (some doors are fake), swinging hammers, springboard or plank.
+- **Finish:** fall in and you start that obstacle again. The pool rises from behind at 70 s, or as soon as half the players are across, and reaches the finish 30 s later. Matches run about 35-65 s.
+- **Scale:** the course widens with more players.
+- **Classes:** Sprinter (fastest), Jumper (hops the sweeper and the log, rarely misses the springboard), Sturdy (knocks push it half as far), Lucky (bounces back out of the pool twice).
+- **Actions:** go now, wait for the gap, take the safe side, take the fast side, shove, follow. **Dials:** patience, risk, aggression, confidence.
+- **Demo:** the sweeper; the punch walls' safe side; fake doors; springboard or plank.
+- **Suspense:** a queue before an obstacle; the pool chasing the last few.
+- **Notes:** every obstacle is a function of time, so a toy asks "if I set off in w seconds, does anything hit me?" and picks the clearest start within 3 s (timing noise keeps it human). The balls, hammers and steps share one beat each, offset along the course, so a gap travels through at running pace: waiting for it pays. Toys only stop before an obstacle, except on the steps, where every stone is a place to stand. In tests both extremes of patience do a little worse than the middle, and following is weaker than going your own way.
 
 ## 17. Micro Strike (Counter-Strike, teams)
 **Goal:** plant the bomb and let it blow, or stop it. Best of 4 short rounds, sides swap.

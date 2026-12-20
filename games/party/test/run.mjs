@@ -1,6 +1,6 @@
 // Headless checks. node test/run.mjs [game] [matches]
 // For every player count: does it finish, how long, is the class and seat choice fair, do instructions matter?
-const ids = process.argv[2] && process.argv[2] !== "all" ? [process.argv[2]] : ["sumo", "tanks", "soccer", "poker", "castle", "bikes", "marbles", "stocks", "hill", "snake", "horses", "volcano", "smash", "cars", "flag", "kitchen"];
+const ids = process.argv[2] && process.argv[2] !== "all" ? [process.argv[2]] : ["sumo", "tanks", "soccer", "poker", "castle", "bikes", "marbles", "stocks", "hill", "snake", "horses", "volcano", "smash", "cars", "flag", "kitchen", "wipeout"];
 const N = +(process.argv[3] || 60), COL = ["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink", "white", "black"];
 let bad = 0;
 for (const id of ids) {
