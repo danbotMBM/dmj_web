@@ -82,7 +82,7 @@ const MAKE = {
   doors(s, x) {
     const H = s.H, n = Math.max(3, Math.round((H * 2) / 1.05)), wx = x + 1.3, real = s.rng.shuffle([...Array(n).keys()]).slice(0, Math.max(1, Math.round(n * 0.45))), dw = (2 * H) / n;
     const ds = [...Array(n).keys()].map((k) => ({ k, y: -H + dw * (k + 0.5), real: real.includes(k), seen: false })), door = (Y) => ds[clamp(Math.floor((Y + H) / dw), 0, n - 1)], mid = ds.reduce((a, b) => (Math.abs(b.y) < Math.abs(a.y) ? b : a));
-    return { kind: "doors", x0: x, x1: x + 2.6, wx, ds, dw, door, lanes: ds.map((d) => d.y), get fast() { return mid.seen && !mid.real ? undefined : mid.y; }, avoid: (y) => { const ok = ds.filter((d) => !d.seen || d.real); return ok.reduce((a, b) => (Math.abs(b.y - y) < Math.abs(a.y - y) ? b : a), ok[0]).y; },
+    return { kind: "doors", x0: x, x1: x + 2.6, wx, ds, dw, door, lanes: ds.map((d) => d.y), get fast() { return mid.seen && !mid.real ? undefined : mid.y; }, avoid: (y) => { const real = ds.filter((d) => d.seen && d.real), ok = real.length ? real : ds.filter((d) => !d.seen); return ok.reduce((a, b) => (Math.abs(b.y - y) < Math.abs(a.y - y) ? b : a), ok[0]).y; },
       danger: (X, Y) => { if (Math.abs(X - wx) > 0.35) return 0; const d = door(Y); return d.seen ? (d.real ? 0 : 1) : 0.55; },
       hit(p, t, sim) { if (p.x < wx - 0.32 || p.x > wx + 0.1 || p.vx <= 0) return; const d = door(p.y); if (!d.real) { p.x = wx - 0.33; p.vx = 0; sim.knock(p, -3.2, 0, 0.7, "door", false); if (!d.seen) { d.seen = true; sim.emit("fake", { k: d.k, id: p.id, x: wx, y: d.y }); } } else if (!d.seen) { d.seen = true; sim.emit("open", { k: d.k, id: p.id, x: wx, y: d.y, text: `${p.name} finds a real door` }); } } };
   },
@@ -137,7 +137,7 @@ class Wipeout extends Sim {
     if (p.fall > 0) { if ((p.fall -= DT) <= 0) { p.x = p.cp; p.y = p.rng.range(-0.5, 0.5) * this.H; p.ty = p.y; p.vx = p.vy = 0; p.stun = 0.3; p.hold = false; this.emit("back", { id: p.id }); } return; }
     if (p.fly) { const f = p.fly; f.t += DT; const k = Math.min(1, f.t / f.T); p.x = f.x0 + (f.x1 - f.x0) * k; p.y = f.y0 + (f.y1 - f.y0) * k; p.z = Math.sin(k * Math.PI) * (f.ok ? 1.5 : 0.9); if (k >= 1) { p.fly = null; p.z = 0; if (!f.ok) this.splash(p); else this.emit("land", { id: p.id, x: p.x, y: p.y }); } return; }
     const m = this.modAt(p);
-    if (end) { p.mx = p.my = 0; } else { const tx = p.hold ? p.hx : p.x + 4; this.go(p, tx, p.ty, 0.35); if (!p.hold && Math.abs(p.ty - p.y) > 0.05) { p.mx = 1; p.my = clamp((p.ty - p.y) * 1.6, -1.4, 1.4); } if (m?.pillar) this.avoid(p, [m.pillar], PR); }
+    if (end) { p.mx = p.my = 0; } else { const tx = p.hold ? p.hx : p.x + 4; this.go(p, tx, p.ty, 0.35); if (!p.hold && Math.abs(p.ty - p.y) > 0.05) { p.mx = 1; p.my = clamp((p.ty - p.y) * 1.6, -1.4, 1.4); } if (m?.pillar) this.avoid(p, [m.pillar], PR); if (m?.door && p.x > m.wx - 1.5 && p.x < m.wx && m.door(p.y) !== m.door(p.ty)) p.mx = Math.min(p.mx, 0); }
     if (m?.low && p.jcd <= 0 && p.air <= 0 && p.stun <= 0 && !m.danger(p.x, p.y, this.t) && m.danger(p.x + p.vx * 0.22, p.y + p.vy * 0.22, this.t + 0.22)) { p.jcd = 1.1; if (p.rng.next() < p.c.hop) { p.air = 0.55; this.emit("hop", { id: p.id }); } }
     this.walk(p, p.c.speed * (m?.slow?.(p.x, p.y) ?? 1)); p.x += p.kx * DT; p.y += p.ky * DT; const f = Math.exp(-3.2 * DT); p.kx *= f; p.ky *= f; p.z = p.air > 0 ? Math.sin((p.air / 0.55) * Math.PI) * 0.55 : 0;
     if (m?.pillar) this.blocked(p, [m.pillar], PR); p.x = Math.max(p.x, -2);
@@ -169,7 +169,7 @@ class Wipeout extends Sim {
       case "go": p.ty = near ? cur : clamp(p.ty, -H + 0.4, H - 0.4); break;
       case "wait": p.ty = cur; timed(cur); break;
       case "safe": p.ty = safeY; timed(safeY); break;
-      case "fast": p.ty = m.fast; break;
+      case "fast": p.ty = m.fast ?? cur; break;
       case "shove": if (t) { p.ty = t.y; if (p.cd <= 0 && Math.hypot(t.x - p.x, t.y - p.y) < 0.75) { const s = Math.sign(t.y - p.y) || Math.sign(t.y) || 1, k = 1.8 / (t.c.mass || 1); p.cd = 2.6; p.shoves++; t.ky += s * 4.6 * k; t.kx += 0.5; t.stun = Math.max(t.stun, 0.45); t.byId = p.id; t.byT = this.t; this.emit("shove", { id: p.id, on: t.id, x: t.x, y: t.y }); } } break;
       case "follow": if (lead) { p.ty = m.avoid ? m.avoid(lead.y) : lead.y; if (lead.stun > 0 || lead.hold) timed(p.ty); } break;
     }
@@ -188,6 +188,6 @@ const at = (p, x, y, o = {}) => Object.assign(p, { x, y, ty: y, best: x, cp: x, 
 export const demo = [
   { caption: "Every obstacle moves on a beat. Go now and you might get swept", secs: 4.4, map: { mods: ["sweeper"] }, players: [actor(0, "sprinter", "go"), actor(1, "jumper", "wait")], prep: (s) => { const m = s.mods[0]; at(s.all[0], m.x0 - 0.8, 1.1); at(s.all[1], m.x0 - 1.2, -0.9); m.w = 1.25; m.ph = 0; } },
   { caption: "Find the safe side: punches reach most of the way, not all", secs: 4.6, map: { mods: ["punch"] }, players: [actor(1, "sturdy", "go"), actor(4, "sprinter", "safe")], prep: (s) => { const m = s.mods[0]; at(s.all[0], m.x0 - 1.2, -m.ws[0].s * 0.2); at(s.all[1], m.x0 - 1.4, 0.8); } },
-  { caption: "Some doors are fake. Let someone else find a real one", secs: 4.6, map: { mods: ["doors"] }, players: [actor(2, "sprinter", "fast"), actor(3, "lucky", "follow"), actor(5, "sturdy", "follow")], prep: (s) => { const m = s.mods[0]; at(s.all[0], m.x0 - 1.4, m.fast); at(s.all[1], m.x0 - 2.2, 0.6); at(s.all[2], m.x0 - 2.6, -0.6); } },
+  { caption: "Some doors are fake. Let someone else find a real one", secs: 4.6, map: { mods: ["doors"] }, players: [actor(2, "sprinter", "fast"), actor(3, "lucky", "follow"), actor(5, "sturdy", "follow")], prep: (s) => { const m = s.mods[0], mid = m.door(0); m.ds.forEach((d) => (d.real = d.k === (mid.k + 1) % m.ds.length)); at(s.all[0], m.x0 - 1.4, mid.y); at(s.all[1], m.x0 - 2.2, 0.6); at(s.all[2], m.x0 - 2.6, -0.6); } },
   { caption: "Springboard or plank: fast and risky, or slow and safe", secs: 4.4, map: { mods: ["plank"] }, players: [actor(0, "jumper", "fast"), actor(1, "sturdy", "safe")], prep: (s) => { const m = s.mods[0]; at(s.all[0], m.x0 - 1, 0); at(s.all[1], m.x0 - 1.1, m.py - 0.3); } },
 ];
