@@ -267,3 +267,35 @@ export class TiltStick {
     return out;
   }
 }
+
+// ---------------------------------------------------------------- phone guide
+//
+// What the on-screen guide shows: how the phone is held, as the direction of world up in
+// the phone's own axes (x right, y out of the screen, z toward the bottom edge: the same
+// axes as the paper plane model). A direction has no trouble spots, unlike roll / pitch
+// angles, whose roll is noise when the phone stands upright: a common way to be off.
+
+export const GUIDE = {
+  outBy: 20,   // deg past full stick before the guide calls the phone out of range (both axes full is ~13 past)
+  backBy: 10,  // deg past full stick at which it is back in range (the gap stops flicker)
+};
+
+const upFromTilt = (roll, pitch) => {
+  const r = roll * D, p = pitch * D;
+  return [-Math.cos(p) * Math.sin(r), Math.cos(p) * Math.cos(r), -Math.sin(p)];
+};
+
+/** World up in the phone's axes, as if `neutral` ({ roll, pitch } deg) were flat: [0, 1, 0] when held level. */
+export function upFromLevel(beta, gamma, neutral) {
+  const t = tiltFromOri(beta, gamma), [x, y, z] = upFromTilt(t.roll, t.pitch);
+  // undo the neutral pose: roll about z, then pitch about x
+  const r = -neutral.roll * D, p = neutral.pitch * D;
+  const x1 = x * Math.cos(r) - y * Math.sin(r), y1 = x * Math.sin(r) + y * Math.cos(r);
+  return [x1, y1 * Math.cos(p) - z * Math.sin(p), y1 * Math.sin(p) + z * Math.cos(p)];
+}
+
+/** Degrees the phone is tipped away from level, 0..180. */
+export const tipAngle = up => Math.acos(clamp(up[1] / Math.hypot(...up), -1, 1)) / D;
+
+/** Is the phone way out of the steering range? `was` = the last answer. */
+export const outOfRange = (tip, was, tilt = TILT, cfg = GUIDE) => tip > tilt.full + (was ? cfg.backBy : cfg.outBy);
