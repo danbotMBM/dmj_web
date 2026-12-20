@@ -6,7 +6,7 @@ templateEngineOverride: md
 ---
 # About
 ## Introduction
-Hi there, thanks for visiting my site.
+Hi there, I'm Dan, thanks for visiting my site.
 This site catalogs the things that I've been doing and learning about these days.
 Most of the content of this site revolve around my enjoyment of computers, programming, and technology.
 Also, to make the site nice to look at, I've shared some photos I've taken as a _very amateur_ photographer.
@@ -34,3 +34,7 @@ Making this site allows me to catalog and share my explorations into all these d
 ## External links
 * [github](https://github.com/danbotMBM/)
 * [substack](https://substack.com/@danbotjo)
+* [instagram](https://www.instagram.com/danbotlab/)
+
+## Feedback
+<section data-feedback-form style="max-width: 640px"></section>

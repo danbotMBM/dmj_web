@@ -2,56 +2,75 @@
 title: The Daily Board · danbot lab
 description: "Play a free daily trivia game. Jeopardy-style questions across history, pop culture, sports, geography and more — a new board every day. Maximize your score before three wrong answers."
 extraCss:
+  - /games/trivia/set.css
   - /games/trivia/trivia.css
 ---
 {% extends "layouts/base.njk" %}
 
+{% block header %}{% endblock %}
+
 {% block content %}
-<article class="markdown-body" style="position:relative;">
-    <button id="scoreboard-btn" class="scoreboard-btn" title="Scoreboard" aria-label="Scoreboard">
-        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/>
-            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/>
-            <path d="M4 22h16"/>
-            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/>
-            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
-            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
-        </svg>
-    </button>
-    <button id="settings-btn" class="settings-gear-btn" title="Settings" aria-label="Settings">
-        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<article class="markdown-body quiz-set">
+    <div class="set-top">
+        <div>
+            <h1>The Daily Board</h1>
+            <p id="date-display"></p>
+        </div>
+        <div class="set-tools">
+            <button id="settings-btn" type="button" title="Settings" aria-label="Settings">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3"/>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
-    </button>
-    <h1>The Daily Board</h1>
-    <p id="date-display" style="text-align:center; color:var(--fgColor-muted); margin-bottom:4px;"></p>
+            </button>
+            <a href="/games/">To danbotlab</a>
+        </div>
+    </div>
 
     <div id="status-bar">
-        <span id="score-display">Score: 0</span>
-        <span id="strikes-display"></span>
+        <div class="strikes">
+            <div class="strike-lamps" role="img" aria-label="No strikes yet. Three and you're out."><span class="lamp"></span><span class="lamp"></span><span class="lamp"></span></div>
+        </div>
+        <div class="score">
+            <span id="score-display" role="img" aria-label="Score: 0">0</span>
+        </div>
     </div>
 
-    <div id="grid-container"></div>
-    <div id="reset-container" class="hidden" style="text-align:center; margin-top:16px;">
-        <button id="reset-btn">Play Again</button>
+    <div id="board-frame" class="bulbs">
+        <div id="grid-container"></div>
     </div>
-    <p style="text-align:center; margin-top:16px;"><a href="/games/trivia/past/">Past boards</a></p>
-    <p id="stats-link" style="text-align:center; display:none;"><a href="/games/trivia/stats/">Stats</a></p>
 
-    <div id="question-overlay" class="overlay hidden">
-        <div class="overlay-card">
-            <div id="question-category" class="question-meta"></div>
-            <div id="question-points" class="question-meta"></div>
-            <p id="question-text"></p>
-            <div id="answer-section">
-                <input type="text" id="answer-input" placeholder="Your answer..." autocomplete="off">
-                <button id="submit-btn">Submit</button>
+    <div id="reset-container" class="hidden">
+        <button id="reset-btn" class="btn">Play again</button>
+    </div>
+
+    <nav class="set-links" aria-label="Daily Board">
+        <button id="scoreboard-btn" type="button">Scoreboard</button>
+        <a href="/games/trivia/past/">Past boards</a>
+        <a id="stats-link" href="/games/trivia/stats/" style="display:none;">Stats</a>
+    </nav>
+
+    <div id="question-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="question-text">
+        <div class="question-screen">
+            <div class="question-top">
+                <p class="question-meta"><span id="question-category"></span> <span id="question-points"></span></p>
+                <div class="strikes">
+                    <div class="strike-lamps" role="img"><span class="lamp"></span><span class="lamp"></span><span class="lamp"></span></div>
+                </div>
             </div>
-            <div id="result-section" class="hidden">
-                <p id="result-text"></p>
-                <p id="result-answer"></p>
-                <button id="continue-btn">Continue</button>
+            <p id="question-text"></p>
+            <div class="question-bottom">
+                <div id="answer-section">
+                    <input type="text" id="answer-input" aria-label="Your answer" placeholder="Your answer" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+                    <button id="submit-btn" class="btn">Submit</button>
+                </div>
+                <div id="result-section" class="hidden" role="status">
+                    <div>
+                        <p id="result-text"></p>
+                        <p id="result-answer"></p>
+                    </div>
+                    <button id="continue-btn" class="btn">Continue</button>
+                </div>
             </div>
         </div>
     </div>
@@ -94,13 +113,19 @@ extraCss:
                 </div>
                 <p id="settings-status" class="hidden settings-status-text"></p>
             </div>
+            <hr class="settings-divider">
+            <div class="settings-section">
+                <p class="settings-label">Feedback</p>
+                <p class="settings-desc">Spotted a wrong answer, or have an idea for the game?</p>
+                <button id="settings-feedback-btn" type="button" data-feedback>Send feedback</button>
+            </div>
             <button id="settings-close-btn">Close</button>
         </div>
     </div>
 
     <div id="scoreboard-overlay" class="overlay hidden">
         <div class="overlay-card">
-            <h2>Today's Scoreboard</h2>
+            <h2>Today's scoreboard</h2>
             <p id="scoreboard-date" class="scoreboard-date"></p>
             <ol id="scoreboard-list" class="leaderboard"></ol>
             <button id="scoreboard-close-btn">Close</button>
@@ -111,7 +136,7 @@ extraCss:
         <div class="overlay-card">
             <h2 id="gameover-title"></h2>
             <p id="gameover-score"></p>
-            <pre id="gameover-grid"></pre>
+            <div id="gameover-grid" role="img" aria-label="Your finished board"></div>
             <div id="gameover-stats">
                 <div class="stat-row">
                     <span class="stat-label">Average</span>
@@ -124,7 +149,7 @@ extraCss:
                 <div id="gameover-chart"></div>
             </div>
             <div id="leaderboard-wrap" class="hidden">
-                <div class="chart-title">Today's Top 3</div>
+                <div class="chart-title">Today's top 3</div>
                 <ol id="gameover-leaderboard" class="leaderboard"></ol>
                 <p id="gameover-rank" class="leaderboard-rank"></p>
                 <div id="gameover-name-entry" class="name-entry hidden">
@@ -136,7 +161,7 @@ extraCss:
                     <p id="gameover-name-status" class="hidden settings-status-text"></p>
                 </div>
             </div>
-            <button id="copy-btn">Copy Results</button>
+            <button id="copy-btn">Copy results</button>
             <p id="copy-confirm" class="hidden">Copied!</p>
             <button id="close-gameover-btn">Close</button>
         </div>

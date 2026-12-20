@@ -1,123 +1,72 @@
 ---
 title: Texas Tile Tussle — Poker Word Game · danbot lab
-description: "A free word game where poker meets Scrabble: spell the strongest word from your tiles and bet through three Texas Hold'em–style rounds. Play in your browser."
+description: "A free word game where poker meets Scrabble: spell the strongest word from your tiles and bet through four Texas Hold'em–style rounds. Play in your browser."
 extraCss:
   - /games/holdem/holdem.css
 ---
 {% extends "layouts/base.njk" %}
 
+{% block header %}{% endblock %}
+
 {% block content %}
-<main class="page">
-    <article class="markdown-body">
-        <h1 style="text-align:center;">Texas Tile Tussle</h1>
-        <p id="status-banner" class="status-banner"></p>
-
-        <div id="table-wrap">
-            <div id="poker-table">
-                <div id="seats"></div>
-                <div id="table-center">
-                    <div id="pot-display"></div>
-                    <div id="community"></div>
-                    <div id="board-msg"></div>
-                </div>
-            </div>
-        </div>
-
-        <div id="showdown" class="hidden"></div>
-
-        <div id="start-area" class="hidden">
-            <button id="btn-start" class="act-btn raise">Start game</button>
-        </div>
-
-        <div id="your-area">
-            <div id="your-hole"></div>
-
-            <div id="word-zone" class="hidden">
-                <div id="word-kept"></div>
-                <div id="word-block">
-                    <div id="word-preview"></div>
-                    <input type="text" id="word-input" maxlength="10" autocomplete="off"
-                           autocapitalize="characters" autocorrect="off" spellcheck="false"
-                           aria-label="Type your word">
-                </div>
-                <div id="word-feedback"></div>
-                <div id="word-entry">
-                    <button id="btn-submit-word" class="act-btn raise" disabled>Submit word</button>
-                </div>
-            </div>
-
-            <div id="submit-timer" class="hidden">
-                <div id="submit-timer-text"></div>
-                <div id="submit-timer-track"><div id="submit-timer-bar"></div></div>
-            </div>
-
-            <div id="action-bar" class="hidden">
-                <button id="btn-fold" class="act-btn fold">Fold</button>
-                <button id="btn-check" class="act-btn">Check</button>
-                <button id="btn-call" class="act-btn call">Call</button>
-                <div id="raise-group">
-                    <input type="range" id="raise-slider" min="0" max="0" step="10">
-                    <span id="raise-amount">0</span>
-                    <button id="btn-raise" class="act-btn raise">Raise</button>
-                </div>
-                <div id="turn-timer" class="hidden">
-                    <span id="turn-timer-text"></span>
-                    <div id="turn-timer-bar"></div>
-                </div>
-            </div>
-        </div>
-
-        <details id="letter-values">
-            <summary>Letter values &amp; counts</summary>
-            <p>Each letter's point value (shown on the tile) and how many of that
-            tile are in the bag.</p>
-            <div id="letter-table"></div>
-        </details>
-
-        <details id="how-to-play">
-            <summary>How to play</summary>
-            <p>Each hand you're dealt <strong>3 letter tiles</strong> only you can see.
-            Seven shared "community" tiles are revealed in three stages
-            (2, then 2, then 3), with a betting round before and after each reveal —
-            just like Texas Hold'em.</p>
-            <p><strong>You</strong> spell the word. Type a word from your 3 tiles plus
-            the 7 community tiles — the tiles light up as you type, and you can submit
-            and re-submit as the board develops. Your <strong>highest-scoring</strong>
-            valid word is kept for the hand. Word value is the sum of its letter point
-            values (Scrabble-style). At showdown there's a <strong>20-second</strong>
-            window to submit your best word (you can resubmit as many times as you like);
-            <strong>highest word wins the pot</strong>,
-            ties split it. Submit nothing (or only invalid words) and you score zero.</p>
-            <p>You start with 1000 chips. Run out and you'll watch from the rail until
-            a seat frees up. Up to 10 players sit at the table; extras wait in a queue.</p>
-        </details>
-
-        <details id="how-to-play">
-            <summary>Redeal — reset your chips</summary>
-            <p>Sets your chip count back to <strong>1000</strong>.
-               You can't redeal while you're in a hand.</p>
-            <button id="btn-redeal" class="act-btn">Redeal me</button>
-            <div id="redeal-msg"></div>
-        </details>
-        <a id="admin-link" class="admin-link hidden" href="/games/holdem/admin/">Admin panel →</a>
-    </article>
+<header id="bar">
+    <h1>Texas Tile Tussle</h1>
+    <div><button id="mute" type="button" aria-pressed="false">Mute</button><button id="menu-open" type="button">Menu</button></div>
+</header>
+<main id="stage">
+    <div id="decor" aria-hidden="true"></div>
+    <div id="slots" aria-hidden="true"></div>
+    <div id="strip" tabindex="-1"><div id="seats"></div><div id="span"></div></div>
+    <div id="sheet"><h2>Your words</h2><ol></ol></div>
+    <div id="pieces"></div>
+    <button id="moreleft" class="more" type="button" hidden></button><button id="moreright" class="more" type="button" hidden></button>
+    <div id="potl" class="lbl"></div><div id="betl" class="lbl"></div><div id="addl" class="lbl"></div><div id="mine" class="lbl"></div>
+    <div id="wordl" class="lbl" aria-live="polite"></div>
+    <button id="clear" type="button" hidden>Clear</button>
+    <button id="fold" type="button" disabled>Fold</button><button id="go" type="button" disabled>Finding a seat</button>
+    <section id="check" hidden aria-live="polite"></section>
+    <p id="note" role="status" hidden></p>
+    <p id="turn-phone">Turn your phone upright to play.</p>
 </main>
-
-<!-- Name prompt -->
-<div id="name-overlay" class="overlay hidden">
-    <div class="overlay-card">
-        <h2 id="name-title">Take a seat</h2>
-        <p id="name-subtitle">Pick a name to join the table.</p>
-        <input type="text" id="name-input" placeholder="Your name…" maxlength="16" autocomplete="off">
-        <div id="name-error" class="name-error hidden"></div>
-        <div class="name-actions">
-            <button id="name-cancel" class="act-btn hidden">Cancel</button>
-            <button id="name-submit" class="act-btn raise">Join table</button>
-        </div>
-    </div>
+<div id="sign">
+    <div class="words" aria-live="polite"><strong></strong><span></span></div>
+    <div id="egg"><svg viewBox="-60 -60 120 120" aria-hidden="true"></svg><b></b></div>
 </div>
+
+<dialog id="name-dialog" class="slip" aria-labelledby="name-title">
+    <form method="dialog">
+        <h2 id="name-title">Take a seat</h2>
+        <label for="name-input">Your name at the table</label>
+        <input type="text" id="name-input" maxlength="16" autocomplete="off" required>
+        <p id="name-error" role="alert"></p>
+        <div class="row"><button type="submit" class="primary">Sit down</button><button type="button" id="name-cancel">Cancel</button></div>
+    </form>
+</dialog>
+
+<dialog id="add-dialog" class="slip" aria-labelledby="add-title">
+    <h2 id="add-title">Add a computer player</h2>
+    <div class="row"><button type="button" data-diff="low">Easy</button><button type="button" data-diff="medium">Medium</button><button type="button" data-diff="high">Hard</button></div>
+    <button type="button" data-close>Cancel</button>
+</dialog>
+
+<dialog id="menu" class="slip" aria-labelledby="menu-title">
+    <h2 id="menu-title">How to play</h2>
+    <p>Spell the highest-scoring word from your 4 tiles and the 6 shared ones. Shared tiles come out two at a time, with a round of betting before and after each pair.</p>
+    <p>Tap a tile to move it to your rack and tap it again to send it back, or drag to reorder. With a keyboard, just type. Any real word on your rack is written on your sheet, and your best one counts.</p>
+    <p>On your turn, the chips you need to call are already in your Add pile. Tap your stacks to raise, then press the big button. Tap a chip you added to take it back. The neon and the egg timer light up when you need to act. "In for" under each player is what they have bet this round. At a big table, swipe the row of players sideways to see everyone.</p>
+    <p>The best word wins the pot and ties split it. If you go all in for less than the others, you can only win that much from each of them.</p>
+    <h2>Letter values</h2>
+    <p>Points for each letter, and how many are in the bag.</p>
+    <ul id="letters"></ul>
+    <h2>Your seat</h2>
+    <p>Run out of chips, or want to start over? Fresh chips put you back to the starting stack between hands.</p>
+    <p id="menu-msg" role="status"></p>
+    <div class="row"><button type="button" id="rename">Change name</button><button type="button" id="redeal">Get fresh chips</button><button type="button" data-feedback>Send feedback</button></div>
+    <p><a href="/games/">Leave for all games</a> <a id="admin-link" href="/games/holdem/admin/" hidden>Admin panel</a></p>
+    <button type="button" class="primary" data-close>Back to the table</button>
+</dialog>
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/games/holdem/holdem.js"></script>
+<script type="module" src="{{ '/games/holdem/holdem.js' | v }}"></script>
 {% endblock %}

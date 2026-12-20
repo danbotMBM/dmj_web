@@ -1,751 +1,161 @@
-/* Word Hold'em styles — built on the site design tokens in mainStyle.css */
+/* Texas Tile Tussle: a late-night 60s lunch counter. Positions come from
+   layout() in holdem.js; this file is materials, light and type. */
+@font-face { font-family: "TT Jost"; font-weight: 600; font-display: swap; src: url(fonts/jost-600.woff2) format("woff2"); }
+@font-face { font-family: "TT Barlow"; font-weight: 500; font-display: swap; src: url(fonts/barlow-500.woff2) format("woff2"); }
+@font-face { font-family: "TT Barlow"; font-weight: 700; font-display: swap; src: url(fonts/barlow-700.woff2) format("woff2"); }
+@font-face { font-family: "TT Bebas"; font-display: swap; src: url(fonts/bebas.woff2) format("woff2"); }
+@font-face { font-family: "TT Pen"; font-display: swap; src: url(fonts/pen.woff2) format("woff2"); }
+@font-face { font-family: "TT Elite"; font-display: swap; src: url(fonts/elite.woff2) format("woff2"); }
+@font-face { font-family: "TT Neon"; font-display: swap; src: url(fonts/neon.woff2) format("woff2"); }
 
-.status-banner {
-    text-align: center;
-    color: var(--fgColor-muted);
-    font-size: 0.95rem;
-    min-height: 1.4em;
-    margin: 4px 0 16px;
-}
+html, body { height: 100%; overflow: hidden; background: #171215; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+#bar, #stage, .slip { --ui: "TT Barlow", "Arial Narrow", sans-serif; font: 500 16px/1.2 var(--ui); color: #fff; }
+#bar button, #stage button, .slip button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+#bar button:focus-visible, #stage button:focus-visible, .slip :focus-visible { outline: 3px solid #2fd0e8; outline-offset: 2px; }
+#stage [hidden], .slip [hidden] { display: none !important; }
 
-/* --- the table ---------------------------------------------------------- */
-#table-wrap {
-    display: flex;
-    justify-content: center;
-    margin: 0 auto 20px;
-}
+#bar { position: fixed; inset: 0 0 auto; height: 44px; z-index: 5; display: flex; justify-content: space-between; background: #171215; }
+#bar h1 { margin: 0; padding: 0 14px; font: 400 20px/44px "TT Bebas", sans-serif; letter-spacing: .03em; color: #fff; }
+#bar button { height: 44px; padding: 0 14px; color: #cfc6c8; }
+#bar button[aria-pressed=true] { color: #fff; box-shadow: inset 0 -3px #d9404a; }
 
-#poker-table {
-    position: relative;
-    width: min(680px, 92vw);
-    aspect-ratio: 16 / 11;
-    border-radius: 50% / 50%;
-    background:
-        radial-gradient(ellipse at center, #2e7d52 0%, #1f5d3c 70%, #184a30 100%);
-    border: 10px solid #5b3a1f;
-    box-shadow: 0 10px 30px var(--shadowColor), inset 0 0 40px rgba(0, 0, 0, 0.35);
-}
+#stage { position: fixed; inset: 44px 0 0; overflow: hidden; container-type: inline-size; background: #4a545b; user-select: none; -webkit-user-select: none; touch-action: none; }
+#decor, #slots, #pieces { position: absolute; inset: 0; pointer-events: none; }
+#strip { position: absolute; inset: 0 0 auto; overflow: auto hidden; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-x; }
+#strip::-webkit-scrollbar { display: none; }
+#seats { position: sticky; left: 0; width: 100%; height: 100%; } /* moved by scrolled(), in step with the chips */
+#span { height: 1px; margin-top: -1px; }
+#stage .more { position: absolute; z-index: 4; height: 44px; padding: 0 12px; border-radius: 22px; background: #171215e0; box-shadow: 0 2px 8px #000a; font: 700 14px var(--ui); }
+#moreleft { left: 4px; }
+#moreright { right: 4px; }
+#pieces { isolation: isolate; }
+#decor * { position: absolute; }
+.lbl { position: absolute; z-index: 3; transform: translateX(-50%); white-space: nowrap; font: 700 15px/1.2 var(--ui); text-shadow: 0 1px 3px #000c; pointer-events: none; }
 
-@media (prefers-color-scheme: dark) {
-    #poker-table {
-        background: radial-gradient(ellipse at center, #285f44 0%, #1a4a33 70%, #123524 100%);
-        border-color: #3d2814;
-    }
-}
+/* --- the room --- */
+.wall { inset: 0 0 auto; background: linear-gradient(#10161ab0, #10161a30 60%, #10161a90), repeating-linear-gradient(45deg, #dfe6ea55 0 2px, #0000 2px 26px), repeating-linear-gradient(-45deg, #20282d88 0 2px, #0000 2px 26px), #78848c; }
+.rail { left: 0; right: 0; height: 14px; background: linear-gradient(#f2f5f6, #89939a 45%, #4e585e 55%, #c3cbd0); box-shadow: 0 4px 8px #0009; }
+.case { border-radius: 12px 12px 4px 4px; background: linear-gradient(#fff3cf, #e9c987 45%, #a97b45); border: 6px solid; border-color: #eef1f3 #9aa4ab #7a848b #c9d0d5; box-shadow: 0 8px 18px #0009; overflow: hidden; }
+.case .tube { left: 5%; right: 5%; top: 3px; height: 6px; border-radius: 6px; background: #fffef4; box-shadow: 0 0 14px 5px #fff4c8; }
+.case .shelf { left: 0; right: 0; bottom: 0; height: 13px; background: linear-gradient(#ffffffd0, #b8d3d599 40%, #7ba0a588); }
+.case .pie { bottom: 10px; width: 92px; }
+.top { inset: auto 0 0; background-color: #a82a2c; }
+.edge { left: 0; right: 0; height: 20px; background: repeating-linear-gradient(#f0f3f5 0 2px, #8d979e 3px 4px, #dfe5e8 5px); box-shadow: 0 5px 10px #0007; }
+.cast { inset: 0; opacity: 0; transition: opacity .3s; mix-blend-mode: screen; background: radial-gradient(ellipse 60% 55% at var(--at, 50% 0), color-mix(in srgb, var(--neon) 33%, #0000), #0000); }
+.turn .cast, .last .cast { opacity: 1; }
+.slot { position: absolute; transform: translate(-50%, -50%); border: 1.5px dashed #fff6; border-radius: 7px; background: #0002; }
+.rack { position: absolute; border-radius: 5px; background: linear-gradient(#a56a35, #7a4619 45%, #5a300f 46%, #8d5626); box-shadow: 0 5px 8px #0007, inset 0 1px #e0aa6f; }
+.bag, .bank { position: absolute; transform: translate(-50%, -50%); }
+.bag { width: 54px; height: 60px; border-radius: 40% 40% 46% 46%; background: radial-gradient(circle at 40% 30%, #775a3d, #3f2c1b); box-shadow: 0 6px 8px #0007; }
+.bag::before { content: ""; position: absolute; left: 8px; right: 8px; top: 9px; height: 5px; border-radius: 4px; background: #d9b36c; }
+.bank { width: 64px; height: 40px; border-radius: 6px; background: linear-gradient(90deg, #efe6d2 0 26%, #0000 0 37%, #c32a31 0 63%, #0000 0 74%, #1d6f5e 0) 6px 6px / 52px 28px no-repeat, #24191a; box-shadow: 0 4px 7px #0008, inset 0 0 0 2px #56433f; }
 
-#table-center {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    text-align: center;
-    width: 70%;
-}
+/* --- tiles and chips --- */
+.pc { position: absolute; left: 0; top: 0; will-change: transform; pointer-events: none; }
+.pc.hot { pointer-events: auto; cursor: pointer; }
+.sh { position: absolute; inset: 2%; background: #000; opacity: .42; filter: blur(3px); }
+.tile { width: 60px; height: 60px; perspective: 300px; }
+.tile .sh { border-radius: 8px; }
+.tile .in { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .45s; }
+.tile.down .in { transform: rotateY(180deg); }
+.tile b, .tile u { position: absolute; inset: 0; border-radius: 7px; backface-visibility: hidden; -webkit-backface-visibility: hidden; text-decoration: none;
+    background: repeating-linear-gradient(97deg, #0000 0 5px, #8a521c1c 5px 6px, #0000 6px 11px, #fff3 11px 12px), linear-gradient(160deg, #f3d6a0, #dfb473 70%, #cc9b58);
+    box-shadow: inset 0 2px 1px #fff3d4, inset -2px -4px 2px #9d6a2f, inset 2px 0 1px #f8e2b6, 0 2px 0 #835522; }
+.tile u { transform: rotateY(180deg); filter: saturate(.8) brightness(.82); }
+.tile b { font: 600 37px/57px "TT Jost", sans-serif; text-align: center; color: #2b1a0d; text-shadow: 0 1px 0 #ffe9bd; }
+.tile b i { position: absolute; right: 6px; bottom: 6px; font: 600 14px/1 "TT Jost", sans-serif; }
+.chip { width: 52px; height: 52px; }
+.chip .sh { border-radius: 50%; }
+.chip b { position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; font: 600 17px "TT Jost", sans-serif; color: var(--n);
+    background: radial-gradient(circle, var(--c) 0 37%, #fff8 38% 40%, var(--c) 41% 59%, #0000 60%), repeating-conic-gradient(from -11deg, var(--e) 0 22deg, var(--c) 22deg 60deg);
+    box-shadow: 0 4px 0 var(--d), inset 0 1px 2px #fff8, inset 0 -2px 3px #0005; }
+.c1 { --c: #efe6d2; --e: #2f5d8c; --d: #a89e87; --n: #27466a; }
+.c5 { --c: #c32a31; --e: #f5ead6; --d: #74141a; --n: #fff; }
+.c25 { --c: #1d6f5e; --e: #f0d27a; --d: #0e3d34; --n: #fff; }
 
-#pot-display {
-    color: #fff;
-    font-weight: 600;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-    min-height: 1.2em;
-    margin-bottom: 8px;
-}
+/* --- opponents: order tickets on the rail --- */
+#stage .seat { position: absolute; display: block; width: var(--sw); height: 68px; transform: translateX(-50%); padding: 12px 2px 4px; text-align: center; font: 700 15px/18px var(--ui); color: #22332a; transition: filter .3s;
+    background: repeating-linear-gradient(#0000 0 17px, #5c9b7850 17px 18px), #e6eed8;
+    clip-path: polygon(0 0, 100% 0, 100% 96%, 94% 100%, 88% 96%, 82% 100%, 76% 96%, 70% 100%, 64% 96%, 58% 100%, 52% 96%, 46% 100%, 40% 96%, 34% 100%, 28% 96%, 22% 100%, 16% 96%, 10% 100%, 4% 96%, 0 100%); }
+.seat b, .seat span, .seat em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat em { font: 500 13px/16px var(--ui); }
+.seat.on { background-color: #ffe27c !important; }
+.seat.out { filter: brightness(.55) saturate(.5); }
+.seat.open { pointer-events: auto; opacity: .85; }
+.seat.open:disabled { opacity: .35; cursor: default; }
+#stage .seat .drop { pointer-events: auto; margin-top: -6px; padding: 6px 8px 4px; font: 700 13px/14px var(--ui); color: #9c1c22; text-decoration: underline; }
 
-#community {
-    display: flex;
-    gap: 6px;
-    justify-content: center;
-    flex-wrap: wrap;
-    min-height: 56px;
-}
+/* --- controls --- */
+#stage #go, #stage #fold { position: absolute; z-index: 4; border-radius: 30px; font: 700 18px/1.1 var(--ui); transition: transform .08s, filter .25s; }
+#stage #go { background: linear-gradient(#fff9e8, #ecd9ad); color: #8c1b1f; box-shadow: 0 4px 0 #a98c55, 0 8px 12px #0007; }
+#stage #fold { background: linear-gradient(#59646b, #333c42); box-shadow: 0 4px 0 #1b2226, 0 8px 12px #0007, inset 0 1px #a9b5bc; }
+#go:active, #fold:active, #go.press, #fold.press { transform: translateY(3px); }
+#go:disabled, #fold:disabled, .seat.open:disabled { pointer-events: none !important; }
+#go:disabled, #fold:disabled { filter: saturate(.25) brightness(.6); cursor: default; }
+#stage #clear { position: absolute; z-index: 4; height: 44px; padding: 0 10px; font: 700 14px var(--ui); text-decoration: underline; text-shadow: 0 1px 3px #000; }
+#sheet { position: absolute; overflow: hidden; transform: rotate(1.5deg); color: #23304f; box-shadow: 0 6px 12px #0007;
+    background: linear-gradient(90deg, #0000 76%, #4c8f6a66 76% 77%, #0000 77%), repeating-linear-gradient(#0000 0 26px, #4c8f6a55 26px 27px), #e6f0d8; }
+#sheet h2 { margin: 0; padding: 6px 10px 2px; border: 0; font: 400 20px/1 "TT Pen", cursive; opacity: .75; color: inherit; }
+#sheet ol { list-style: none; margin: 0; padding: 0 4px; max-height: calc(100% - 28px); overflow-y: auto; touch-action: pan-y; }
+#stage #sheet button { display: flex; justify-content: space-between; width: 100%; min-height: 27px; padding: 1px 8px; font: 400 25px/1 "TT Pen", cursive; text-align: left; }
+#stage #sheet li:first-child button { border: 2px solid #c0313a; border-radius: 50% / 60%; }
+#sheet p { margin: 0; padding: 2px 10px; font: 400 19px/1.1 "TT Pen", cursive; }
 
-#board-msg {
-    margin-top: 10px;
-    color: #fff;
-    font-weight: 600;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
-    font-size: 0.95rem;
-}
+/* --- neon and egg timer: on the wall beside the case, or in the top bar on a
+   phone, so they never cover the players. Neon is a glass tube: grey when off. --- */
+body { --neon: #2fd0e8; --core: #e6fdff; }
+body.last { --neon: #ff3d5a; --core: #ffe9ec; }
+#sign { position: fixed; inset: 44px 0 auto; z-index: 6; height: 0; pointer-events: none; color: #fff; font-family: "TT Barlow", "Arial Narrow", sans-serif; }
+.words, #egg { position: absolute; transform: translate(-50%, -50%); }
+.words { text-align: center; }
+.words strong { display: block; font: 400 1em/1 "TT Neon", sans-serif; white-space: nowrap; color: #6d6470; }
+.turn .words strong, .last .words strong { color: var(--core); text-shadow: 0 0 2px var(--neon), 0 0 8px var(--neon), 0 0 22px var(--neon), 0 0 46px var(--neon); animation: strike .5s steps(1) .25s backwards; }
+.words span { display: block; min-height: 20px; margin-top: 8px; font: 700 16px/20px "TT Barlow", "Arial Narrow", sans-serif; text-shadow: 0 1px 3px #000; }
+.bar .words span { display: none; }
+.bar { visibility: hidden; }
+.turn .bar, .last .bar { visibility: visible; }
+@media (max-width: 819px) { .turn #bar h1, .last #bar h1 { visibility: hidden; } }
+/* a neon tube along the counter's edge */
+.tubing { left: 0; right: 0; height: 5px; border-radius: 5px; background: #8f9aa1; }
+.turn .tubing, .last .tubing { background: var(--core); box-shadow: 0 0 5px 1px var(--neon), 0 0 18px 5px var(--neon), 0 6px 40px 10px color-mix(in srgb, var(--neon) 55%, #0000); animation: strike .5s steps(1) .25s backwards; }
+/* what each player has bet this round */
+.stake { position: absolute; transform: translateX(-50%); padding: 0 7px; border-radius: 9px; background: #171215; font: 700 14px/18px var(--ui); white-space: nowrap; color: #fff; }
+.stake.some { background: #ffe27c; color: #22180c; }
+.stake.out { opacity: .55; }
+@keyframes strike { 0% { opacity: .35 } 15% { opacity: 1 } 28% { opacity: .3 } 45% { opacity: 1 } 55% { opacity: .5 } 70% { opacity: 1 } }
+#egg { filter: drop-shadow(0 5px 5px #0009); }
+#egg svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#egg .dial { transition: transform .16s cubic-bezier(.3, 2.2, .5, 1); }
+#egg.wind .dial { transition: transform .6s ease-out; }
+#egg b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 .3em "TT Barlow", sans-serif; text-shadow: 0 1px 2px #0009; }
+#egg.hurry { animation: rattle .12s linear infinite; }
+@keyframes rattle { 25% { rotate: -2deg } 75% { rotate: 2deg } }
 
-/* --- seats -------------------------------------------------------------- */
-#seats { position: absolute; inset: 0; }
-
-.seat {
-    position: absolute;
-    transform: translate(-50%, -50%);
-    width: 96px;
-    padding: 6px 8px;
-    background: var(--bgColor-elevated);
-    border: 1px solid var(--borderColor-default);
-    border-radius: 10px;
-    box-shadow: 0 2px 8px var(--shadowColor);
-    text-align: center;
-    font-size: 0.78rem;
-    transition: box-shadow 0.2s, border-color 0.2s, opacity 0.2s;
-}
-
-.seat.acting {
-    border-color: var(--accent-strong);
-    box-shadow: 0 0 0 3px var(--accent), 0 2px 10px var(--shadowColor);
-}
-
-.seat.you { border-color: var(--accent-strong); }
-.seat.folded { opacity: 0.5; }
-.seat.sitting-out { opacity: 0.6; }
-
-.seat-name {
-    font-weight: 700;
-    color: var(--fgColor-default);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.seat-name--editable { cursor: pointer; }
-.seat-name--editable:hover { text-decoration: underline; }
-.name-actions { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
-.name-error { color: #d33; font-size: 0.85rem; margin-top: 6px; }
-.name-error.hidden { display: none; }
-.seat-chips { color: var(--fgColor-muted); font-size: 0.72rem; }
-.seat-bet {
-    color: var(--fgColor-accent);
-    font-size: 0.72rem;
-    font-weight: 600;
-}
-.seat-tag {
-    display: inline-block;
-    margin-top: 2px;
-    font-size: 0.66rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--fgColor-subtle);
-}
-
-.dealer-btn {
-    position: absolute;
-    top: -8px;
-    right: -8px;
-    width: 20px;
-    height: 20px;
-    line-height: 20px;
-    border-radius: 50%;
-    background: #fff;
-    color: #1f2328;
-    font-weight: 800;
-    font-size: 0.7rem;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-}
-
-.seat-hole { display: flex; gap: 3px; justify-content: center; margin-top: 4px; }
-
-/* --- CPU management ----------------------------------------------------- */
-/* Placeholder seat that holds the "+ add CPU" control between rounds. */
-.seat-add {
-    background: transparent;
-    border-style: dashed;
-    box-shadow: none;
-    padding: 0;
-}
-.seat-add.open {
-    background: var(--bgColor-elevated);
-    border-style: solid;
-}
-.cpu-add-plus {
-    width: 100%;
-    height: 44px;
-    border: none;
-    background: transparent;
-    color: var(--fgColor-muted);
-    font-size: 1.6rem;
-    font-weight: 700;
-    line-height: 1;
-    cursor: pointer;
-    border-radius: 10px;
-    transition: color 0.15s, background 0.15s;
-}
-.cpu-add-plus:hover {
-    color: var(--fgColor-accent);
-    background: var(--bgColor-muted, rgba(127, 127, 127, 0.12));
-}
-.cpu-add-menu { padding: 6px; }
-.cpu-add-title {
-    font-size: 0.62rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--fgColor-subtle);
-    margin-bottom: 4px;
-}
-.cpu-diff {
-    display: block;
-    width: 100%;
-    margin: 3px 0;
-    padding: 4px 6px;
-    border: 1px solid var(--borderColor-default);
-    border-radius: 6px;
-    background: var(--bgColor-default, transparent);
-    color: var(--fgColor-default);
-    font-size: 0.72rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: border-color 0.15s, color 0.15s;
-}
-.cpu-diff:hover {
-    border-color: var(--accent-strong);
-    color: var(--fgColor-accent);
-}
-/* "×" to remove a CPU, mirrored from the dealer button's top corner. */
-.cpu-remove {
-    position: absolute;
-    top: -8px;
-    left: -8px;
-    width: 20px;
-    height: 20px;
-    line-height: 18px;
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    background: var(--danger, #b62324);
-    color: #fff;
-    font-weight: 800;
-    font-size: 0.85rem;
-    cursor: pointer;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-    z-index: 2;
-}
-.cpu-remove:hover { filter: brightness(1.15); }
-
-/* --- tiles -------------------------------------------------------------- */
-.tile {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 44px;
-    background: linear-gradient(180deg, #fdf6e3 0%, #f2e6c5 100%);
-    color: #3a2c12;
-    border-radius: 6px;
-    border: 1px solid #d8c79a;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
-    font-weight: 800;
-    font-family: var(--serif);
-}
-
-.tile .tile-letter { font-size: 1.25rem; line-height: 1; }
-.tile .tile-pts {
-    position: absolute;
-    right: 3px;
-    bottom: 2px;
-    font-size: 0.6rem;
-    font-weight: 700;
-    opacity: 0.8;
-}
-.tile.blank { color: #8a6d2f; }
-
-.tile.big { width: 54px; height: 60px; }
-.tile.big .tile-letter { font-size: 1.7rem; }
-.tile.big .tile-pts { font-size: 0.75rem; }
-
-.tile.mini {
-    width: 18px;
-    height: 22px;
-    border-radius: 3px;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-}
-.tile.mini .tile-letter { font-size: 0.7rem; }
-.tile.mini .tile-pts { display: none; }
-.tile.mini.back {
-    background: repeating-linear-gradient(45deg, #8a3b3b, #8a3b3b 4px, #a14747 4px, #a14747 8px);
-    border-color: #6f2f2f;
-}
-.tile.mini.back .tile-letter { display: none; }
-
-/* --- showdown panel (everyone's best word) ------------------------------ */
-#showdown {
-    max-width: min(860px, 96vw);
-    margin: 0 auto 20px;
-    padding: 14px 16px;
-    border: 1px solid var(--borderColor-default);
-    border-radius: 12px;
-    background: var(--bgColor-elevated);
-    box-shadow: 0 4px 16px var(--shadowColor);
-}
-.sd-title {
-    text-align: center;
-    font-weight: 700;
-    color: var(--fgColor-default);
-    margin-bottom: 12px;
-}
-.sd-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px 6px;
-    border-top: 1px solid var(--borderColor-muted);
-    flex-wrap: wrap;
-}
-.sd-row:first-of-type { border-top: none; }
-.sd-winner {
-    background: var(--bgColor-neutral-muted);
-    border-radius: 8px;
-}
-.sd-name {
-    flex: 0 0 110px;
-    font-weight: 600;
-    color: var(--fgColor-default);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-.sd-badge {
-    font-size: 0.6rem;
-    font-weight: 800;
-    letter-spacing: 0.05em;
-    color: #fff;
-    background: var(--accent-strong);
-    padding: 1px 5px;
-    border-radius: 4px;
-}
-.sd-play { flex: 1 1 auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-/* Keep the letters of a single word together; only wrap between words. */
-.sd-play .play-word { flex-wrap: nowrap; }
-
-/* Compact tiles for the showdown table so long words fit on one line. */
-.tile.sd { width: 28px; height: 32px; border-radius: 4px; }
-.tile.sd .tile-letter { font-size: 0.9rem; }
-.tile.sd .tile-pts { font-size: 0.5rem; right: 2px; bottom: 1px; }
-.sd-noword { color: var(--fgColor-subtle); font-style: italic; }
-
-/* Folded players still appear in showdown so their word is visible, but they
-   didn't contend for the pot — dim the row and tag the name with "(fold)". */
-.sd-folded { opacity: 0.55; }
-.sd-fold-mark {
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: var(--fgColor-muted);
-    font-style: italic;
-}
-.sd-score {
-    flex: 0 0 auto;
-    font-weight: 700;
-    color: var(--fgColor-accent);
-}
-
-/* --- start button ------------------------------------------------------- */
-#start-area { text-align: center; margin: 0 0 20px; }
-#btn-start { padding: 12px 28px; font-size: 1.05rem; }
-
-/* --- your area ---------------------------------------------------------- */
-#your-area { text-align: center; }
-
-.hole-label {
-    font-size: 0.8rem;
-    color: var(--fgColor-muted);
-    margin-bottom: 6px;
-}
-.hole-tiles {
-    display: flex;
-    gap: 8px;
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap;
-    margin-bottom: 10px;
-}
-
-/* Slim divider between your hole tiles and the shared community tiles. */
-.hole-sep {
-    align-self: stretch;
-    width: 1px;
-    margin: 2px 6px;
-    background: var(--borderColor-default);
-    opacity: 0.7;
-}
-
-.best-score {
-    color: var(--fgColor-accent);
-    font-weight: 700;
-    margin-left: 6px;
-}
-
-/* Words spelled out in tiles (showdown reveal + live preview). */
-.play-word { display: inline-flex; gap: 4px; }
-.play-plus {
-    font-size: 1.4rem;
-    font-weight: 700;
-    color: var(--fgColor-muted);
-    margin: 0 2px;
-}
-/* River tiles in the word are distinguished elsewhere; no colored border. */
-.tile.from-river { box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25); }
-/* River tiles consumed by your word, shaded darker in the community row. */
-.tile.used {
-    filter: brightness(0.62) saturate(0.6);
-    opacity: 0.9;
-}
-
-/* --- word composition --------------------------------------------------- */
-#word-zone {
-    position: relative;
-    max-width: min(560px, 94vw);
-    margin: 0 auto 14px;
-    padding: 12px 14px;
-    border: 1px solid var(--borderColor-default);
-    border-radius: 12px;
-    background: var(--bgColor-elevated);
-    box-shadow: 0 2px 10px var(--shadowColor);
-}
-#word-kept {
-    font-size: 0.9rem;
-    color: var(--fgColor-muted);
-    margin-bottom: 10px;
-}
-#word-kept .best-none { color: var(--fgColor-subtle); font-style: italic; }
-
-/* The whole tile area is the input surface: tap it to type, letters appear as
-   tiles. The real <input> is an invisible overlay that captures keystrokes. */
-#word-block {
-    position: relative;
-    margin-bottom: 6px;
-    cursor: text;
-}
-#word-preview {
-    display: flex;
-    gap: 6px;
-    justify-content: center;
-    flex-wrap: wrap;
-    min-height: 80px;
-    align-items: center;
-    padding: 8px 10px;
-    border: 2px dashed var(--borderColor-default);
-    border-radius: 10px;
-    background: var(--bgColor-muted);
-    transition: border-color 0.15s, box-shadow 0.15s;
-}
-#word-zone.focused #word-preview {
-    border-style: solid;
-    border-color: var(--accent-strong);
-    box-shadow: 0 0 0 3px var(--accent);
-}
-/* Faint prompt shown when nothing is typed yet. */
-.word-placeholder {
-    color: var(--fgColor-subtle);
-    font-style: italic;
-    font-size: 0.95rem;
-}
-/* Blinking caret after the last tile while the block is focused. */
-.word-caret {
-    display: inline-block;
-    width: 2px;
-    height: 40px;
-    background: var(--accent-strong);
-    border-radius: 1px;
-    animation: word-caret-blink 1s step-end infinite;
-}
-@keyframes word-caret-blink { 50% { opacity: 0; } }
-/* Transparent overlay across the tile block — keeps focus/keyboard but shows
-   nothing itself, so the tiles are the only visible text. */
-#word-input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: transparent;
-    caret-color: transparent;
-    font-size: 16px; /* avoid iOS zoom-on-focus */
-    text-align: center;
-    cursor: text;
-}
-#word-input:focus { outline: none; }
-#word-feedback {
-    min-height: 1.8em;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: var(--fgColor-muted);
-    margin-bottom: 10px;
-}
-#word-feedback.ok { color: var(--accent-strong, #2da44e); }
-#word-feedback.bad { color: #c0564f; }
-
-#word-entry {
-    display: flex;
-    gap: 8px;
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap;
-}
-#btn-submit-word:disabled { opacity: 0.5; cursor: not-allowed; }
-
-/* A typed letter the player doesn't actually hold. */
-.tile.missing {
-    background: repeating-linear-gradient(45deg, #e9d7d7, #e9d7d7 4px, #f2e2e2 4px, #f2e2e2 8px);
-    color: #9a5a5a;
-    opacity: 0.85;
-}
-/* Showdown countdown to lock in a word. */
-#submit-timer {
-    max-width: min(360px, 80vw);
-    margin: 0 auto 14px;
-}
-#submit-timer-text {
-    text-align: center;
-    font-weight: 700;
-    color: var(--fgColor-accent);
-    margin-bottom: 6px;
-}
-#submit-timer-track {
-    height: 8px;
-    background: var(--bgColor-neutral-muted);
-    border-radius: 4px;
-    overflow: hidden;
-}
-#submit-timer-bar {
-    height: 100%;
-    width: 100%;
-    background: var(--accent-strong);
-    transition: width 0.5s linear;
-}
-
-#action-bar {
-    display: flex;
-    gap: 12px;
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap;
-    /* Pin to the bottom of the viewport so the actions are always in reach
-       without ever covering the community tiles in the middle of the board. */
-    position: sticky;
-    bottom: 30px;
-    z-index: 30;
-    margin: 16px -16px 0;
-    padding: 14px 16px;
-    background: var(--bgColor-default);
-    border-top: 2px solid var(--borderColor-default);
-    box-shadow: 0 -6px 18px var(--shadowColor);
-}
-
-.act-btn {
-    padding: 14px 30px;
-    border-radius: 10px;
-    border: 2px solid var(--borderColor-default);
-    background: var(--bgColor-elevated);
-    color: var(--fgColor-default);
-    font-weight: 800;
-    font-size: 1.1rem;
-    letter-spacing: 0.02em;
-    cursor: pointer;
-    box-shadow: 0 2px 6px var(--shadowColor);
-    transition: background 0.15s, transform 0.05s, filter 0.15s;
-}
-.act-btn:hover { filter: brightness(1.08); }
-.act-btn:active { transform: translateY(1px); }
-/* Bold, color-coded actions so the choice is unmistakable at a glance. */
-.act-btn.fold {
-    background: #c0564f;
-    border-color: #c0564f;
-    color: #fff;
-}
-.act-btn.call {
-    background: #2f6fde;
-    border-color: #2f6fde;
-    color: #fff;
-}
-.act-btn.raise {
-    background: var(--accent-strong);
-    border-color: var(--accent-strong);
-    color: #fff;
-}
-
-#raise-group { display: flex; align-items: center; gap: 8px; }
-#raise-slider { width: 140px; accent-color: var(--accent-strong); }
-#raise-amount {
-    min-width: 3ch;
-    font-weight: 700;
-    color: var(--fgColor-default);
-}
-
-/* Lives inside #action-bar — full-width row beneath the buttons so it's clear
-   the countdown belongs to "your turn to act". */
-#turn-timer {
-    flex: 1 0 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-    margin-top: 4px;
-}
-#turn-timer-text {
-    text-align: center;
-    font-size: 0.78rem;
-    font-weight: 700;
-    color: var(--fgColor-muted);
-    letter-spacing: 0.04em;
-}
-#turn-timer-bar {
-    height: 6px;
-    width: 100%;
-    background: var(--accent-strong);
-    border-radius: 3px;
-    transition: width 0.5s linear, background 0.2s;
-}
-/* Heat up the bar as time runs out. */
-#turn-timer.warn #turn-timer-bar { background: #d4a72c; }
-#turn-timer.warn #turn-timer-text { color: #d4a72c; }
-#turn-timer.danger #turn-timer-bar { background: #c0564f; }
-#turn-timer.danger #turn-timer-text { color: #c0564f; }
-
-#how-to-play {
-    margin-top: 28px;
-    color: var(--fgColor-muted);
-    font-size: 0.9rem;
-}
-#how-to-play summary {
-    cursor: pointer;
-    font-weight: 600;
-    color: var(--fgColor-default);
-}
-
-/* --- letter values reference ------------------------------------------- */
-#letter-values {
-    margin-top: 16px;
-    color: var(--fgColor-muted);
-    font-size: 0.9rem;
-}
-#letter-values summary {
-    cursor: pointer;
-    font-weight: 600;
-    color: var(--fgColor-default);
-}
-#letter-table {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
-    gap: 8px;
-    margin-top: 10px;
-}
-.letter-cell {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    padding: 6px 4px;
-    border: 1px solid var(--borderColor-muted);
-    border-radius: 8px;
-    background: var(--bgColor-muted);
-}
-.letter-count { font-weight: 700; color: var(--fgColor-default); }
-
-/* --- overlay (name prompt) --------------------------------------------- */
-.overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.6);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 100;
-}
-.overlay.hidden { display: none; }
-.overlay-card {
-    background: var(--bgColor-default);
-    border: 1px solid var(--borderColor-default);
-    border-radius: 12px;
-    padding: 24px;
-    max-width: 360px;
-    width: 90%;
-    text-align: center;
-    box-shadow: 0 12px 40px var(--shadowColor);
-}
-.overlay-card h2 { margin-top: 0; }
-.overlay-card input {
-    width: 100%;
-    padding: 10px 12px;
-    margin: 12px 0;
-    border-radius: 8px;
-    border: 1px solid var(--borderColor-default);
-    background: var(--bgColor-muted);
-    color: var(--fgColor-default);
-    font-size: 1rem;
-    box-sizing: border-box;
-}
-
-.hidden { display: none !important; }
-
-/* On phones and tablets a full table (up to 10 players) crowds the oval, so we
-   drop the ellipse layout and lay players out as a horizontally-scrollable
-   carousel strip pinned to the top of the table. The seat cards' inline
-   left/top (set by seatPosition) are ignored once the seats become statically
-   positioned, so no JS layout change is needed here. */
-@media (max-width: 768px) {
-    #poker-table {
-        /* Squarer corners so the top strip isn't clipped, and a min-height so
-           there's room for the strip plus the centered pot/community. */
-        aspect-ratio: auto;
-        min-height: 320px;
-        border-radius: 18px;
-    }
-
-    #seats {
-        inset: auto;
-        top: 8px;
-        left: 8px;
-        right: 8px;
-        display: flex;
-        gap: 8px;
-        padding: 6px;
-        overflow-x: auto;
-        overflow-y: hidden;
-        scroll-snap-type: x proximity;
-        -webkit-overflow-scrolling: touch;
-        background: rgba(0, 0, 0, 0.25);
-        border-radius: 12px;
-        scrollbar-width: thin;
-    }
-    #seats::-webkit-scrollbar { height: 5px; }
-    #seats::-webkit-scrollbar-thumb {
-        background: rgba(255, 255, 255, 0.3);
-        border-radius: 3px;
-    }
-
-    .seat {
-        /* relative (not static) so the absolutely-positioned dealer/remove
-           badges anchor to the card and scroll with it; the inline left/top set
-           by seatPosition() are neutralized so they don't offset the card. */
-        position: relative;
-        left: auto !important;
-        top: auto !important;
-        transform: none;
-        flex: 0 0 auto;
-        scroll-snap-align: center;
-        width: 74px;
-        font-size: 0.68rem;
-        padding: 4px 5px;
-    }
-
-    #table-center {
-        /* Drop below the carousel strip rather than sitting at the very middle. */
-        top: 58%;
-    }
-
-    /* The dealer/remove badges normally overhang the seat's top corners, but the
-       carousel strip clips overflow — tuck them just inside the card instead. */
-    .seat { padding-top: 12px; }
-    .dealer-btn { top: 1px; right: 1px; width: 16px; height: 16px; line-height: 16px; font-size: 0.6rem; }
-    .cpu-remove { top: 1px; left: 1px; width: 16px; height: 16px; line-height: 14px; font-size: 0.72rem; }
-
-    .tile { width: 32px; height: 36px; }
-    .tile .tile-letter { font-size: 1rem; }
-    .tile.big { width: 44px; height: 50px; }
-}
-
-.admin-link {
-    display: block;
-    text-align: center;
-    margin: 2rem 0 1rem;
-    font-size: 0.8rem;
-    color: var(--fgColor-muted, #8b949e);
-    text-decoration: none;
-    opacity: 0.7;
-}
-.admin-link:hover { opacity: 1; text-decoration: underline; }
-
+/* --- paper: the hand's result, and the dialogs --- */
+#check, .slip { --line: 30px; font: 500 max(13px, calc(var(--line) * .53))/var(--line) "TT Elite", monospace; color: #24322a; background: repeating-linear-gradient(#0000 0 calc(var(--line) - 1px), #4c8f6a55 calc(var(--line) - 1px) var(--line)) local, #e9f0dc; box-shadow: 0 14px 34px #000b; }
+#check { position: absolute; z-index: 4; left: 50%; width: min(350px, 92%); padding: calc(var(--line) * .4) 18px; overflow: hidden; transform: translate(-50%, -50%) rotate(-1deg); cursor: pointer; }
+#check h2, .slip h2 { margin: 0; padding: 0; border: 0; font: 400 1.35em/var(--line) "TT Elite", monospace; color: inherit; }
+#check div { display: flex; gap: 8px; }
+#check div span:nth-child(1) { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#check div span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#check.many { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; width: min(560px, 96%); }
+#check.many h2 { grid-column: 1 / -1; }
+#check .win { color: #b3202a; }
+#check .f { opacity: .55; }
+.slip { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 15px 20px 24px; border: 0; overflow-y: auto; }
+.slip::backdrop { background: #0009; }
+.slip p { margin: 0 0 30px; line-height: 30px; }
+.slip label { display: block; }
+.slip input { width: 100%; height: 44px; padding: 0 12px; border: 2px solid #4c8f6a; border-radius: 4px; background: #fff; color: #24322a; font: 18px "TT Elite", monospace; }
+.slip #name-error, .slip #menu-msg { min-height: 30px; margin: 0; color: #a11d26; }
+.slip .row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; }
+.slip button { min-height: 44px; padding: 0 16px; border-radius: 24px; background: #fffdf4; box-shadow: inset 0 0 0 2px #4c8f6a; font: 700 16px var(--ui); color: #24322a; }
+.slip button.primary { background: #a82a2c; box-shadow: none; color: #fff; }
+.slip a { color: #8c1b1f; margin-right: 16px; }
+#letters { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 0 10px; margin: 0 0 30px; padding: 0; list-style: none; }
+#letters b { display: inline-block; width: 1.3em; }
+#letters span { opacity: .65; }
+#note { position: absolute; z-index: 6; left: 50%; bottom: 12px; max-width: 92%; margin: 0; padding: 10px 16px; transform: translateX(-50%); border-radius: 8px; background: #171215; box-shadow: 0 4px 14px #000a; font: 700 15px/1.3 var(--ui); }
+#turn-phone { display: none; position: absolute; inset: 0; z-index: 7; margin: 0; place-items: center; text-align: center; background: #a82a2c; font: 700 22px var(--ui); }
+#stage.flat #turn-phone { display: grid; }
+@media (prefers-reduced-motion: reduce) { #stage, #stage *, #sign * { animation: none !important; transition: none !important; } }

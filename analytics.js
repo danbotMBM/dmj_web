@@ -42,7 +42,7 @@ const send = (path, payload) => {
 };
 
 // The games keep a shared player id (trivia, holdem). Only the id is sent: the server looks the display name up itself,
-// so a tampered-with client can't put arbitrary text in the notification.
+// so a tampered-with client can't make one up.
 const stored = key => {
     try {
         return localStorage.getItem(key) || '';

@@ -19,7 +19,7 @@ import (
 
 // ---------------------------------------------------------------------------
 // Word Hold'em — a Texas Hold'em style word game played with letter tiles.
-// Single shared table, max 10 seats, overflow players wait in a queue.
+// Single shared table, max 6 seats, overflow players wait in a queue.
 // State is in-memory only; a restart resets the table (casual game).
 // Clients drive the UI by polling GET /holdem/state (~1s).
 // ---------------------------------------------------------------------------
@@ -27,9 +27,13 @@ import (
 const (
 	holdemWordsFile = "holdem_words.txt"
 	maxSeats        = 10
-	startingChips   = 1000
-	smallBlind      = 10
-	bigBlind        = 20
+	holeTiles       = 4 // private tiles per player
+	streetTiles     = 2 // shared tiles per reveal
+	communityTiles  = 3 * streetTiles
+	maxWordLen      = holeTiles + communityTiles
+	startingChips   = 100
+	smallBlind      = 1
+	bigBlind        = 2
 	turnSeconds     = 60 // per-turn betting timer (+50% to allow time to compose a word)
 	submitSeconds   = 20 // showdown window for players to finalize their word
 	handOverSeconds = 8  // pause to show showdown results
@@ -43,7 +47,7 @@ const (
 	phaseBetPreflop     = "BET_PREFLOP"     // after hole tiles dealt
 	phaseBetFlop        = "BET_FLOP"        // after first 2 community tiles
 	phaseBetTurn        = "BET_TURN"        // after next 2 community tiles
-	phaseBetRiver       = "BET_RIVER"       // after final 3 community tiles
+	phaseBetRiver       = "BET_RIVER"       // after final 2 community tiles
 	phaseShowdownSubmit = "SHOWDOWN_SUBMIT" // contenders finalize their word (timed)
 	phaseShowdown       = "SHOWDOWN"        // results shown, brief pause
 )
@@ -67,11 +71,11 @@ type letterSpec struct {
 
 var letterSpecs = []letterSpec{
 	{"A", 2, 9}, {"B", 4, 2}, {"C", 4, 2}, {"D", 3, 4}, {"E", 2, 12},
-	{"F", 5, 2}, {"G", 3, 3}, {"H", 5, 2}, {"I", 2, 9}, {"J", 8, 1},
+	{"F", 5, 2}, {"G", 3, 3}, {"H", 5, 2}, {"I", 2, 9}, {"J", 7, 1},
 	{"K", 6, 2}, {"L", 2, 4}, {"M", 4, 2}, {"N", 2, 6}, {"O", 2, 8},
-	{"P", 3, 2}, {"Q", 10, 1}, {"R", 2, 6}, {"S", 2, 4}, {"T", 2, 6},
-	{"U", 2, 4}, {"V", 5, 2}, {"W", 5, 2}, {"X", 8, 1}, {"Y", 5, 2},
-	{"Z", 10, 1},
+	{"P", 3, 2}, {"Q", 9, 1}, {"R", 2, 6}, {"S", 2, 4}, {"T", 2, 6},
+	{"U", 2, 4}, {"V", 5, 2}, {"W", 5, 2}, {"X", 7, 1}, {"Y", 5, 2},
+	{"Z", 9, 1},
 }
 
 func newBag() []Tile {
@@ -96,11 +100,18 @@ type Player struct {
 	Chips    int
 	Hole     []Tile
 	Bet      int // chips committed this betting round
+	Total    int // chips committed over the whole hand (decides side pots)
 	Folded   bool
 	AllIn    bool
 	HasActed bool // acted at least once in the current betting round
 	InHand   bool // dealt into the current hand
 	LastSeen time.Time
+	// Key identifies the player to other clients. Unlike ID, it isn't a secret.
+	Key int
+	// LastAction describes their latest action this round, e.g. "Calls 4".
+	LastAction string
+	// Done means they've finished their word during the showdown window.
+	Done bool
 	// Disconnected is set when the player misses the heartbeat grace. They stay
 	// seated through the current hand (folded) and are evicted once it ends.
 	Disconnected bool
@@ -120,11 +131,13 @@ type Player struct {
 // (with Folded=true) so their submitted word is still revealed, but they're
 // ineligible to win.
 type showdownEntry struct {
+	Key    int          `json:"key"` // matches the player's seat key
 	Name   string       `json:"name"`
 	Word   string       `json:"word"`
 	Score  int          `json:"score"`
 	Hole   []Tile       `json:"hole"`
 	Won    bool         `json:"won"`
+	Amount int          `json:"amount"` // chips collected from the pot
 	Folded bool         `json:"folded"`
 	Play   *bestPlayDTO `json:"play"` // best play spelled out in tiles
 }
@@ -160,6 +173,11 @@ type Table struct {
 	ActionSeq      int
 	LastActionType string
 	DealSeq        int
+	HandSeq        int // increments each hand
+	nextKey        int
+
+	// leftTotals holds what players who left mid-hand had put in the pot.
+	leftTotals []int
 
 	// Past holds chip totals for players who've been kicked from the table so
 	// they can rejoin (within pastPlayerTTL) and pick up where they left off.
@@ -261,8 +279,7 @@ func loadHoldemWords() {
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		w := strings.ToUpper(strings.TrimSpace(scanner.Text()))
-		// A word can use at most 3 hole + 7 community = 10 tiles.
-		if len(w) < 2 || len(w) > 10 {
+		if len(w) < 2 || len(w) > maxWordLen {
 			continue
 		}
 		var counts [26]int
@@ -331,7 +348,7 @@ func validateWord(raw string, hole, community []Tile) (string, int, error) {
 	if len(word) < 2 {
 		return "", 0, fmt.Errorf("word must be at least 2 letters")
 	}
-	if len(word) > 10 {
+	if len(word) > maxWordLen {
 		return "", 0, fmt.Errorf("word too long")
 	}
 	for i := 0; i < len(word); i++ {
@@ -536,6 +553,8 @@ func (t *Table) firstFreeSeat() int {
 
 // seatPlayer places a player at a free seat if one exists; otherwise queues.
 func (t *Table) seatPlayer(p *Player) {
+	t.nextKey++
+	p.Key = t.nextKey
 	seat := t.firstFreeSeat()
 	if seat >= 0 {
 		p.Seat = seat
@@ -563,6 +582,9 @@ func (t *Table) archivePlayer(p *Player) {
 func (t *Table) removePlayer(id string) {
 	for i, p := range t.Players {
 		if p != nil && p.ID == id {
+			if p.InHand && p.Total > 0 {
+				t.leftTotals = append(t.leftTotals, p.Total)
+			}
 			t.Players[i] = nil
 			return
 		}
@@ -613,6 +635,22 @@ func (t *Table) nextActable(from int) int {
 	return -1
 }
 
+// noBettingLeft reports whether no further betting is possible: at most one
+// player still has chips to bet, and they don't owe a call.
+func (t *Table) noBettingLeft() bool {
+	n := 0
+	for _, p := range t.inHandNotFolded() {
+		if p.AllIn || p.Chips == 0 {
+			continue
+		}
+		if p.Bet < t.CurrentBet {
+			return false
+		}
+		n++
+	}
+	return n < 2
+}
+
 // ---------------------------------------------------------------------------
 // Hand progression (caller holds table.mu)
 // ---------------------------------------------------------------------------
@@ -643,12 +681,17 @@ func (t *Table) startHand() {
 	t.CurrentBet = 0
 	t.MinRaise = bigBlind
 	t.LastResult = nil
+	t.leftTotals = nil
+	t.HandSeq++
 
 	for _, p := range t.Players {
 		if p == nil {
 			continue
 		}
 		p.Bet = 0
+		p.Total = 0
+		p.LastAction = ""
+		p.Done = false
 		p.Folded = false
 		p.AllIn = false
 		p.HasActed = false
@@ -661,8 +704,8 @@ func (t *Table) startHand() {
 	// Move the button to the next eligible seat.
 	t.Button = t.nextInHandSeat(t.Button)
 
-	// Deal 3 hole tiles to each in-hand player.
-	for i := 0; i < 3; i++ {
+	// Deal the hole tiles to each in-hand player.
+	for i := 0; i < holeTiles; i++ {
 		for _, p := range t.Players {
 			if p != nil && p.InHand {
 				p.Hole = append(p.Hole, t.draw())
@@ -685,8 +728,8 @@ func (t *Table) startHand() {
 	t.Phase = phaseBetPreflop
 	// First to act is left of the big blind.
 	t.Acting = t.nextActable(bbSeat)
-	if t.Acting < 0 {
-		// Everyone is all-in from blinds; just run it out.
+	if t.Acting < 0 || t.noBettingLeft() {
+		// The blinds put everyone all-in; just run it out.
 		t.advancePhase()
 		return
 	}
@@ -731,6 +774,7 @@ func (t *Table) postBlind(seat, amount int) {
 	}
 	p.Chips -= amount
 	p.Bet += amount
+	p.Total += amount
 	t.Pot += amount
 }
 
@@ -755,6 +799,7 @@ func (t *Table) applyAction(p *Player, action string, amount int) error {
 		}
 		p.Chips -= pay
 		p.Bet += pay
+		p.Total += pay
 		t.Pot += pay
 	case "bet", "raise":
 		// `amount` is the total chips the player wants their Bet to become.
@@ -773,6 +818,7 @@ func (t *Table) applyAction(p *Player, action string, amount int) error {
 		}
 		p.Chips -= pay
 		p.Bet += pay
+		p.Total += pay
 		t.Pot += pay
 		if p.Bet > t.CurrentBet {
 			t.MinRaise = p.Bet - t.CurrentBet
@@ -788,6 +834,7 @@ func (t *Table) applyAction(p *Player, action string, amount int) error {
 		return fmt.Errorf("unknown action %q", action)
 	}
 	p.HasActed = true
+	p.LastAction = describeAction(p, action, toCall)
 	// Feed the opponent model (used by high-difficulty CPUs). toCall>0 means the
 	// player was facing a bet when they chose this action.
 	cpuObserve(p, action, toCall > 0)
@@ -800,6 +847,24 @@ func (t *Table) applyAction(p *Player, action string, amount int) error {
 	}
 	t.afterAction()
 	return nil
+}
+
+// describeAction words an action that was just applied, for the other players.
+func describeAction(p *Player, action string, toCall int) string {
+	switch {
+	case action == "fold":
+		return "Folded"
+	case p.AllIn:
+		return "All in"
+	case action == "check":
+		return "Checks"
+	case action == "call":
+		return fmt.Sprintf("Calls %d", toCall)
+	case p.Bet > 0 && toCall == 0 && action == "bet":
+		return fmt.Sprintf("Bets %d", p.Bet)
+	default:
+		return fmt.Sprintf("Raises to %d", p.Bet)
+	}
 }
 
 // afterAction advances the turn or the phase after a player acts.
@@ -844,9 +909,15 @@ func (t *Table) advancePhase() {
 			if p != nil {
 				p.Bet = 0
 				p.HasActed = false
+				if !p.Folded && !p.AllIn {
+					p.LastAction = ""
+				}
 			}
 		}
 		t.Acting = t.nextActable(t.Button)
+		if t.noBettingLeft() {
+			t.Acting = -1
+		}
 		if t.Acting < 0 {
 			// No one left to act (all-in) — keep revealing until showdown.
 			t.Deadline = time.Time{}
@@ -857,15 +928,15 @@ func (t *Table) advancePhase() {
 
 	switch t.Phase {
 	case phaseBetPreflop:
-		t.dealCommunity(2)
+		t.dealCommunity(streetTiles)
 		t.Phase = phaseBetFlop
 		resetRound()
 	case phaseBetFlop:
-		t.dealCommunity(2)
+		t.dealCommunity(streetTiles)
 		t.Phase = phaseBetTurn
 		resetRound()
 	case phaseBetTurn:
-		t.dealCommunity(3)
+		t.dealCommunity(streetTiles)
 		t.Phase = phaseBetRiver
 		resetRound()
 	case phaseBetRiver:
@@ -895,8 +966,16 @@ func (t *Table) dealCommunity(n int) {
 func (t *Table) enterShowdown() {
 	contenders := t.inHandNotFolded()
 
+	// Betting is over: the last bets are part of the pot now.
+	t.CurrentBet = 0
+	for _, p := range t.Players {
+		if p != nil {
+			p.Bet = 0
+		}
+	}
+
 	// Make sure all community tiles are out (e.g. fold-out before the river).
-	for len(t.Community) < 7 && len(t.bag) > 0 {
+	for len(t.Community) < communityTiles && len(t.bag) > 0 {
 		t.Community = append(t.Community, t.draw())
 	}
 
@@ -925,6 +1004,73 @@ func (t *Table) enterShowdown() {
 	t.Phase = phaseShowdownSubmit
 	t.Acting = -1
 	t.Deadline = time.Now().Add(submitSeconds * time.Second)
+}
+
+// splitPot decides how much of the pot each contender wins. Someone all-in for
+// less than the others can only win that much from each player, so the pot is
+// settled in layers: each is contested by the contenders who paid into it.
+// Equal scores split a layer, odd chips going to the earliest seat.
+func (t *Table) splitPot(contenders []*Player, scores map[*Player]int) map[*Player]int {
+	won := map[*Player]int{}
+	if len(contenders) == 0 {
+		return won
+	}
+	paid := append([]int{}, t.leftTotals...)
+	for _, p := range t.Players {
+		if p != nil && p.InHand {
+			paid = append(paid, p.Total)
+		}
+	}
+	var levels []int
+	for _, p := range contenders {
+		levels = append(levels, p.Total)
+	}
+	sort.Ints(levels)
+
+	remaining, floor := t.Pot, 0
+	for i, level := range levels {
+		last := i == len(levels)-1
+		if level == floor && !last {
+			continue
+		}
+		size := 0
+		for _, amt := range paid {
+			size += max(0, min(amt, level)-floor)
+		}
+		size = min(size, remaining)
+		if last {
+			size = remaining // includes folded bets above every contender's
+		}
+		var winners []*Player
+		for _, p := range contenders {
+			switch {
+			case p.Total < level:
+			case len(winners) == 0 || scores[p] > scores[winners[0]]:
+				winners = []*Player{p}
+			case scores[p] == scores[winners[0]]:
+				winners = append(winners, p)
+			}
+		}
+		for j, p := range winners {
+			won[p] += size / len(winners)
+			if j < size%len(winners) {
+				won[p]++
+			}
+		}
+		remaining -= size
+		floor = level
+	}
+	return won
+}
+
+// wordsFinished reports whether every human still in the hand is done.
+func (t *Table) wordsFinished() bool {
+	for _, p := range t.inHandNotFolded() {
+		if !p.IsCPU && !p.Done {
+			return false
+		}
+	}
+	return true
 }
 
 // finalizeShowdown scores each contender's kept word, awards the pot, and starts
@@ -965,36 +1111,19 @@ func (t *Table) finalizeShowdown() {
 		}
 	}
 
-	// Determine winners (highest score; ties split). Fold-out: sole contender.
-	var winners []*Player
-	if len(contenders) == 1 {
-		winners = contenders
-	} else {
-		for _, r := range results {
-			if r.score == best {
-				winners = append(winners, r.p)
-			}
+	scores := map[*Player]int{}
+	for _, r := range results {
+		scores[r.p] = r.score
+	}
+	won := t.splitPot(contenders, scores)
+	var winners []*Player // in seat order
+	for _, p := range contenders {
+		if won[p] > 0 {
+			p.Chips += won[p]
+			winners = append(winners, p)
 		}
 	}
 
-	share := 0
-	if len(winners) > 0 {
-		share = t.Pot / len(winners)
-	}
-	rem := t.Pot - share*len(winners)
-	// Sort winners by seat so the remainder goes to the earliest seat.
-	sort.Slice(winners, func(i, j int) bool { return winners[i].Seat < winners[j].Seat })
-	for i, w := range winners {
-		w.Chips += share
-		if i == 0 {
-			w.Chips += rem
-		}
-	}
-
-	winnerSet := map[*Player]bool{}
-	for _, w := range winners {
-		winnerSet[w] = true
-	}
 	// Sort by score descending so the showdown reads as a leaderboard; folded
 	// players appear in the same order, just marked "(fold)" in the UI.
 	sort.SliceStable(results, func(i, j int) bool {
@@ -1005,11 +1134,13 @@ func (t *Table) finalizeShowdown() {
 	})
 	for _, r := range results {
 		res.Entries = append(res.Entries, showdownEntry{
+			Key:    r.p.Key,
 			Name:   r.p.Name,
 			Word:   r.word,
 			Score:  r.score,
 			Hole:   append([]Tile{}, r.p.Hole...),
-			Won:    winnerSet[r.p],
+			Won:    won[r.p] > 0,
+			Amount: won[r.p],
 			Folded: r.folded,
 			Play:   r.play,
 		})
@@ -1017,21 +1148,14 @@ func (t *Table) finalizeShowdown() {
 
 	names := make([]string, len(winners))
 	for i, w := range winners {
-		names[i] = w.Name
+		names[i] = fmt.Sprintf("%s wins %d", w.Name, won[w])
 	}
+	res.WinnerMsg = strings.Join(names, ", ")
 	switch {
 	case len(contenders) == 1:
-		res.WinnerMsg = fmt.Sprintf("%s wins %d (everyone folded)", names[0], t.Pot)
+		res.WinnerMsg += " (everyone folded)"
 	case best <= 0:
-		res.WinnerMsg = fmt.Sprintf("No words played — split pot (%d each)", share)
-	case len(winners) == 1:
-		for _, r := range results {
-			if r.p == winners[0] {
-				res.WinnerMsg = fmt.Sprintf("%s wins %d with %q (%d pts)", r.p.Name, t.Pot, r.word, r.score)
-			}
-		}
-	default:
-		res.WinnerMsg = fmt.Sprintf("Split pot (%d each) between %s — %d pts", share, strings.Join(names, ", "), best)
+		res.WinnerMsg = "No words played: " + res.WinnerMsg
 	}
 
 	t.LastResult = res
@@ -1073,6 +1197,7 @@ func (t *Table) tick() {
 			if !p.Disconnected {
 				p.Disconnected = true
 				p.Folded = true
+				p.LastAction = "Folded"
 				p.HasActed = true
 				// If folding them ends the hand or it was their turn, advance.
 				if len(t.inHandNotFolded()) == 1 {
@@ -1118,7 +1243,7 @@ func (t *Table) tick() {
 		}
 	case phaseShowdownSubmit:
 		// Players have a fixed window to finalize their word; then we score.
-		if now.After(t.Deadline) {
+		if now.After(t.Deadline) || t.wordsFinished() {
 			t.finalizeShowdown()
 		}
 	case phaseShowdown:
@@ -1228,6 +1353,9 @@ func registerHoldemRoutes() {
 	http.HandleFunc("/holdem/word", cors(holdemWord))
 	registerRoute("POST", "/holdem/word", "Submit/refine your word for the hand")
 
+	http.HandleFunc("/holdem/done", cors(holdemDone))
+	registerRoute("POST", "/holdem/done", "Finish your word before the showdown window closes")
+
 	http.HandleFunc("/holdem/words", cors(holdemWords))
 	registerRoute("GET", "/holdem/words", "Download the word list (client validation)")
 
@@ -1312,6 +1440,30 @@ func holdemWord(w http.ResponseWriter, r *http.Request) {
 		"word":     p.SubmittedWord,
 		"score":    p.SubmittedScore,
 	})
+}
+
+// holdemDone marks the caller's word as finished. Once every human in the hand
+// is done, the showdown is scored without waiting out the window.
+func holdemDone(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	table.mu.Lock()
+	defer table.mu.Unlock()
+
+	p := table.findPlayer(r.Header.Get("X-Player-ID"))
+	if p == nil || !p.InHand || p.Folded || table.Phase != phaseShowdownSubmit {
+		http.Error(w, "Not choosing a word", http.StatusConflict)
+		return
+	}
+	p.LastSeen = time.Now()
+	p.Done = true
+	if table.wordsFinished() {
+		table.finalizeShowdown()
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write([]byte(`{"ok":true}`))
 }
 
 // holdemStart deals the next hand. Any seated player may trigger it once the
@@ -1433,27 +1585,6 @@ func holdemJoin(w http.ResponseWriter, r *http.Request) {
 		p.LastSeen = time.Now()
 		table.seatPlayer(p)
 		recordHoldemEvent(id, name, "join", "", 0)
-
-		// Snapshot the full roster (including the joiner) while still holding
-		// the lock; notifyPlayerJoined goroutines the actual send.
-		var roster []rosterEntry
-		for _, op := range table.Players {
-			if op == nil {
-				continue
-			}
-			roster = append(roster, rosterEntry{
-				Name: op.Name, IsCPU: op.IsCPU, Difficulty: op.Difficulty, Seated: true,
-			})
-		}
-		for _, op := range table.Queue {
-			if op == nil {
-				continue
-			}
-			roster = append(roster, rosterEntry{
-				Name: op.Name, IsCPU: op.IsCPU, Difficulty: op.Difficulty, Seated: false,
-			})
-		}
-		notifyPlayerJoined(id, name, roster)
 	} else {
 		// Already at the table: update name and refresh heartbeat.
 		if body.Name != "" {
@@ -1522,6 +1653,8 @@ func holdemRename(w http.ResponseWriter, r *http.Request) {
 
 type seatDTO struct {
 	Seat     int    `json:"seat"`
+	Key      int    `json:"key"` // stays the same while a player is at the table
+	Action   string `json:"action"`
 	Name     string `json:"name"`
 	Chips    int    `json:"chips"`
 	Bet      int    `json:"bet"`
@@ -1568,6 +1701,11 @@ type stateDTO struct {
 	ActionSeq      int    `json:"actionSeq"`
 	LastActionType string `json:"lastActionType"`
 	DealSeq        int    `json:"dealSeq"`
+	HandSeq        int    `json:"handSeq"`
+	HandTiles      int    `json:"handTiles"`
+	SharedTiles    int    `json:"sharedTiles"`
+	StartingChips  int    `json:"startingChips"`
+	WordDone       bool   `json:"wordDone"`
 }
 
 func holdemState(w http.ResponseWriter, r *http.Request) {
@@ -1595,6 +1733,10 @@ func holdemState(w http.ResponseWriter, r *http.Request) {
 		ActionSeq:      table.ActionSeq,
 		LastActionType: table.LastActionType,
 		DealSeq:        table.DealSeq,
+		HandSeq:        table.HandSeq,
+		HandTiles:      holeTiles,
+		SharedTiles:    communityTiles,
+		StartingChips:  startingChips,
 	}
 	if st.Community == nil {
 		st.Community = []Tile{}
@@ -1607,6 +1749,8 @@ func holdemState(w http.ResponseWriter, r *http.Request) {
 		}
 		s := seatDTO{
 			Seat:     i,
+			Key:      p.Key,
+			Action:   p.LastAction,
 			Name:     p.Name,
 			Chips:    p.Chips,
 			Bet:      p.Bet,
@@ -1631,6 +1775,7 @@ func holdemState(w http.ResponseWriter, r *http.Request) {
 		st.Joined = true
 		st.Seated = me.Seat >= 0
 		st.YourChips = me.Chips
+		st.WordDone = me.Done
 		st.CanStart = st.Seated && table.Phase == phaseReady && len(table.eligibleToPlay()) >= 2
 		// Word you've locked in for this hand, and whether you can still change it.
 		st.YourWord = me.SubmittedWord

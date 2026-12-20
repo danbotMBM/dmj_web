@@ -51,6 +51,7 @@ description: "A free DC Metro pin map and station checklist. Tap each WMATA Metr
         "/games/metro/stations.js": "{{ '/games/metro/stations.js' | v }}"
     } }</script>
     <link rel="stylesheet" href="{{ '/games/metro/metro.css' | v }}">
+    <link rel="stylesheet" href="{{ '/feedback.css' | v }}">
     <link rel="preload" href="{{ '/games/metro/map-light.svg' | v }}" as="image" type="image/svg+xml" media="not all and (prefers-color-scheme: dark)">
     <link rel="preload" href="{{ '/games/metro/map-dark.svg' | v }}" as="image" type="image/svg+xml" media="(prefers-color-scheme: dark)">
 </head>
@@ -118,6 +119,9 @@ description: "A free DC Metro pin map and station checklist. Tap each WMATA Metr
                 <button id="fit-btn" type="button">Show whole map</button>
                 <button id="clear-btn" type="button" class="danger">Clear all</button>
             </div>
+            <div class="panel-actions">
+                <button type="button" data-feedback>Send feedback</button>
+            </div>
             {#- Collapsed by default, so the panel looks the same; the text is in the
                 page's HTML for search engines and for anyone who opens it. #}
             <details class="about">
@@ -134,6 +138,7 @@ description: "A free DC Metro pin map and station checklist. Tap each WMATA Metr
     </div>
 
     <script type="module" src="{{ '/games/metro/metro.js' | v }}"></script>
+    <script type="module" src="{{ '/feedback.js' | v }}"></script>
     <script type="module" src="{{ '/analytics.js' | v }}"></script>
 </body>
 
