@@ -128,7 +128,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** a fire while the last order is on the counter.
 - **Notes:** research splits it into picking subtasks and not bumping into each other. "Too Many Cooks" infers what partners are doing; we can read it directly, so tasks are auctioned: each chef bids time-to-finish, adjusted by dials. Hallways are never one tile wide. Interaction between teams needs the tomato, otherwise it is two solo games.
 
-## 12. Castle Night (zombies vs castle, two teams) — NEXT
+## 12. Castle Night (zombies vs castle, two teams) — BUILT
 The user's description: the castle team has bows and shoots at the approaching zombie team, who dodge arrows and find their way through the castle entrance. Defenders can also set off traps, for example with a lever.
 
 **Goal:** zombies get inside the castle; defenders stop them. One round, no swapping sides (user's decision).

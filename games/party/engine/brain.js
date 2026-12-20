@@ -15,6 +15,10 @@
 // }
 import { clamp } from "./core.js";
 
+/** One-sided games list two `sides`, each with its own classes, actions, dials and goal. This is the manifest one team plays by. */
+export const sideOf = (man, team) => (man.sides ? { ...man, ...man.sides[team === 1 ? 1 : 0], name: man.name, id: `${man.id}:${man.sides[team === 1 ? 1 : 0].key}`, sides: undefined } : man);
+export const teamName = (man, t) => man.sides?.[t].name || (t ? "Team Moon" : "Team Sun");
+
 export const COLORS = ["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink", "white", "black"];
 export const TARGETS = ["any", "nearest", "leader", "weakest", "strongest"];
 const OPENING_SECS = 7;

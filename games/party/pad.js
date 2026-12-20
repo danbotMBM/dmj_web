@@ -1,6 +1,7 @@
 // Phone: pick a look, vote, coach in secret.
 import { joinRoom } from "./net.js";
 import { GAMES } from "./engine/registry.js";
+import { sideOf, teamName } from "./engine/brain.js";
 import { PALETTE, COLOR_IDS, inkOn } from "./kit/palette.js";
 const app = document.querySelector("#app"), room = location.hash.slice(1).toUpperCase();
 const store = { get: (k) => { try { return localStorage.getItem("toyparty-" + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem("toyparty-" + k, v); } catch {} } };
@@ -26,9 +27,10 @@ const badge = () => el("div", { className: "me" }, me.name || "You", el("small",
 function draw() {
   const key = JSON.stringify([S.phase, S.game, S.round, S.me.locked, S.phase === "lobby" ? [ready, S.taken, me.color, me.hat] : 0, S.phase === "vote" ? S.me.vote : 0, S.phase === "coach" ? 0 : S.me.score, S.me.summary]); if (key === drawn) return; drawn = key;
   if (S.phase !== "lobby" || ready) stopPreview(); const bar = () => el("div", { className: "bar" }, el("i"));
-  const screens = { lobby: ready ? waiting : dress, vote: voteScreen, coach: S.me.locked ? lockedScreen : coachScreen, demo: () => [card("Eyes on the big screen", "Here's how the next game works.")], play: playScreen, results: resultScreen, podium: resultScreen, wait: () => [card("You're in", "You'll join from the next game.")] };
-  app.replaceChildren(badge(), ...(["vote", "coach"].includes(S.phase) ? [bar()] : []), ...(screens[S.phase] || screens.wait)());
+  const screens = { lobby: ready ? waiting : dress, vote: voteScreen, coach: S.me.locked ? lockedScreen : coachScreen, demo: () => [S.game && roleCard(), card("Eyes on the big screen", "Here's how the next game works.")], play: playScreen, results: resultScreen, podium: resultScreen, wait: () => [card("You're in", "You'll join from the next game.")] };
+  app.replaceChildren(...[badge(), ...(["vote", "coach"].includes(S.phase) ? [bar()] : []), ...(screens[S.phase] || screens.wait)()].filter(Boolean));
 }
+const man = () => sideOf(GAMES[S.game].manifest, S.me.team), roleCard = () => { const m = man(); return m.role && el("section", { className: "card role", style: { "--r": m.color } }, el("h2", {}, m.role), el("p", {}, m.job)); };
 const card = (h, ...k) => el("section", { className: "card" }, el("h2", {}, h), ...k.map((x) => (typeof x === "string" ? el("p", {}, x) : x)));
 
 function dress() {
@@ -41,15 +43,15 @@ function dress() {
 const waiting = () => [card("You're in the box", "Watch the big screen. The host starts the party."), btn({ className: "soft", onclick: () => { ready = false; draw(); } }, "Change my toy")];
 const voteScreen = () => [card("What next?", ...S.options.map((id) => { const m = GAMES[id].manifest; return btn({ className: "opt", "aria-pressed": String(S.me.vote === id), onclick: () => link.send({ k: "vote", game: id }) }, el("b", {}, m.name), el("span", {}, m.goal)); }))];
 function coachScreen() {
-  const m = GAMES[S.game].manifest; let cls = S.me.cls, timer; const text = el("textarea", { maxLength: 400, value: S.me.text || "", placeholder: "Tell your toy how to play. Plain words are fine.", "aria-label": "Your plan" }), draft = () => { clearTimeout(timer); timer = setTimeout(() => link.send({ k: "draft", text: text.value, cls }), 350); }; text.oninput = draft;
+  const m = man(), base = GAMES[S.game].manifest; let cls = S.me.cls, timer; const text = el("textarea", { maxLength: 400, value: S.me.text || "", placeholder: "Tell your toy how to play. Plain words are fine.", "aria-label": "Your plan" }), draft = () => { clearTimeout(timer); timer = setTimeout(() => link.send({ k: "draft", text: text.value, cls }), 350); }; text.oninput = draft;
   const classes = m.classes.map((c) => btn({ className: "opt", "aria-pressed": String(c.id === cls), onclick: (e) => { cls = c.id; for (const b of classes) b.setAttribute("aria-pressed", String(b === e.currentTarget)); draft(); } }, el("b", {}, c.name), el("span", {}, c.desc)));
-  const who = el("p", { className: "people chips" }, ...S.rivals.map((r) => el("i", { style: paint(r.color) }, `${r.color}${m.teams ? (r.team === S.me.team ? " (your team)" : "") : ""}`)));
-  return [card(m.name, el("p", {}, m.goal), m.teams && el("p", {}, `You're on ${S.me.team ? "Team Moon" : "Team Sun"}.`), el("div", { className: "classes" }, ...classes)),
-    card("Your secret plan", text, el("div", { className: "chips" }, ...m.ideas.map((t) => btn({ onclick: () => { text.value = text.value.trim() ? text.value.trim() + " " + t : t; draft(); } }, t))), el("p", { className: "dim" }, `It knows how to ${Object.values(m.actions).map((a) => a.label).join(", ")}. Call people by color:`), who),
+  const who = el("p", { className: "people chips" }, ...S.rivals.map((r) => el("i", { style: paint(r.color) }, `${r.color}${m.teams ? (r.team === S.me.team ? " (your side)" : "") : ""}`)));
+  return [roleCard(), card(m.name, el("p", {}, m.goal), m.teams && !m.role && el("p", {}, `You're on ${teamName(base, S.me.team)}.`), el("div", { className: "classes" }, ...classes)),
+    card(m.role ? `Your secret plan as ${m.noun}` : "Your secret plan", text, el("div", { className: "chips" }, ...m.ideas.map((t) => btn({ onclick: () => { text.value = text.value.trim() ? text.value.trim() + " " + t : t; draft(); } }, t))), el("p", { className: "dim" }, `It knows how to ${Object.values(m.actions).map((a) => a.label).join(", ")}. Call people by color:`), who),
     btn({ className: "go", onclick: () => { clearTimeout(timer); link.send({ k: "lock", text: text.value, cls }); } }, "Lock it in")];
 }
-const lockedScreen = () => [card("Locked in", S.me.summary ? `Your toy understood: ${S.me.summary}` : "Your toy is reading your plan."), btn({ className: "soft", onclick: () => link.send({ k: "unlock" }) }, "Change my plan")];
-const playScreen = () => { const m = GAMES[S.game].manifest; return [card("It's out of your hands now", `You're the ${m.classes.find((c) => c.id === S.me.cls)?.name}.`, S.me.summary || "")]; };
+const lockedScreen = () => [roleCard(), card("Locked in", S.me.summary ? `Your toy understood: ${S.me.summary}` : "Your toy is reading your plan."), btn({ className: "soft", onclick: () => link.send({ k: "unlock" }) }, "Change my plan")];
+const playScreen = () => { const m = man(); return [roleCard(), card("It's out of your hands now", `You're the ${m.classes.find((c) => c.id === S.me.cls)?.name}.`, S.me.summary || "")]; };
 const resultScreen = () => [card(S.phase === "podium" ? (S.me.rank === 1 ? "You won the party" : `You finished number ${S.me.rank}`) : S.me.place === 1 ? "You won that one" : `Number ${S.me.place} in that one`, el("p", { className: "huge" }, `+${S.me.gained ?? 0}`), `${points(S.me.score)}, number ${S.me.rank} overall.`)];
 
 // A little 3D preview. The page works without it if three.js can't load.

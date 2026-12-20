@@ -1,7 +1,7 @@
 // Prints { gameId: { system, schema } } for the backend (backend/party.go), so the
 // compiler prompt always matches the games that are actually in the code.
 import { GAMES } from "./registry.js";
-import { specSchema } from "./brain.js";
+import { specSchema, sideOf } from "./brain.js";
 
 const list = (o, f) => Object.entries(o).map(([k, v]) => `- \`${k}\`: ${f(v)}`).join("\n");
 
@@ -9,7 +9,7 @@ function system(m) {
   return `You turn a party-game player's plain-English coaching into settings for their AI toy in "${m.name}". The toy already plays competently by itself: it moves, aims, dodges and follows the rules without help. Your settings only bend its preferences. Players judge you by whether the toy visibly does what they asked.
 
 ## The game
-Goal: ${m.goal}
+${m.role ? `This is a game of two unequal sides, and this player is on one of them: ${m.role} (their words "we" and "us" mean this side, "they" the other).\n` : ""}Goal: ${m.goal}
 ${m.rules.map((r) => "- " + r).join("\n")}
 
 ## Settings
@@ -36,5 +36,6 @@ ${list(m.readings, (r) => `${r.desc} (${r.lo} to ${r.hi})`)}
 }
 
 const out = {};
-for (const [id, g] of Object.entries(GAMES)) out[id] = { system: system(g.manifest), schema: specSchema(g.manifest), classes: g.manifest.classes.map((c) => c.id) };
+// a one-sided game gets one entry per side: "castle:zombies", "castle:archers"
+for (const g of Object.values(GAMES)) for (const m of g.manifest.sides ? [0, 1].map((t) => sideOf(g.manifest, t)) : [g.manifest]) out[m.id] = { system: system(m), schema: specSchema(m), classes: m.classes.map((c) => c.id) };
 process.stdout.write(JSON.stringify(out));

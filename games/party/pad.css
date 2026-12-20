@@ -15,3 +15,4 @@ textarea { width: 100%; min-height: 120px; padding: 12px 14px; border: 3px solid
 .chips { display: flex; flex-wrap: wrap; gap: 8px; } .chips button { background: #e3ebe7; border-radius: 10px; padding: 8px 12px; text-align: left; font-size: 15px; line-height: 1.25; } .people i { font-style: normal; background: var(--s); color: var(--t); border-radius: 7px; padding: 3px 10px; font-size: 15px; }
 .bar { position: sticky; top: 0; z-index: 2; height: 16px; border-radius: 8px; background: rgba(0, 0, 0, .35); overflow: hidden; } .bar i { display: block; height: 100%; background: #ffc22e; } .bar.hot i { background: #ff5347; }
 .huge { font-size: 74px; line-height: 1; }
+.role { background: var(--r); gap: 4px; text-align: center; box-shadow: 0 6px 0 rgba(0, 0, 0, .25); } .role h2 { font-size: 44px; line-height: 1; letter-spacing: -.01em; } .role p { font-size: 22px; }

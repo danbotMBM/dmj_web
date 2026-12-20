@@ -34,7 +34,7 @@ export class Stage {
   }
   /** Craft-table clutter outside a radius, so the arena sits somewhere. */
   scatter(rx, rz) {
-    this.clutter.clear(); const add = (o, a, k, ry, s = 1.5) => { o.position.set(Math.cos(a) * (rx + k), this.floorY, Math.sin(a) * (rz + k * 0.8)); o.rotation.y = ry; o.scale.setScalar(s); this.clutter.add(o); };
+    this.clutter.clear(); this.clutter.position.set(0, 0, 0); const add = (o, a, k, ry, s = 1.5) => { o.position.set(Math.cos(a) * (rx + k), this.floorY, Math.sin(a) * (rz + k * 0.8)); o.rotation.y = ry; o.scale.setScalar(s); this.clutter.add(o); };
     add(makeProp("pencil"), 0.5, 4, 0.5, 2); add(makeProp("pencil"), 3.9, 4.5, 2.1, 2); add(makeProp("letter", "T", "#2b59e0"), 3.5, 3, 0.4); add(makeProp("letter", "O", "#e5322d"), 3.72, 3.4, 0.9); add(makeProp("letter", "Y", "#278a37"), 5.6, 3.2, 0.2); add(makeProp("tire"), 2.5, 3.4, 0, 1.8); add(makeProp("tower", "#ffb81f", 3), 0.05, 4.4, 0.5); add(makeProp("bead", "#e5322d"), 5.1, 3, 0, 2); add(makeProp("bead", "#31cdf0"), 2.15, 3.2, 0, 2);
   }
   resize() { const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight; this.w = w; this.h = h; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75)); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
