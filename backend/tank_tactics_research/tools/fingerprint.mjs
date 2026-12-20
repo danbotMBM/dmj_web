@@ -2,7 +2,8 @@
 const G = process.argv[2];
 const { createMatch, step, startRound, MAPS } = await import(G + "/sim.js");
 const { TacticsAI } = await import(G + "/ai.js");
-const { PRESETS, validate } = await import(G + "/tactics.js");
+const { validate } = await import(G + "/tactics.js");
+const PRESETS = JSON.parse((await import("node:fs")).readFileSync(new URL("../old-presets.json", import.meta.url)));
 import { createHash } from "node:crypto";
 const names = Object.keys(PRESETS);
 const h = createHash("sha256"); const t0 = performance.now(); let n = 0;

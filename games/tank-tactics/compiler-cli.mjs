@@ -6,7 +6,7 @@
 //   node compiler-cli.mjs examples   -> worked examples (English source + Tactics JSON)
 //   node compiler-cli.mjs validate   -> reads Tactics JSON on stdin, prints a JSON report
 
-import { CONDITIONS, ACTIONS, LIMITS, PRESETS, PRESET_SOURCES, validate, readable, readableSetup } from "./tactics.js";
+import { CONDITIONS, ACTIONS, LIMITS, EXAMPLES, EXAMPLE_SOURCES, validate, readable, readableSetup } from "./tactics.js";
 import { REFS, ITEM_REFS, COLLECTIONS, OPS, AGGS, EXPR_LIMITS } from "./expr.js";
 import { MAPS, T } from "./sim.js";
 
@@ -47,8 +47,8 @@ function vocab() {
 }
 
 function examples() {
-  return Object.entries(PRESET_SOURCES).map(([k, src]) =>
-    `<example>\n<instructions>\n${src.text}\n</instructions>\n<tactics>\n${JSON.stringify(PRESETS[k])}\n</tactics>\n</example>`).join("\n\n");
+  return Object.entries(EXAMPLE_SOURCES).map(([k, src]) =>
+    `<example>\n<instructions>\n${src.text}\n</instructions>\n<tactics>\n${JSON.stringify(EXAMPLES[k])}\n</tactics>\n</example>`).join("\n\n");
 }
 
 async function readStdin() {

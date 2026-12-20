@@ -1375,10 +1375,11 @@ func holdemWords(w http.ResponseWriter, r *http.Request) {
 
 // holdemLetters serves the letter distribution (letter, points, count) so the
 // client can render the reference table and score words without a duplicated
-// copy of letterSpecs. Static for the server's lifetime.
+// copy of letterSpecs. Never cached, because the values change between
+// releases and must match the tiles.
 func holdemLetters(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("Cache-Control", "no-cache")
 	w.Write(holdemLettersBlob)
 }
 

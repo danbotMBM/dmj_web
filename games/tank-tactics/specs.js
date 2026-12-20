@@ -1,5 +1,5 @@
 // Tank Tactics — house tanks as temperament specs (see temperament.js).
-// Hand-written translations of the old rule-list presets (tactics.js PRESETS)
+// Hand-written translations of the old rule-list presets (now in backend/tank_tactics_research/old-presets.json)
 // plus Clever Wolf, the winner of the evolution study. Each keeps the old
 // tank's character but expresses it as traits, held stances and habits.
 

@@ -631,8 +631,8 @@ if (!playerId) {
     store.set("dmj-player-id", playerId);
 }
 let playerName = store.get("dmj-holdem-name");
-function api(path, body) {
-    return fetch(API_BASE + path, { method: body ? "POST" : "GET", headers: { "X-Player-ID": playerId, ...(body && { "Content-Type": "application/json" }) }, body: body && JSON.stringify(body) });
+function api(path, body, cache = "default") {
+    return fetch(API_BASE + path, { cache, method: body ? "POST" : "GET", headers: { "X-Player-ID": playerId, ...(body && { "Content-Type": "application/json" }) }, body: body && JSON.stringify(body) });
 }
 let epoch = 0, polling = null, offline = false;
 async function join() { await api("/holdem/join", { name: playerName }); }
@@ -714,7 +714,8 @@ $("#admin-link").hidden = !store.get("dmj-auth-token"); // the server still chec
 
 /* ---------- start ---------- */
 async function loadWords() {
-    const [w, l] = await Promise.all([api("/holdem/words"), api("/holdem/letters")]);
+    // An earlier visit may have cached old letter values for a day, so skip the cache.
+    const [w, l] = await Promise.all([api("/holdem/words"), api("/holdem/letters", null, "no-store")]);
     for (const s of await l.json()) {
         points[s.letter] = s.points;
         $("#letters").insertAdjacentHTML("beforeend", `<li><b>${esc(s.letter)}</b>${+s.points} <span>(${+s.count})</span></li>`);

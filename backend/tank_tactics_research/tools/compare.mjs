@@ -14,7 +14,8 @@ const G = new URL("../../../games/tank-tactics/", import.meta.url).href;
 if (!isMainThread) {
   const { createMatch, step, startRound, MAPS, T, lineOfSight } = await import(G + "sim.js");
   const { TacticsAI } = await import(G + "ai.js");
-  const { validate, PRESETS } = await import(G + "tactics.js");
+  const { validate } = await import(G + "tactics.js");
+  const PRESETS = JSON.parse(readFileSync(new URL("../old-presets.json", import.meta.url)));
   const { TemperamentAI, validateSpec } = await import(G + "temperament.js");
   const { SPECS } = await import(G + "specs.js");
   const wolf = JSON.parse(readFileSync(fileURLToPath(new URL("../clever-wolf.tactics.json", import.meta.url)), "utf8"));

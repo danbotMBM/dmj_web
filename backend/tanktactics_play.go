@@ -27,7 +27,7 @@ const (
 	ttMaxNameLen   = 20
 )
 
-// The built-in tanks. Their rules live in the game's own code (tactics.js);
+// The built-in tanks. Their specs live in the game's own code (specs.js);
 // the server only needs a name and tags to offer them as opponents.
 var ttPresets = []struct {
 	Key, Name string

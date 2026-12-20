@@ -1,4 +1,4 @@
-// Tank Tactics — rule-list vocabulary, validator, readable view, presets.
+// Tank Tactics — rule-list vocabulary, validator, readable view, compiler examples.
 //
 // A Tactics is
 //   { name, vars?: { name: start | { start, keep } }, update?: { var: expr },
@@ -271,78 +271,18 @@ export function readableSetup(tactics) {
   return out;
 }
 
-// ---------------------------------------------------------------- presets
-// Built-in practice Tactics, loosely modelled on the original game's tank
-// personalities. All of them run under the same engine limits.
-export const PRESETS = {
-  ambush: {
-    version: 1, name: "Patient Ambush",
-    rules: [
-      { when: [{ bullet_about_to_hit_me: {} }], do: { dodge: {} } },
-      { when: [{ enemy_coming_at_me: {} }, { i_can_place_mine: {} }], do: { place_mine: { where: "here" } }, then: { back_off: {} } },
-      { when: [{ enemy_bullets_out: { at_least: 3 } }], do: { switch_mode: { name: "attack" } } },
-      { when: [{ in_mode: { name: "attack" } }, { can_see_enemy: {} }], do: { shoot: {} } },
-      { when: [{ in_mode: { name: "attack" } }, { can_bank_hit_enemy: {} }], do: { bank_shot: {} } },
-      { when: [{ in_mode: { name: "attack" } }], do: { charge: { style: "direct" } } },
-      { when: [], do: { take_cover: {} } },
-    ],
-  },
-  turtle: {
-    version: 1, name: "Turtle",
-    rules: [
-      { when: [{ bullet_about_to_hit_me: {} }], do: { block_bullet: {} } },
-      { when: [{ can_bank_hit_enemy: {} }, { my_bullets_out: { at_most: 1 } }], do: { bank_shot: {} } },
-      { when: [{ i_am_in_cover: {} }], do: { hold: {} } },
-      { when: [], do: { take_cover: {} } },
-    ],
-  },
-  rusher: {
-    version: 1, name: "Rusher",
-    rules: [
-      { when: [{ bullet_about_to_hit_me: {} }], do: { dodge: {} } },
-      { when: [{ can_shoot_mine: { whose: "theirs" } }], do: { shoot_mine: { whose: "theirs" } }, then: { charge: { style: "direct" } } },
-      { when: [{ can_see_enemy: {} }, { enemy_closer_than: { tiles: 8 } }], do: { lead_shot: {} }, then: { charge: { style: "direct" } } },
-      { when: [{ can_see_enemy: {} }], do: { shoot: {} }, then: { charge: { style: "flank_left" } } },
-      { when: [], do: { charge: { style: "flank_left" } } },
-    ],
-  },
-  trapper: {
-    version: 1, name: "Mine Trapper",
-    rules: [
-      { when: [{ bullet_about_to_hit_me: {} }], do: { dodge: {} } },
-      { when: [{ enemy_coming_at_me: {} }, { i_can_place_mine: {} }], do: { place_mine: { where: "here" } }, then: { back_off: {} } },
-      { when: [{ round_is: { n: 1 } }, { i_can_place_mine: {} }, { enemy_farther_than: { tiles: 7 } }], do: { place_mine: { where: "in_the_gap" } } },
-      { when: [{ can_shoot_mine: { whose: "mine" } }], do: { shoot_mine: { whose: "mine" } } },
-      { when: [{ enemy_closer_than: { tiles: 5 } }], do: { back_off: {} } },
-      { when: [{ can_see_enemy: {} }], do: { shoot: {} } },
-      { when: [], do: { hold: {} } },
-    ],
-  },
-  baiter: {
-    version: 1, name: "Baiter",
-    rules: [
-      { when: [{ bullet_about_to_hit_me: {} }], do: { dodge: {} } },
-      { when: [{ enemy_bullets_out: { at_least: 3 } }, { can_see_enemy: {} }], do: { shoot: {} }, then: { charge: { style: "direct" } } },
-      { when: [{ enemy_bullets_out: { at_least: 3 } }], do: { charge: { style: "flank_right" } } },
-      { when: [], do: { bait: {} } },
-    ],
-  },
-  sniper: {
-    version: 1, name: "Sniper",
-    rules: [
-      { when: [{ bullet_about_to_hit_me: {} }], do: { dodge: {} } },
-      { when: [{ enemy_closer_than: { tiles: 6 } }], do: { back_off: {} } },
-      { when: [{ can_see_enemy: {} }], do: { lead_shot: {} } },
-      { when: [{ can_bank_hit_enemy: {} }], do: { bank_shot: {} } },
-      { when: [], do: { peek: {} } },
-    ],
-  },
-};
+// ---------------------------------------------------------------- compiler examples
+// The house tanks no longer run on rule lists (they are temperament specs in
+// specs.js); the old rule-list versions are kept for research only in
+// backend/tank_tactics_research/old-presets.json. These two stay because the
+// compiler shows them to the model as worked examples of the rule-list format
+// that player builds still compile to.
+export const EXAMPLES = {};
 
 // Hand-compiled stand-ins for the stage-2 LLM compiler: what it should produce
 // for a given English text, plus the notes it should return about anything it
 // had to approximate or drop.
-PRESETS.mood_reader = {
+EXAMPLES.mood_reader = {
   version: 1, name: "Mood Reader",
   rules: [
     // defence first: spend the reserve shells on incoming fire, and get out of the way
@@ -369,7 +309,7 @@ PRESETS.mood_reader = {
 
 // Uses variables and expressions: keeps a running "aggro" score of the enemy
 // from what it sees, and a match-long average of it, and reacts to both.
-PRESETS.grudge = {
+EXAMPLES.grudge = {
   name: "Grudge Keeper",
   vars: { aggro: 0, style: { start: 2, keep: "match" } },
   update: {
@@ -401,7 +341,7 @@ PRESETS.grudge = {
   ],
 };
 
-export const PRESET_SOURCES = {
+export const EXAMPLE_SOURCES = {
   grudge: {
     text: "Keep a running score of how aggressive they are: it jumps when they fire, rises when they drive at me or point their gun at me, and fades over time. Also remember their average across the whole match. When the score is above their usual, keep my distance (further the angrier they are), drop mines when they get close, and blow up my mine if they come near it. When they're calm, hunt them from where I last saw them, strafing while I shoot.",
     notes: [

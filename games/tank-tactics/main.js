@@ -4,7 +4,7 @@ import { createMatch, step, startRound, bulletsOut, minesOut, shellsReady, angle
 import { AI_LIMITS } from "./ai.js";
 import { makeAI, isSpec, validateSpec } from "./temperament.js";
 import { SPECS } from "./specs.js";
-import { PRESETS, validate, readable, readableSetup } from "./tactics.js";
+import { validate, readable, readableSetup } from "./tactics.js";
 import { Renderer } from "./render.js";
 import { api, PLAYER_ID } from "./api.js";
 import { setPlayerId, bindRevealButton, copyPlayerLink } from "/utils.js";
@@ -815,7 +815,6 @@ if (DEBUG) {
     if (me?.active) opts.unshift(`<option value="active">My tank: ${esc(me.active.name)}</option>`);
     sel.innerHTML = opts.concat(
       Object.entries(SPECS).map(([k, t]) => `<option value="s:${k}">${esc(t.name)}</option>`),
-      Object.entries(PRESETS).map(([k, t]) => `<option value="p:${k}">${esc(t.name || k)} (old rules)</option>`),
     ).join("");
     sel.onchange = () => { $(jsonId).hidden = sel.value !== "json"; };
   };
@@ -823,7 +822,6 @@ if (DEBUG) {
     const v = $(selId).value;
     if (v === "active") return { t: me.active.tactics, name: me.active.name };
     if (v.startsWith("s:")) return { t: SPECS[v.slice(2)], name: SPECS[v.slice(2)].name };
-    if (v.startsWith("p:")) return { t: PRESETS[v.slice(2)], name: `${PRESETS[v.slice(2)].name || v.slice(2)} (old)` };
     const raw = JSON.parse($(jsonId).value); // throws on bad JSON
     const t = raw.tactics || raw;
     return { t, name: t.name || "Pasted" };
