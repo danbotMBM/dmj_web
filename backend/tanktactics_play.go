@@ -27,22 +27,6 @@ const (
 	ttMaxNameLen   = 20
 )
 
-// The built-in tanks. Their specs live in the game's own code (specs.js);
-// the server only needs a name and tags to offer them as opponents.
-var ttPresets = []struct {
-	Key, Name string
-	Tags      []string
-}{
-	{"ambush", "Patient Ambush", []string{"Ambusher", "Patient", "Cover Lover"}},
-	{"turtle", "Turtle", []string{"Camper", "Defensive", "Bullet Blocker"}},
-	{"rusher", "Rusher", []string{"Charger", "Aggressive", "Point Blank"}},
-	{"trapper", "Mine Trapper", []string{"Mine Layer", "Trapper", "Remote Detonator"}},
-	{"baiter", "Baiter", []string{"Baiter", "Peeker", "Trickster"}},
-	{"sniper", "Sniper", []string{"Sniper", "Long Range", "Bank Shot Artist"}},
-	{"mood_reader", "Mood Reader", []string{"Mood Reader", "Mode Switcher", "Adaptive"}},
-	{"grudge", "Grudge Keeper", []string{"Memory Keeper", "Remote Detonator", "Adaptive"}},
-}
-
 var ttMaps = []string{"open_box", "twin_barriers", "hallway"}
 
 func ttCreatePlayTables(db *sql.DB) {
@@ -64,7 +48,7 @@ func ttCreatePlayTables(db *sql.DB) {
 		my_tank INTEGER,               -- the player's tank in tactics mode
 		my_name TEXT NOT NULL,
 		my_tactics TEXT,
-		opp TEXT NOT NULL,             -- t:<build id> or p:<preset key>
+		opp TEXT NOT NULL,             -- t:<build id> (p:<key> in old battles against house tanks)
 		opp_tank INTEGER,
 		opp_name TEXT NOT NULL,
 		opp_tags TEXT,
@@ -133,7 +117,7 @@ func (rec ttRecord) rate() float64 {
 // ttTankStats splits a tank's battles in two. Defense: battles it fought as
 // someone else's opponent (the result is the challenger's, so it is flipped).
 // Offense: battles its owner sent it into. Battles the owner drove themselves
-// count for neither. Presets only ever defend.
+// count for neither.
 type ttTankStats struct {
 	Defense ttRecord `json:"defense"`
 	Offense ttRecord `json:"offense"`
@@ -344,13 +328,12 @@ func handleTTActivate(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------- matchmaking
 
 type ttOpponent struct {
-	Opp     string          `json:"opp"` // t:<id> or p:<key>
+	Opp     string          `json:"opp"` // t:<build id>
 	Name    string          `json:"name"`
 	Owner   string          `json:"owner,omitempty"` // the player's name, for player tanks
 	Tags    []string        `json:"tags"`
 	Defense ttRecord        `json:"defense"` // its record when challenged
 	WinRate float64         `json:"winRate"` // defensive win rate, -1 when it hasn't defended yet
-	Preset  string          `json:"preset,omitempty"`
 	Tactics json.RawMessage `json:"tactics,omitempty"`
 	Map     string          `json:"map"`
 	Seed    uint32          `json:"seed"`
@@ -359,8 +342,8 @@ type ttOpponent struct {
 	Challenge bool `json:"challenge,omitempty"`
 }
 
-// GET /tank-tactics/opponent?not=<opp>: a random opponent: another player's
-// active tank or a built-in one, plus a map and seed for the battle.
+// GET /tank-tactics/opponent?not=<opp>: a random opponent (another player's
+// active tank), plus a map and seed for the battle.
 func handleTTOpponent(w http.ResponseWriter, r *http.Request) {
 	player, db, ok := ttPlayer(w, r)
 	if !ok {
@@ -387,8 +370,9 @@ func handleTTOpponent(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
-	for _, p := range ttPresets {
-		pool = append(pool, "p:"+p.Key)
+	if len(pool) == 0 {
+		ttError(w, http.StatusNotFound, "There are no other tanks to fight yet. Check back soon.")
+		return
 	}
 	if len(pool) > 1 {
 		for i, o := range pool {
@@ -402,16 +386,8 @@ func handleTTOpponent(w http.ResponseWriter, r *http.Request) {
 }
 
 // ttChallengeable: another player's active, named tank (what the leaderboard
-// lists), or a house tank.
+// lists).
 func ttChallengeable(db *sql.DB, player, opp string) bool {
-	if key, ok := strings.CutPrefix(opp, "p:"); ok {
-		for _, p := range ttPresets {
-			if p.Key == key {
-				return true
-			}
-		}
-		return false
-	}
 	id, err := strconv.ParseInt(strings.TrimPrefix(opp, "t:"), 10, 64)
 	if err != nil || !strings.HasPrefix(opp, "t:") {
 		return false
@@ -425,28 +401,19 @@ func ttChallengeable(db *sql.DB, player, opp string) bool {
 // ttSendOpponent answers with one opponent on a random map and seed.
 func ttSendOpponent(w http.ResponseWriter, db *sql.DB, pick string, challenge bool) {
 	o := ttOpponent{Opp: pick, Map: ttMaps[rand.IntN(len(ttMaps))], Seed: rand.Uint32(), Challenge: challenge}
-	if key, isPreset := strings.CutPrefix(pick, "p:"); isPreset {
-		for _, p := range ttPresets {
-			if p.Key == key {
-				o.Name, o.Tags, o.Preset = p.Name, p.Tags, p.Key
-			}
-		}
-		o.Defense = ttTankRecord(db, pick, 0).Defense
-	} else {
-		id, _ := strconv.ParseInt(strings.TrimPrefix(pick, "t:"), 10, 64)
-		var tags, tactics string
-		var owner string
-		if err := db.QueryRow(`SELECT name, COALESCE(tags,''), tactics, COALESCE(player_id,'') FROM tt_builds WHERE id = ?`, id).
-			Scan(&o.Name, &tags, &tactics, &owner); err != nil {
-			ttError(w, http.StatusInternalServerError, "Couldn't find an opponent.")
-			return
-		}
-		o.Tags, o.Tactics = ttSplitTags(tags), json.RawMessage(tactics)
-		if isValidPlayerID(owner) {
-			o.Owner = ttDisplayName(owner)
-		}
-		o.Defense = ttTankRecord(db, pick, id).Defense
+	id, _ := strconv.ParseInt(strings.TrimPrefix(pick, "t:"), 10, 64)
+	var tags, tactics string
+	var owner string
+	if err := db.QueryRow(`SELECT name, COALESCE(tags,''), tactics, COALESCE(player_id,'') FROM tt_builds WHERE id = ?`, id).
+		Scan(&o.Name, &tags, &tactics, &owner); err != nil {
+		ttError(w, http.StatusInternalServerError, "Couldn't find an opponent.")
+		return
 	}
+	o.Tags, o.Tactics = ttSplitTags(tags), json.RawMessage(tactics)
+	if isValidPlayerID(owner) {
+		o.Owner = ttDisplayName(owner)
+	}
+	o.Defense = ttTankRecord(db, pick, id).Defense
 	o.WinRate = o.Defense.rate()
 	ttJSON(w, o)
 }
@@ -520,13 +487,7 @@ func handleTTGames(w http.ResponseWriter, r *http.Request) {
 	// Who fought: the opponent as it is now, and the player's side.
 	var oppTank sql.NullInt64
 	var oppName, oppTags, oppTactics string
-	if key, isPreset := strings.CutPrefix(req.Opp, "p:"); isPreset {
-		for _, p := range ttPresets {
-			if p.Key == key {
-				oppName, oppTags = p.Name, strings.Join(p.Tags, ",")
-			}
-		}
-	} else if id, err := strconv.ParseInt(strings.TrimPrefix(req.Opp, "t:"), 10, 64); err == nil && strings.HasPrefix(req.Opp, "t:") {
+	if id, err := strconv.ParseInt(strings.TrimPrefix(req.Opp, "t:"), 10, 64); err == nil && strings.HasPrefix(req.Opp, "t:") {
 		if db.QueryRow(`SELECT name, COALESCE(tags,''), tactics FROM tt_builds WHERE id = ? AND status = 'ok'`, id).
 			Scan(&oppName, &oppTags, &oppTactics) == nil {
 			oppTank = sql.NullInt64{Int64: id, Valid: true}
@@ -772,7 +733,7 @@ func registerTankTacticsPlayRoutes() {
 	http.HandleFunc("/tank-tactics/tanks/{id}/activate", cors(handleTTActivate))
 	registerRoute("POST", "/tank-tactics/tanks/{id}/activate", "Name a tank and make it the player's active tank")
 	http.HandleFunc("/tank-tactics/opponent", cors(handleTTOpponent))
-	registerRoute("GET", "/tank-tactics/opponent", "A random opponent (another player's active tank or a preset)")
+	registerRoute("GET", "/tank-tactics/opponent", "A random opponent (another player's active tank)")
 	http.HandleFunc("/tank-tactics/games", cors(handleTTGames))
 	registerRoute("GET", "/tank-tactics/games", "The player's recent battles")
 	registerRoute("POST", "/tank-tactics/games", "Record a finished battle and update the streak")

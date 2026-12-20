@@ -2,9 +2,8 @@
 
 import { createMatch, step, startRound, bulletsOut, minesOut, shellsReady, angleDiff, T, TPS, MAPS, SIM_VERSION } from "./sim.js";
 import { AI_LIMITS } from "./ai.js";
-import { makeAI, isSpec, validateSpec, checkProgram, describeFull } from "./temperament.js";
-import { SPECS } from "./specs.js";
-import { validate, readable, readableSetup } from "./tactics.js";
+import { makeAI, checkProgram, describeFull } from "./temperament.js";
+import { EXAMPLE_SPECS } from "./spec-examples.js";
 import { Renderer } from "./render.js";
 import { api, PLAYER_ID } from "./api.js";
 import { setPlayerId, bindRevealButton, copyPlayerLink } from "/utils.js";
@@ -329,7 +328,7 @@ function openSettings() {
   $("dev-rules").hidden = !(DEV && me?.active);
   if (DEV && me?.active) {
     const t = checkProgram(me.active.tactics);
-    const lines = !t ? [] : isSpec(t) ? describeFull(t) : [...readableSetup(t), ...readable(t)];
+    const lines = t ? describeFull(t) : [];
     $("dev-rules-list").innerHTML = lines.map((l) => `<li>${esc(l)}</li>`).join("");
   }
 }
@@ -396,8 +395,7 @@ async function findOpponent(challenge = null) {
   try {
     const q = challenge ? `?opp=${encodeURIComponent(challenge)}` : game.opp ? `?not=${encodeURIComponent(game.opp.opp)}` : "";
     const o = await api(`/opponent${q}`);
-    // House tanks are temperament specs; player builds are still rule lists until the compiler moves over.
-    o.t = o.preset ? SPECS[o.preset] : checkProgram(o.tactics);
+    o.t = checkProgram(o.tactics);
     if (!o.t) throw new Error("That opponent's tank is broken. Try again.");
     game.opp = o;
     showVersus();
@@ -424,7 +422,7 @@ function showVersus() {
       </div>
       <div class="tt-vs-badge">VS</div>
       <div class="tt-vs-side tt-vs-them">
-        <p class="tt-small">${o.preset ? "House tank" : esc(o.owner || "Another player")}</p>
+        <p class="tt-small">${esc(o.owner || "Another player")}</p>
         <p class="tt-tank-name">${esc(o.name)}</p>
         ${tagsHtml(o.tags)}
         <p class="tt-small">${rate}</p>
@@ -456,7 +454,7 @@ function beginMatch(mode) {
   game.replay = null;
   game.ais = [mode === "tactics" ? makeAI(me.active.tactics, 0, o.seed) : null, makeAI(o.t, 1, o.seed)];
   game.names = [mode === "tactics" ? me.active.name : (me?.name || "You"), o.name];
-  const owner = o.preset ? "House tank" : (o.owner || "");
+  const owner = o.owner || "";
   $("bar-opp-rate").textContent = [owner, o.winRate < 0 ? "new" : `${Math.round(o.winRate * 100)}% defense`].filter(Boolean).join(" · ");
   startPlaying();
 }
@@ -605,8 +603,7 @@ async function watchReplay(id) {
   let g;
   try { g = await api(`/games/${id}`); } catch (e) { alertIn($("games-list"), e.message); return; }
   if (g.simVersion !== SIM_VERSION) { alertIn($("games-list"), "This battle was played on an older version of the game and can't be replayed."); return; }
-  const oppP = g.oppTactics ?? SPECS[g.opp.replace(/^p:/, "")];
-  const oppT = checkProgram(oppP);
+  const oppT = checkProgram(g.oppTactics);
   const myT = g.mode === "tactics" ? checkProgram(g.myTactics) : null;
   if (!oppT || (g.mode === "tactics" && !myT) || (g.mode === "pilot" && !g.inputs)) { alertIn($("games-list"), "This battle can't be replayed."); return; }
   await enterBattleScreen();
@@ -815,14 +812,14 @@ if (DEBUG) {
     const opts = [`<option value="json">Paste JSON…</option>`];
     if (me?.active) opts.unshift(`<option value="active">My tank: ${esc(me.active.name)}</option>`);
     sel.innerHTML = opts.concat(
-      Object.entries(SPECS).map(([k, t]) => `<option value="s:${k}">${esc(t.name)}</option>`),
+      EXAMPLE_SPECS.map((x, i) => `<option value="x:${i}">Example: ${esc(x.name)}</option>`),
     ).join("");
     sel.onchange = () => { $(jsonId).hidden = sel.value !== "json"; };
   };
   const chosen = (selId, jsonId) => {
     const v = $(selId).value;
     if (v === "active") return { t: me.active.tactics, name: me.active.name };
-    if (v.startsWith("s:")) return { t: SPECS[v.slice(2)], name: SPECS[v.slice(2)].name };
+    if (v.startsWith("x:")) { const x = EXAMPLE_SPECS[+v.slice(2)]; return { t: x.spec, name: x.name }; }
     const raw = JSON.parse($(jsonId).value); // throws on bad JSON
     const t = raw.tactics || raw;
     return { t, name: t.name || "Pasted" };
@@ -832,8 +829,8 @@ if (DEBUG) {
     const keepB = $("dbg-blue").value, keepR = $("dbg-red").value;
     pick("dbg-blue", "dbg-blue-json");
     pick("dbg-red", "dbg-red-json");
-    $("dbg-blue").value = keepB || (me?.active ? "active" : "s:clever_wolf");
-    $("dbg-red").value = keepR || "s:rusher";
+    $("dbg-blue").value = keepB || (me?.active ? "active" : "x:2");
+    $("dbg-red").value = keepR || "x:0";
     $("dbg-blue").onchange(); $("dbg-red").onchange();
     if (!$("dbg-map").options.length) $("dbg-map").innerHTML = Object.entries(MAPS).map(([k, m]) => `<option value="${k}">${esc(m.name)}</option>`).join("");
     if (!$("dbg-seed").value) $("dbg-seed").value = String(Math.floor(Math.random() * 1e6));
@@ -844,9 +841,7 @@ if (DEBUG) {
     let a, b;
     try { a = chosen("dbg-blue", "dbg-blue-json"); b = chosen("dbg-red", "dbg-red-json"); }
     catch { $("dbg-msg").textContent = "That JSON doesn't parse."; return; }
-    const check = (t) => (isSpec(t) ? { tactics: validateSpec(t).spec, errors: [] } : validate(t));
-    const va = check(a.t), vb = check(b.t);
-    if (!va.tactics || !vb.tactics) { $("dbg-msg").textContent = [...va.errors, ...vb.errors].join(" ") || "Those tactics don't validate."; return; }
+    if (!checkProgram(a.t) || !checkProgram(b.t)) { $("dbg-msg").textContent = "That isn't a tank spec (it needs \"spec_version\": \"tt-temperament-1\")."; return; }
     const map = $("dbg-map").value, seed = (+$("dbg-seed").value >>> 0) || 1;
     await enterBattleScreen();
     // Played like a replay of two tactics: same ending card, nothing reported.

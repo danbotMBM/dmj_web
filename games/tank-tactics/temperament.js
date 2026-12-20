@@ -18,8 +18,7 @@
 // only randomness is the seeded stream, drawn in a fixed order.
 
 import { T, TPS, lineOfSight, circleHitsWalls, bulletsOut, minesOut, shellsReady, stepBullet as stepBulletPure, recoilTarget } from "./sim.js";
-import { TacticsAI, AI_LIMITS, search, centre, traceShot, hidden } from "./ai.js";
-import { validate as validateRules } from "./tactics.js";
+import { TankAI, AI_LIMITS, search, centre, traceShot, hidden } from "./ai.js";
 
 export const SPEC_VERSION = "tt-temperament-1";
 const NEVER = 999;
@@ -167,9 +166,9 @@ function curve(c, x) {
 
 // ================================================================ engine
 
-export class TemperamentAI extends TacticsAI {
+export class TemperamentAI extends TankAI {
   constructor(spec, me, seed) {
-    super({ name: spec.name, rules: [], vars: {} }, me, seed);
+    super(me, seed);
     this.spec = spec;
     const t = spec.traits;
     this.commit = 1 + 0.08 * (t.patience + 3);          // incumbent stance bonus, x1.0 .. x1.48
@@ -409,11 +408,11 @@ export class TemperamentAI extends TacticsAI {
 
   habitMove(ctx, r) {
     switch (r) {
-      case "retreat": return this.act(ctx, { back_off: {} }).move;
-      case "charge": return this.act(ctx, { charge: { style: "direct" } }).move;
+      case "retreat": return this.backOff(ctx);
+      case "charge": return this.charge(ctx, "direct");
       case "take_cover": return { path: this.coverPath(ctx) };
       case "hold": return { path: [] };
-      case "strafe": return this.act(ctx, { strafe: { dir: this.flank > 0 ? "left" : "right" } }).move;
+      case "strafe": return this.strafe(ctx, this.flank > 0 ? "left" : "right");
       case "hunt": return { path: this.pathTo(ctx, { x: this.seen.lastSeenX, y: this.seen.lastSeenY }, 1.2) || [] };
     }
     return { path: [] };
@@ -610,19 +609,15 @@ export class TemperamentAI extends TacticsAI {
 
 // ================================================================ factory
 
-// A program is either a temperament spec or an old rule-list Tactics.
 export function makeAI(program, me, seed) {
-  if (program && program.spec_version === SPEC_VERSION) return new TemperamentAI(validateSpec(program).spec, me, seed);
-  const t = validateRules(program).tactics;
-  if (!t) throw new Error("broken tank program");
-  return new TacticsAI(t, me, seed);
+  if (!isSpec(program)) throw new Error("not a tank spec");
+  return new TemperamentAI(validateSpec(program).spec, me, seed);
 }
 export const isSpec = (p) => !!p && p.spec_version === SPEC_VERSION;
 
-// A stored program (spec or old rule list) made ready to run, or null if it's broken.
+// A stored spec made ready to run, or null if it isn't one.
 export function checkProgram(p) {
-  if (isSpec(p)) return validateSpec(p).spec;
-  return validateRules(p).tactics || null;
+  return isSpec(p) ? validateSpec(p).spec : null;
 }
 
 // Every part of a spec in plain lines: traits, stances, habits.

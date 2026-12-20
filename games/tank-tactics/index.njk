@@ -149,7 +149,7 @@ extraCss:
       <p class="tt-small">Every battle is best of three rounds. One hit destroys a tank, including your own shells. Shells bounce once. You have five shells, one shot every fifth of a second; a press during that wait is held and fires as soon as it can. Firing kicks your tank back: for a quarter second it's slow to drive toward where it fired. A spent shell takes a quarter second to come back. Two mines at most: they stay until an enemy drives near or a shell hits one, and with both down the mine button blows up the older one. Driving over your own mine is safe, but its blast hurts everyone in range, you included, and wipes out any shells in it. A round that runs out of time is a draw, and two drawn rounds in a row end the battle.</p>
       <p class="tt-small">Win five battles in a row to complete a run. A loss resets your streak; a draw leaves it alone. Driving yourself and sending your tank both count.</p>
       <div id="dev-rules" hidden>
-        <h3>Active tank rules <span class="tt-dim">(dev)</span></h3>
+        <h3>Active tank spec <span class="tt-dim">(dev)</span></h3>
         <ol class="tt-readable" id="dev-rules-list"></ol>
       </div>
     </div>
@@ -206,9 +206,9 @@ extraCss:
       <p class="tt-small tt-dim">Two tactics fight with the debug view on. Nothing is saved.</p>
       <form class="tt-dbg-form" id="dbg-form">
         <label>Blue <select id="dbg-blue"></select></label>
-        <textarea id="dbg-blue-json" rows="4" placeholder="Paste compiled tactics JSON" hidden></textarea>
+        <textarea id="dbg-blue-json" rows="4" placeholder="Paste a tank spec (JSON)" hidden></textarea>
         <label>Red <select id="dbg-red"></select></label>
-        <textarea id="dbg-red-json" rows="4" placeholder="Paste compiled tactics JSON" hidden></textarea>
+        <textarea id="dbg-red-json" rows="4" placeholder="Paste a tank spec (JSON)" hidden></textarea>
         <label>Arena <select id="dbg-map"></select></label>
         <label>Seed <input id="dbg-seed" inputmode="numeric" autocomplete="off"></label>
         <p class="tt-small tt-bad" id="dbg-msg"></p>

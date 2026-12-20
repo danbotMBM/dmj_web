@@ -3,12 +3,12 @@
 100 AIs, each built from 880–1,000 words of English by Claude Haiku 5.5 through the real builder (local backend), evolved over 5 generations of 20 and tested in a headless arena.
 Total API cost: **$0.44** (100 builds, $0.0044 each on average, $0.009 at most, 33 s each). All 100 built successfully.
 
+> **Archive.** This study ran on the old rule-list engine, which was removed on 2026-12-19 in favour of the temperament engine (see `reports/`). The compiled rule lists, the arena and evolution scripts and the old-vs-new comparison tools were deleted with it; they are in git history before that date.
+
 ## Files
 
 - `clever-wolf.instructions.txt`: the English the overall winner was built from (946 words).
-- `clever-wolf.tactics.json`: its compiled rules (what the game runs).
-- `all-100-evolved.json`: every build, best first. Each entry has its paragraph list (the "genome"), instructions, compiled rules, tags and scores.
-- `tools/`: the arena and evolution scripts (see "How it was run").
+- `reports/`, `research_notes/`: the AI framework redesign research and the old-vs-new engine results.
 
 ## Result
 
