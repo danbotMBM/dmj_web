@@ -8,7 +8,7 @@ import { upFromLevel, tipAngle, outOfRange } from '/games/paper-plane/flight.js'
 
 const OPACITY = 0.62;
 const HW = 0.5, HL = 1;                       // the phone's half width and half length, scene units
-const CAM_R = 5.6, CAM_PLANE = 55, CAM_PHONE = 28;   // the camera: distance, and degrees above level for each view
+const CAM_R = 5.6, CAM_PLANE = 12, CAM_PHONE = 28;   // the camera: distance, and degrees above level for each view
 const Y = new THREE.Vector3(0, 1, 0);
 
 function roundRect(hw, hl, r) {
@@ -82,7 +82,7 @@ export class PhoneGuide {
       this.up.lerp(up, 1 - Math.exp(-dt / 0.05));
       if (this.up.lengthSq() < 1e-4) this.up.copy(up);
       this.up.normalize();
-      this.out = outOfRange(tipAngle(this.up.toArray()), this.out, tilt);
+      this.out = outOfRange(this.up.toArray(), this.out, tilt);
     }
     this.shown += ((on ? 1 : 0) - this.shown) * (1 - Math.exp(-dt / 0.12));
     this.mix += ((this.out ? 1 : 0) - this.mix) * (1 - Math.exp(-dt / 0.07));
@@ -90,8 +90,8 @@ export class PhoneGuide {
 
     this.q.setFromUnitVectors(this.up, Y);     // the pose, without a heading (the phone's compass is not used)
     this.plane.quaternion.copy(this.q); this.phone.quaternion.copy(this.q);
-    // Always from behind. High for the plane, so full nose-down is never seen edge-on; low for
-    // the phone, so the arrow's way down to level is seen from the side.
+    // Always from behind. Low for the plane, about where the flight camera sits, so level looks
+    // level; a little higher for the phone, so the level outline under it opens up.
     const el = (CAM_PLANE + (CAM_PHONE - CAM_PLANE) * this.mix) * Math.PI / 180;
     this.cam.position.set(0, Math.sin(el) * CAM_R, Math.cos(el) * CAM_R); this.cam.lookAt(0, 0, 0);
     const a = this.shown * this.mix;
