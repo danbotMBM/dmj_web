@@ -73,7 +73,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** two bikes sealed in separate rooms, counting cells.
 - **Notes:** the Google AI Challenge (Tron) write-up gives the recipe: maximize Voronoi territory difference, then, once separated, switch to space filling that hugs walls. One-step lookahead with Voronoi costs one pass over the board per option, cheap for 10 bikes at 10 decisions/s.
 
-## 7. King of the Hill
+## 7. King of the Hill — BUILT
 **Goal:** collect the most seconds wearing the crown.
 - A stepped cake-like hill. Stand alone on top to score. Shove others down.
 - **Finish:** 90 s. Seconds are worth x2 after 45 s, x3 after 70 s.

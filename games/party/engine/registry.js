@@ -7,6 +7,7 @@ import * as castle from "../games/castle.js";
 import * as bikes from "../games/bikes.js";
 import * as marbles from "../games/marbles.js";
 import * as stocks from "../games/stocks.js";
+import * as hill from "../games/hill.js";
 
-export const GAMES = { sumo, tanks, soccer, poker, castle, bikes, marbles, stocks };
+export const GAMES = { sumo, tanks, soccer, poker, castle, bikes, marbles, stocks, hill };
 export const suits = (n) => Object.keys(GAMES).filter((id) => n >= GAMES[id].manifest.min && n <= GAMES[id].manifest.max);
