@@ -54,10 +54,8 @@
 </head>
 
 <body>
-    {#- Full-screen games bring their own top bar. #}
-    {%- if not fullscreen %}
-    {% include "partials/header.njk" %}
-    {%- endif %}
+    {#- Full-screen pages override this block to drop the site header. #}
+    {% block header %}{% include "partials/header.njk" %}{% endblock %}
     {% block content %}{{ content | safe }}{% endblock %}
     {%- for s in scripts %}
     <script {% if s.module %}type="module" {% endif %}src="{{ s.src | v }}"></script>

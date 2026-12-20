@@ -1,14 +1,17 @@
 ---
 title: trivia stats
 noindex: true
+extraCss:
+  - /games/trivia/set.css
 ---
 {% extends "layouts/base.njk" %}
 
 {% block head %}
 {% raw %}
 <style>
+    .markdown-body.quiz-set { --set-w: 900px; }
     .stats-container {
-        max-width: 700px;
+        max-width: var(--set-w);
         margin: 0 auto;
     }
 
@@ -23,7 +26,7 @@ noindex: true
         padding: 10px 14px;
         font-size: 1rem;
         border: 2px solid var(--fgColor-muted);
-        border-radius: 8px;
+        border-radius: 6px;
         background: var(--bgColor-default);
         color: var(--fgColor-default);
         margin-bottom: 10px;
@@ -31,10 +34,10 @@ noindex: true
     }
     #login-section input:focus {
         outline: none;
-        border-color: #3b82f6;
+        border-color: var(--fgColor-accent);
     }
     #login-error {
-        color: #ef4444;
+        color: var(--wrong);
         font-weight: 600;
         margin-top: 8px;
     }
@@ -43,14 +46,14 @@ noindex: true
         font-size: 1rem;
         font-weight: 600;
         border: none;
-        border-radius: 8px;
+        border-radius: 6px;
         cursor: pointer;
-        background: #3b82f6;
-        color: #fff;
+        background: var(--fgColor-accent);
+        color: var(--bgColor-default);
         transition: background 0.15s;
     }
     .btn-primary-custom:hover {
-        background: #2563eb;
+        filter: brightness(1.12);
     }
 
     /* Summary cards */
@@ -62,12 +65,13 @@ noindex: true
     }
     .summary-card {
         background: var(--bgColor-muted);
-        border-radius: 10px;
+        border-radius: 6px;
         padding: 16px;
         text-align: center;
     }
     .summary-card .value {
-        font-size: 1.8rem;
+        font-size: 1.2rem;
+        white-space: nowrap;
         font-weight: 700;
         color: var(--fgColor-default);
     }
@@ -93,8 +97,6 @@ noindex: true
         font-weight: 700;
         color: var(--fgColor-muted);
         font-size: 0.8rem;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
     }
     .stats-table tr {
         cursor: pointer;
@@ -125,7 +127,7 @@ noindex: true
     /* Question cards */
     .question-card {
         background: var(--bgColor-muted);
-        border-radius: 10px;
+        border-radius: 6px;
         padding: 16px;
         margin-bottom: 12px;
     }
@@ -138,7 +140,7 @@ noindex: true
     .question-card .q-category {
         font-weight: 700;
         font-size: 0.95rem;
-        color: #3b82f6;
+        color: var(--fgColor-accent);
     }
     .question-card .q-points {
         font-weight: 600;
@@ -152,7 +154,7 @@ noindex: true
     }
     .question-card .q-answer {
         font-size: 0.8rem;
-        color: #22c55e;
+        color: var(--right);
         margin-bottom: 8px;
     }
     .question-card .qid {
@@ -177,8 +179,8 @@ noindex: true
         margin-top: 4px;
     }
     .wrong-answers span {
-        background: rgba(239, 68, 68, 0.15);
-        color: #ef4444;
+        background: rgba(255, 117, 99, 0.18);
+        color: var(--wrong);
         padding: 2px 8px;
         border-radius: 4px;
         margin-right: 6px;
@@ -216,7 +218,7 @@ noindex: true
     }
     .bar-fill {
         height: 100%;
-        background: #3b82f6;
+        background: var(--fgColor-accent);
         border-radius: 4px;
         transition: width 0.3s;
         min-width: 1px;
@@ -237,7 +239,7 @@ noindex: true
     .device-card {
         flex: 1;
         background: var(--bgColor-muted);
-        border-radius: 10px;
+        border-radius: 6px;
         padding: 16px;
         text-align: center;
     }
@@ -266,9 +268,16 @@ noindex: true
         height: 100%;
         border-radius: 4px;
     }
-    .pct-good { background: #22c55e; }
-    .pct-mid { background: #eab308; }
-    .pct-bad { background: #ef4444; }
+    .pct-good { background: var(--right); }
+    .pct-mid { background: var(--fgColor-accent); }
+    .pct-bad { background: var(--wrong); }
+
+    /* These are spans, which ignore width and height unless they're blocks. */
+    .bar-fill, .pct-bar-fill { display: block; }
+
+    @media (min-width: 700px) {
+        .markdown-body .stats-table { display: table; width: 100%; }
+    }
 
     .hidden { display: none !important; }
 
@@ -284,7 +293,8 @@ noindex: true
             font-size: 0.8rem;
         }
         .summary-card .value {
-            font-size: 1.4rem;
+            font-size: 1.15rem;
+            white-space: nowrap;
         }
         .bar-label { width: 50px; }
     }
@@ -293,9 +303,9 @@ noindex: true
 {% endblock %}
 
 {% block content %}
-<article class="markdown-body">
-    <h1>Trivia Stats</h1>
-    <p><a href="/games/trivia/">&larr; Back to trivia</a> &nbsp;|&nbsp; <a href="/games/trivia/stats/ips/">IP Analysis</a> &nbsp;|&nbsp; <a href="/games/trivia/stats/answers/">Answer Editor &rarr;</a></p>
+<article class="markdown-body quiz-set">
+    <h1>Trivia stats</h1>
+    <p><a href="/games/trivia/">Back to trivia</a> &nbsp; <a href="/games/trivia/stats/ips/">IP analysis</a> &nbsp; <a href="/games/trivia/stats/answers/">Answer editor</a></p>
 
     <div id="login-section">
         <input type="text" id="login-user" placeholder="Username" autocomplete="username">
@@ -325,7 +335,7 @@ noindex: true
         </div>
 
         <div id="date-detail" class="hidden">
-            <span class="back-link" id="back-to-overview">&larr; Back to overview</span>
+            <span class="back-link" id="back-to-overview">Back to overview</span>
             <h3 id="detail-date-title"></h3>
 
             <div id="detail-devices" class="device-split"></div>

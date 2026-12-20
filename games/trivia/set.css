@@ -1,0 +1,123 @@
+/* Shared by The Daily Board and its Past boards and Stats pages: a quiz-show
+   sign for the board. Everything around it uses the site's own colors and fonts. */
+@font-face {
+    font-family: "Bowlby One";
+    src: url("fonts/bowlby-one.woff2") format("woff2");
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Lexend";
+    src: url("fonts/lexend.woff2") format("woff2");
+    font-weight: 400 700;
+    font-display: swap;
+}
+
+.markdown-body.quiz-set {
+    --panel: #0d1c45;
+    --unlit: #081231;
+    --lit: #2a63e0;   /* board tiles */
+    --hit: #1a8a4a;
+    --miss: #d62b2b;
+    --bulb: #fff3cf;
+    --frame: #cf2430;
+    --right: #1a7f43;  /* status text */
+    --wrong: #c22424;
+    --lamp-on: #f0301f;
+    --show: "Bowlby One", Impact, "Arial Black", sans-serif;
+
+    --set-w: 680px;
+    max-width: none;
+    margin: 0;
+    padding: 28px 16px 56px;
+    min-height: calc(100vh - var(--header-height));
+}
+
+@media (prefers-color-scheme: dark) {
+    .markdown-body.quiz-set {
+        --right: #5bd896;
+        --wrong: #ff8a80;
+    }
+}
+
+/* The board looks the same in light and dark mode, so it has its own colors. */
+#board-frame {
+    font-family: "Lexend", var(--sans);
+    color-scheme: dark;
+    --bgColor-default: var(--panel);
+    --bgColor-muted: #15306f;
+    --fgColor-default: #fff;
+    --fgColor-muted: #bccbf0;
+    --fgColor-accent: #a9c6ff;
+    --borderColor-default: #35509a;
+    --borderColor-muted: #35509a;
+    color: #fff;
+}
+
+.quiz-set > * {
+    max-width: var(--set-w);
+}
+
+/* More specific than the site's own heading and paragraph margins. */
+.markdown-body.quiz-set > * {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.quiz-set h1,
+.quiz-set h2 {
+    line-height: 1.15;
+    margin-top: 0;
+}
+
+.quiz-set h1 {
+    font-size: clamp(2rem, 4vw, 2.6rem);
+    margin-bottom: 4px;
+}
+
+.quiz-set h1::after {
+    content: none;
+}
+
+.quiz-set h2 {
+    font-size: 1.5rem;
+}
+
+.quiz-set h3,
+.quiz-set h4 {
+    font-weight: 500;
+}
+
+.quiz-set :focus-visible {
+    outline: 3px solid var(--fgColor-accent);
+    outline-offset: 2px;
+}
+
+/* Buttons */
+.btn,
+.overlay-card button {
+    padding: 14px 24px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--fgColor-accent);
+    color: var(--bgColor-default);
+    font: 600 1.05rem/1.2 var(--sans);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.btn:hover,
+.overlay-card button:hover {
+    filter: brightness(1.12);
+}
+
+.markdown-body .hidden {
+    display: none !important;
+}
+
+@media (max-width: 480px) {
+    .markdown-body.quiz-set {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+}

@@ -111,10 +111,9 @@ function renderSevenDayChart(history) {
         const barH = e ? Math.max(2, (score / maxVal) * chartH) : 0;
         const x = i * slot + (slot - barW) / 2;
         const y = valueH + (chartH - barH);
-        const fill = e ? "#3b82f6" : "#d1d5db";
-        parts.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) +
+                parts.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) +
             '" width="' + barW.toFixed(1) + '" height="' + barH.toFixed(1) +
-            '" fill="' + fill + '" rx="3"/>');
+            '" class="chart-bar"/>');
         if (e) {
             parts.push('<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (y - 2).toFixed(1) +
                 '" text-anchor="middle" class="chart-value">' + score + '</text>');
@@ -208,7 +207,7 @@ async function saveName(name, statusEl, onSuccess) {
     name = name.trim();
     statusEl.classList.remove("hidden");
     if (!name) {
-        statusEl.style.color = "#ef4444";
+        statusEl.style.color = "var(--wrong)";
         statusEl.textContent = "Please enter a name.";
         return;
     }
@@ -224,15 +223,15 @@ async function saveName(name, statusEl, onSuccess) {
         if (resp.ok) {
             const saved = data.name || name;
             localStorage.setItem(NAME_KEY, saved);
-            statusEl.style.color = "#22c55e";
+            statusEl.style.color = "var(--right)";
             statusEl.textContent = "Saved!";
             if (onSuccess) onSuccess(saved);
         } else {
-            statusEl.style.color = "#ef4444";
+            statusEl.style.color = "var(--wrong)";
             statusEl.textContent = data.error || "Could not save name.";
         }
     } catch (e) {
-        statusEl.style.color = "#ef4444";
+        statusEl.style.color = "var(--wrong)";
         statusEl.textContent = "Network error. Please try again.";
     }
 }
@@ -253,7 +252,7 @@ function renderLeaderboard(results) {
     if (!results.top3 || results.top3.length === 0) {
         const li = document.createElement("li");
         li.className = "leaderboard-empty";
-        li.textContent = "No scores yet — be the first!";
+        li.textContent = "No scores yet. Be the first!";
         list.appendChild(li);
     } else {
         for (const entry of results.top3) {
@@ -301,13 +300,13 @@ function renderScoreboard(data) {
     const list = document.getElementById("scoreboard-list");
     const dateEl = document.getElementById("scoreboard-date");
     list.innerHTML = "";
-    dateEl.textContent = data && data.date ? data.date : "";
+    dateEl.textContent = data && data.date ? formatDateLong(data.date) : "";
 
     const entries = (data && data.entries) || [];
     if (!entries.length) {
         const li = document.createElement("li");
         li.className = "leaderboard-empty";
-        li.textContent = "No one has played yet today — be the first!";
+        li.textContent = "No one has played yet today. Be the first!";
         list.appendChild(li);
         return;
     }
@@ -395,14 +394,33 @@ function saveState() {
     localStorage.setItem(getStorageKey(state.date), JSON.stringify(state));
 }
 
-function renderStrikes() {
-    const el = document.getElementById("strikes-display");
-    const maxStrikes = 3;
-    el.textContent = "Strikes: " + state.strikes + " / " + maxStrikes;
+const MAX_STRIKES = 3;
+
+// The lamps appear twice (above the board and on the question screen), so
+// update every set. `justStruck` pops the lamp that has only now come on.
+function renderStrikes(justStruck) {
+    const n = Math.min(state.strikes, MAX_STRIKES);
+    for (const row of document.querySelectorAll(".strike-lamps")) {
+        row.setAttribute("aria-label", n + " of " + MAX_STRIKES + " strikes used");
+        [...row.children].forEach((lamp, i) => {
+            lamp.classList.toggle("is-on", i < n);
+            lamp.classList.toggle("is-new", justStruck === true && i === n - 1);
+        });
+    }
 }
 
 function renderScore() {
-    document.getElementById("score-display").textContent = "Score: " + state.score;
+    const el = document.getElementById("score-display");
+    el.textContent = state.score;
+    el.setAttribute("aria-label", "Score: " + state.score);
+}
+
+// "2026-12-19" -> "Saturday, December 19"
+function formatDateLong(dateStr) {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const opts = { weekday: "long", month: "long", day: "numeric" };
+    if (y !== new Date().getFullYear()) opts.year = "numeric";
+    return new Date(y, m - 1, d).toLocaleDateString("en-US", opts);
 }
 
 function updateResetButton() {
@@ -435,53 +453,153 @@ function renderGrid() {
         for (let col = 0; col < 3; col++) {
             const idx = col * 3 + row;
             const q = questions[idx];
-            const cell = document.createElement("div");
-            cell.className = "grid-cell cell-" + state.cells[q.id];
+            const status = state.cells[q.id];
+            const cell = document.createElement("button");
+            cell.type = "button";
+            cell.className = "grid-cell cell-" + status;
             cell.textContent = q.points;
             cell.dataset.id = q.id;
-
-            if (state.cells[q.id] === "unattempted" && !state.gameOver) {
-                cell.addEventListener("click", () => openQuestion(q.id));
-            }
+            cell.disabled = status !== "unattempted" || state.gameOver;
+            cell.setAttribute("aria-label", categories[col] + " for " + q.points +
+                (status === "unattempted" ? "" : ", " + status));
+            if (!cell.disabled) cell.addEventListener("click", () => openQuestion(q.id, cell));
 
             container.appendChild(cell);
         }
     }
 }
 
-async function openQuestion(id) {
+// Keeps the question screen inside the part of the window you can see. iOS lays
+// the keyboard over the page without resizing it, so the visible area has to be
+// read from visualViewport. The clue then shrinks until all of it fits.
+function fitQuestion() {
+    if (document.getElementById("question-overlay").classList.contains("hidden")) return;
+    const screen = document.querySelector(".question-screen");
+    const vv = window.visualViewport;
+    if (vv && vv.scale > 1.01) return; // pinch-zoomed: leave the layout alone
+    screen.style.marginTop = (vv ? vv.offsetTop : 0) + "px";
+    // The result keeps the layout it was given. Answering closes the keyboard,
+    // and re-fitting while it slides away makes the screen stutter.
+    if (document.getElementById("question-overlay").classList.contains("is-answered")) return;
+    const height = vv ? vv.height : window.innerHeight;
+    screen.style.height = height + "px";
+    screen.style.minHeight = "";
+    screen.classList.toggle("is-tight", height < 460);
+
+    const text = document.getElementById("question-text");
+    text.style.fontSize = "";
+    let size = parseFloat(getComputedStyle(text).fontSize);
+    while (size > 15 && text.scrollHeight > text.clientHeight + 1) {
+        size -= 1;
+        text.style.fontSize = size + "px";
+    }
+}
+
+let boardScrollY = 0;
+
+// Swaps the question screen over to the result. `outcome` is "right", "wrong",
+// or null when the question never loaded.
+function showResult(outcome, title, detail) {
+    const overlay = document.getElementById("question-overlay");
+    overlay.classList.add("is-answered");
+    if (outcome) overlay.classList.add("is-" + outcome);
+    document.getElementById("answer-section").classList.add("hidden");
+    document.getElementById("result-section").classList.remove("hidden");
+    document.getElementById("result-text").textContent = title;
+    document.getElementById("result-answer").textContent = detail;
+    document.getElementById("question-text").style.fontSize = "";
+
+    // Hold the current height, growing only if the result needs more room.
+    const screen = document.querySelector(".question-screen");
+    screen.style.minHeight = screen.style.height;
+    screen.style.height = "auto";
+}
+
+// Safari has no navigator.vibrate. Toggling one of its switch checkboxes gives
+// a small tap instead, on the iOS versions that allow it from a script.
+function iosTap() {
+    const label = document.createElement("label");
+    label.style.display = "none";
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.setAttribute("switch", "");
+    label.appendChild(toggle);
+    document.head.appendChild(label);
+    label.click();
+    label.remove();
+}
+
+// One light tap for a right answer, two buzzes for a wrong one.
+function buzz(correct) {
+    if (navigator.vibrate) {
+        navigator.vibrate(correct ? 35 : [90, 90, 90]);
+    } else if ("switch" in HTMLInputElement.prototype) {
+        iosTap();
+        if (!correct) setTimeout(iosTap, 150);
+    }
+}
+
+async function openQuestion(id, cell) {
     if (state.gameOver) return;
 
-    try {
-        const resp = await fetch(API_BASE + "/trivia/question/" + id + dateQuery, {
-            headers: { "X-Player-ID": playerId },
-        });
-        if (!resp.ok) return;
-        currentQuestion = await resp.json();
-    } catch (e) {
-        console.error("Failed to fetch question:", e);
-        return;
-    }
-
-    document.getElementById("question-category").textContent = currentQuestion.category;
-    document.getElementById("question-points").textContent = currentQuestion.points + " points";
-    document.getElementById("question-text").textContent = currentQuestion.question;
+    const picked = gridData.questions.find(q => q.id === id);
+    const text = document.getElementById("question-text");
+    currentQuestion = null;
+    document.getElementById("question-category").textContent = picked.category;
+    document.getElementById("question-points").textContent = picked.points;
+    text.textContent = "";
 
     // Reset overlay state
     document.getElementById("answer-section").classList.remove("hidden");
     document.getElementById("result-section").classList.add("hidden");
-    document.getElementById("answer-input").value = "";
+    const input = document.getElementById("answer-input");
+    input.value = "";
+    renderStrikes();
 
-    document.getElementById("question-overlay").classList.remove("hidden");
+    // Open the question out of the tile that was picked.
+    const overlay = document.getElementById("question-overlay");
+    const r = cell.getBoundingClientRect();
+    overlay.style.setProperty("--from-x", (r.left + r.width / 2) + "px");
+    overlay.style.setProperty("--from-y", (r.top + r.height / 2) + "px");
+    overlay.classList.remove("hidden", "is-answered", "is-right", "is-wrong");
 
-    // Focus input after overlay is visible
-    setTimeout(() => document.getElementById("answer-input").focus(), 50);
+    // Pin the board so the page can't scroll behind the question.
+    boardScrollY = window.scrollY;
+    document.body.style.top = -boardScrollY + "px";
+    document.body.classList.add("question-open");
+    fitQuestion();
+
+    // iOS only raises the keyboard for a focus() made during the tap itself, so
+    // this has to run before anything is awaited.
+    input.focus({ preventScroll: true });
+
+    const slow = setTimeout(() => { text.textContent = "Loading…"; }, 500);
+    try {
+        const resp = await fetch(API_BASE + "/trivia/question/" + id + dateQuery, {
+            headers: { "X-Player-ID": playerId },
+        });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        currentQuestion = await resp.json();
+        text.textContent = currentQuestion.question;
+        // Long clues start a size down.
+        text.classList.toggle("is-long", currentQuestion.question.length > 110);
+    } catch (e) {
+        console.error("Failed to fetch question:", e);
+        text.textContent = "";
+        showResult(null, "Couldn't load the question", "Check your connection and pick it again.");
+    } finally {
+        clearTimeout(slow);
+    }
+    fitQuestion();
 }
+
+let submitting = false;
 
 async function submitAnswer() {
     const input = document.getElementById("answer-input").value.trim();
-    if (!input || !currentQuestion) return;
+    if (!input || !currentQuestion || submitting) return;
 
+    submitting = true;
     let result;
     try {
         const resp = await fetch(API_BASE + "/trivia/answer" + dateQuery, {
@@ -494,6 +612,8 @@ async function submitAnswer() {
     } catch (e) {
         console.error("Failed to submit answer:", e);
         return;
+    } finally {
+        submitting = false;
     }
 
     // Update state
@@ -513,25 +633,20 @@ async function submitAnswer() {
 
     saveState();
 
-    // Show result
-    document.getElementById("answer-section").classList.add("hidden");
-    document.getElementById("result-section").classList.remove("hidden");
-
-    const resultText = document.getElementById("result-text");
-    const resultAnswer = document.getElementById("result-answer");
-
-    if (result.correct) {
-        resultText.textContent = "Correct! +" + result.points;
-        resultText.style.color = "#22c55e";
-    } else {
-        resultText.textContent = "Incorrect";
-        resultText.style.color = "#ef4444";
-    }
-    resultAnswer.textContent = result.display;
+    renderStrikes(!result.correct);
+    showResult(
+        result.correct ? "right" : "wrong",
+        result.correct ? "Correct! +" + result.points : "Incorrect",
+        result.display,
+    );
+    buzz(result.correct);
 }
 
 function closeQuestionOverlay() {
     document.getElementById("question-overlay").classList.add("hidden");
+    document.body.classList.remove("question-open");
+    document.body.style.top = "";
+    window.scrollTo(0, boardScrollY);
     currentQuestion = null;
     renderGrid();
     renderScore();
@@ -566,14 +681,27 @@ function buildEmojiGrid() {
     return lines.join("\n");
 }
 
+// A small copy of the finished board for the results card.
+function renderMiniBoard() {
+    const el = document.getElementById("gameover-grid");
+    el.innerHTML = "";
+    for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 3; col++) {
+            const tile = document.createElement("span");
+            tile.className = "mini cell-" + state.cells[gridData.questions[col * 3 + row].id];
+            el.appendChild(tile);
+        }
+    }
+}
+
 function showGameOver() {
     const maxScore = gridData.questions.reduce((sum, q) => sum + q.points, 0);
 
     document.getElementById("gameover-title").textContent =
-        state.strikes >= 3 ? "Game Over" : "You cleared the board!";
+        state.strikes >= 3 ? "Game over" : "You cleared the board!";
     document.getElementById("gameover-score").textContent =
         "Score: " + state.score + " / " + maxScore;
-    document.getElementById("gameover-grid").textContent = buildEmojiGrid();
+    renderMiniBoard();
     document.getElementById("copy-confirm").classList.add("hidden");
 
     // Only record stats for today's game, not past-trivia replays.
@@ -664,7 +792,7 @@ async function syncFromId() {
     statusEl.classList.remove("hidden");
 
     if (!/^[A-Za-z0-9]{16}$/.test(input)) {
-        statusEl.style.color = "#ef4444";
+        statusEl.style.color = "var(--wrong)";
         statusEl.textContent = "Invalid ID — must be exactly 16 letters/numbers.";
         return;
     }
@@ -687,20 +815,20 @@ async function syncFromId() {
             saveHistory(remote.history);
             localStorage.setItem(STATS_UPDATED_KEY, remote.last_updated);
             setPlayerId(document.getElementById("settings-player-id"), playerId);
-            statusEl.style.color = "#22c55e";
+            statusEl.style.color = "var(--right)";
             statusEl.textContent = "Synced! Stats imported from the other browser.";
         } else if (resp.status === 404) {
             localStorage.setItem("dmj-player-id", input);
             playerId = input;
             setPlayerId(document.getElementById("settings-player-id"), playerId);
-            statusEl.style.color = "#22c55e";
+            statusEl.style.color = "var(--right)";
             statusEl.textContent = "ID adopted. Future completed games will sync to this ID.";
         } else {
-            statusEl.style.color = "#ef4444";
+            statusEl.style.color = "var(--wrong)";
             statusEl.textContent = "Could not fetch stats for that ID. Try again.";
         }
     } catch (e) {
-        statusEl.style.color = "#ef4444";
+        statusEl.style.color = "var(--wrong)";
         statusEl.textContent = "Network error. Please try again.";
     }
 }
@@ -737,7 +865,7 @@ async function init() {
     }
 
     // Show the date
-    document.getElementById("date-display").textContent = gridData.date;
+    document.getElementById("date-display").textContent = formatDateLong(gridData.date);
 
     renderGrid();
     renderScore();
@@ -749,6 +877,12 @@ async function init() {
     }
 
     // Event listeners
+    window.addEventListener("resize", fitQuestion);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", fitQuestion);
+        window.visualViewport.addEventListener("scroll", fitQuestion);
+    }
+    document.fonts.ready.then(fitQuestion);
     document.getElementById("submit-btn").addEventListener("click", submitAnswer);
     document.getElementById("answer-input").addEventListener("keydown", (e) => {
         if (e.key === "Enter") submitAnswer();
