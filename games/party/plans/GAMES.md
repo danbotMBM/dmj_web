@@ -62,7 +62,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** being encircled while the border closes.
 - **Notes:** from Battlesnake bots: flood fill for reachable space, treat tails as passable because they move, Voronoi area for control, and only enter a head-to-head when longer. Flood fill is a *mask* on actions, so even "be reckless" snakes don't turn into walls.
 
-## 6. Light Bikes — NEXT
+## 6. Light Bikes — BUILT (as "Ribbon Riders")
 **Goal:** outlast everyone. Your ribbon is a wall.
 - Toy motorbikes trailing colored plastic ribbon. Best of 3 rounds.
 - **Finish:** ribbons never fade, so space always runs out. Speed rises every 10 s. Typical round 25-40 s.

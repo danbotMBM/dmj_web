@@ -20,6 +20,7 @@ body[data-phase="play"] .corner { opacity: .35; } .corner:hover { opacity: 1 !im
 .chip.out { opacity: .5; }
 
 .join { position: absolute; left: 4vw; top: 50%; transform: translateY(-50%); width: min(31vw, 440px); min-width: 300px; display: grid; gap: 14px; justify-items: start; background: var(--paint); border-radius: 22px; padding: 26px 30px 30px; box-shadow: 0 10px 0 var(--edge), 0 24px 50px rgba(0, 30, 30, .35); box-sizing: border-box; }
+.join .wip { background: var(--sun); border-radius: 8px; padding: 2px 12px; font-size: 17px; box-shadow: 0 3px 0 var(--sun-d); margin-top: -6px; }
 .join h1 { font-size: clamp(48px, 5.4vw, 84px); line-height: .95; letter-spacing: -.02em; } .join .lead { font-size: 22px; } .join .qr { width: min(100%, 34vh); } .qr svg { display: block; width: 100%; height: auto; } .join .row { flex-wrap: wrap; } .code { font-size: 1.5em; letter-spacing: .1em; } .rounds { display: flex; gap: 8px; } .rounds .btn { padding: 7px 14px; }
 .crew { position: absolute; right: 24px; bottom: 22px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; max-width: 56vw; } .crewcount { width: 100%; text-align: right; color: #fff !important; font-size: 24px; }
 
@@ -44,4 +45,4 @@ body[data-phase="play"] .corner { opacity: .35; } .corner:hover { opacity: 1 !im
 @media (max-width: 800px) { .join { left: 12px; right: 12px; width: auto; } }
 @media (prefers-reduced-motion: reduce) { .ticker { transition: none; } }
 /* Ten players (plus two team names) have to fit a 720p TV. */
-@media (max-height: 960px) { .roster { top: 10px; gap: 4px; font-size: 15px; } .roster h4 { font-size: 15px; margin-top: 0 !important; } .rrow { padding: 3px 10px 3px 5px; } .rrow .chip { padding: 1px 8px; } .rrow .val { font-size: 15px; } .rrow > small { font-size: 13px; line-height: 1.15; padding-top: 2px; min-height: 17px; } }
+@media (max-height: 960px) { .join { gap: 8px; padding: 16px 26px 22px; } .join h1 { font-size: 52px; } .join .qr { width: min(100%, 30vh); } .roster { top: 10px; gap: 4px; font-size: 15px; } .roster h4 { font-size: 15px; margin-top: 0 !important; } .rrow { padding: 3px 10px 3px 5px; } .rrow .chip { padding: 1px 8px; } .rrow .val { font-size: 15px; } .rrow > small { font-size: 13px; line-height: 1.15; padding-top: 2px; min-height: 17px; } }
