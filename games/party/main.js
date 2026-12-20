@@ -148,8 +148,9 @@ function deal() {
 async function demo() {
   const m = GAMES[state.game].manifest, cap = el("p", "caption", ""), dots = el("div", "dots"); stage.inset = { left: 0, right: 0, top: 150, bottom: 150 };
   setPhase("demo", [el("section", "title", el("h2", "", m.name), el("p", "", m.goal)), el("section", "lower", cap, dots), skipBtn("Skip demo")]); changed();
+  let early = false; skip = () => (early = true); // pressed while the game is still loading
   const reel = await demoReel(state.game, (t, k, n) => { cap.textContent = t; dots.replaceChildren(...Array.from({ length: n }, (_, i) => el("i", i === k ? "on" : ""))); }, false);
-  skip = () => reel.stop(); await reel.done; skip = null;
+  skip = () => reel.stop(); if (early) reel.stop(); await reel.done; skip = null;
 }
 async function coach() {
   const m = GAMES[state.game].manifest, ps = active();
