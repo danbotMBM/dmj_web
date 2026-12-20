@@ -11,7 +11,7 @@ import { makeToy, BODIES } from "./kit/toys.js";
 import { wood, cork } from "./kit/materials.js";
 import { cyl, box } from "./kit/shapes.js";
 import * as sound from "./kit/sound.js";
-import { hostRoom, compile } from "./net.js";
+import { hostRoom, compile, stayAwake } from "./net.js";
 
 const VIEWS = {}; const viewOf = async (id) => (VIEWS[id] ??= (await import(`./games/${id}.view.js`)).createView);
 const Q = new URLSearchParams(location.search), FAST = Q.has("fast"), $ = (s) => document.querySelector(s);
@@ -36,14 +36,15 @@ const room = hostRoom({
       if (state.players.length >= MAX) return room.send(peer, { k: "full" });
       const c = free(); p = { pid, id: "h" + pid, name: cleanName(info.name) || "Player", color: c.includes(info.color) ? info.color : c[0], hat: HATS.includes(info.hat) ? info.hat : HATS[(Math.random() * HATS.length) | 0], score: 0, playing: state.phase === "lobby" };
       state.players.push(p); sound.play("join");
-    }
-    if (p.online && p.peer && p.peer !== peer) room.send(p.peer, { k: "moved" }); // same phone, second tab: the newest one wins
-    p.peer = peer; p.online = true; changed();
+    } else if (state.phase === "lobby") dress(p, info); // changes made while the phone was cut off
+    if (p.online && p.peer && p.peer !== peer && p.tab !== info.tab) room.send(p.peer, { k: "moved" }); // same phone, second tab: the newest one wins
+    p.peer = peer; p.tab = info.tab; p.online = true; changed();
   },
-  leave(peer) { const p = state.players.find((x) => x.peer === peer); if (!p) return; p.online = false; if (state.phase === "lobby") setTimeout(() => { if (!p.online && state.phase === "lobby") { state.players = state.players.filter((x) => x !== p); changed(); } }, 4000); changed(); },
+  leave(peer) { const p = state.players.find((x) => x.peer === peer); if (!p) return; p.online = false; const at = (p.awayAt = Date.now()); setTimeout(() => { if (!p.online && p.awayAt === at && state.phase === "lobby") remove(p); }, LOBBY_AWAY); changed(); },
   msg(peer, d) {
     const p = state.players.find((x) => x.peer === peer); if (!p) return;
-    if (d.k === "me" && state.phase === "lobby") { if (cleanName(d.name)) p.name = cleanName(d.name); if (free().includes(d.color)) p.color = d.color; if (HATS.includes(d.hat)) p.hat = d.hat; changed(); }
+    if (d.round !== undefined && d.round !== state.round) return; // sent before a dropout, for a round that is over
+    if (d.k === "me" && state.phase === "lobby") { dress(p, d); changed(); }
     if (d.k === "vote" && state.phase === "vote" && state.options.includes(d.game)) { p.vote = d.game; changed(); }
     if (d.k === "draft" && state.phase === "coach" && !p.locked) { p.text = String(d.text || "").slice(0, 400); if (isClass(p, d.cls)) p.cls = d.cls; }
     if (d.k === "lock" && state.phase === "coach" && !p.locked) { p.text = String(d.text || "").slice(0, 400); if (isClass(p, d.cls)) p.cls = d.cls; lock(p); changed(); }
@@ -51,6 +52,10 @@ const room = hostRoom({
   },
   down() {}, replaced() { hud.replaceChildren(el("div", "sheet center", el("h2", "", "This party moved to another tab"))); },
 });
+const dress = (p, d) => { if (cleanName(d.name)) p.name = cleanName(d.name); if (free().includes(d.color)) p.color = d.color; if (HATS.includes(d.hat)) p.hat = d.hat; };
+const LOBBY_AWAY = 5 * 60e3, GRACE = 25e3; // ms
+const remove = (p) => { state.players = state.players.filter((x) => x !== p); changed(); };
+const gone = (p) => !p.cpu && !p.online && Date.now() - p.awayAt > GRACE; // a phone that blinked off is still playing
 const manOf = (p) => sideOf(GAMES[state.game].manifest, p.team); // what this player is playing by: their side's rules in a one-sided game
 const isClass = (p, c) => manOf(p).classes.some((k) => k.id === c);
 function push(p) {
@@ -107,7 +112,7 @@ function lobby() {
   for (const n of [3, 5, 7]) { const b = button(`${n} games`, "pick", () => { state.rounds = n; lobby(); }); b.setAttribute("aria-pressed", String(state.rounds === n)); rounds.append(b); }
   setPhase("lobby", [el("section", "join", el("h1", "", "Toy Party"), el("span", "wip", "Work in progress"), el("p", "lead", "You coach. Your toy plays."), qr, el("p", "", "Scan to join, or enter ", el("b", "code", state.room || "...."), el("br"), `at ${location.host}/games/party/pad.html`), rounds, el("div", "row", button("Add a CPU toy", "quiet", addCpu), go)), list]);
   onChange = () => {
-    const ps = state.players; go.disabled = ps.length < 2; list.replaceChildren(ps.length ? el("p", "crewcount", `${ps.length} of ${MAX} in`) : el("p", "crewcount", "Waiting for players. 2 to 10 can play."), ...ps.filter((p) => p.cpu).map((p) => { const b = button(`Remove ${p.name}`, "tiny", () => { state.players = state.players.filter((x) => x !== p); changed(); }); return b; }));
+    const ps = state.players; go.disabled = ps.length < 2; list.replaceChildren(ps.length ? el("p", "crewcount", `${ps.length} of ${MAX} in`) : el("p", "crewcount", "Waiting for players. 2 to 10 can play."), ...ps.filter((p) => p.cpu || !p.online).map((p) => button(p.cpu ? `Remove ${p.name}` : `${p.name} is away. Remove`, "tiny", () => remove(p))));
     const sig = JSON.stringify(ps.map((p) => [p.name, p.color, p.hat])); if (sig !== lobbySig || !live) { lobbySig = sig; live = ps.length ? lineup(ps) : lineup(ATTRACT); }
     stage.inset = { left: stage.w * 0.36, right: 0, top: 20, bottom: 40 };
   };
@@ -125,7 +130,7 @@ async function vote() {
   setPhase("vote", [el("section", "sheet top", el("p", "eyebrow", `Game ${state.round} of ${state.rounds}${state.double ? ", worth double" : ""}`), el("h2", "", "Vote for the next game"), el("div", "cards", ...cards.map((c) => c.e)), el("span", "count", "")), skipBtn("Skip")]);
   hud.querySelector(".count").id = "count";
   onChange = () => { for (const c of cards) c.tally.replaceChildren(...active().filter((p) => p.vote === c.id).map((p) => chip(p))); };
-  await until(SECS.vote, () => active().every((p) => p.vote || !p.online));
+  await until(SECS.vote, () => active().every((p) => p.vote || gone(p)));
   const votes = (id) => active().filter((p) => p.vote === id).length, top = Math.max(...state.options.map(votes)); return shuffle(state.options.filter((id) => votes(id) === top))[0];
 }
 
@@ -157,10 +162,10 @@ async function coach() {
   const cap = el("p", "caption small", ""), who = el("div", "who"); stage.inset = { left: 0, right: Math.min(430, stage.w * 0.34), top: 60, bottom: 110 };
   setPhase("coach", [el("section", "side", el("h2", "", "Coach your toy"), el("p", "", "On your phone: pick a class, write your plan. Nobody else can see it."), el("div", "bigcount", ""), who, el("ul", "rules", ...m.rules.map((r) => el("li", "", r)))), el("section", "lower left", cap), skipBtn("Start now")]);
   hud.querySelector(".bigcount").id = "count";
-  onChange = () => { const row = (p) => { const c = chip(p, p.locked ? "in" : "out"); c.append(el("small", "", p.locked ? "ready" : p.online || p.cpu ? "writing" : "offline")); return c; }; who.replaceChildren(...(m.teams ? [0, 1].map((t) => el("div", "team", el("h4", "", teamName(m, t)), m.sides && el("p", "job", m.sides[t].job), ...ps.filter((p) => p.team === t).map(row))) : ps.map(row))); };
+  onChange = () => { const row = (p) => { const c = chip(p, p.locked ? "in" : "out"); c.append(el("small", "", p.locked ? "ready" : p.online || p.cpu ? "writing" : "reconnecting")); return c; }; who.replaceChildren(...(m.teams ? [0, 1].map((t) => el("div", "team", el("h4", "", teamName(m, t)), m.sides && el("p", "job", m.sides[t].job), ...ps.filter((p) => p.team === t).map(row))) : ps.map(row))); };
   const reel = await demoReel(state.game, (t) => (cap.textContent = t), true);
   for (const p of ps) if (p.cpu) { const { ideas } = manOf(p); p.text = ideas[(Math.random() * ideas.length) | 0]; lock(p); }
-  await until(SECS.coach, () => ps.every((p) => p.locked || (!p.cpu && !p.online)));
+  await until(SECS.coach, () => ps.every((p) => p.locked || gone(p)));
   for (const p of ps) if (!p.locked) lock(p);          // time's up: whatever they had typed counts
   state.deadline = 0; changed(); const side = hud.querySelector(".side"); side.replaceChildren(el("h2", "", "Winding up the toys"), el("p", "", "Pens down. Here we go."));
   await Promise.all(ps.map((p) => p.build.promise)); reel.stop();
@@ -220,4 +225,4 @@ async function main() {
 }
 // For poking at from the console and for tests: ff(20) plays 20 seconds of the current game without drawing them.
 globalThis.toyparty = { state, stage, get live() { return live; }, skip: () => skip?.(), ff(secs) { for (let t = 0; t < secs && live; t += 1 / 30) live.frame(1 / 30); stage.look.copy(stage.goal.c); stage.dist = stage.goal.d; stage.pitchNow = stage.pitch; } };
-document.fonts.load("600 20px Jost").finally(main);
+stayAwake(); document.fonts.load("600 20px Jost").finally(main);
