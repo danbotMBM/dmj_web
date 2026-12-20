@@ -177,27 +177,27 @@ The user's description: the castle team has bows and shoots at the approaching z
 - **Suspense:** lava at the heels of the last runner.
 - **Notes:** shadows are the readable warning; hitboxes are kinder than they look. The warning time shrinks from 1.6 s to 0.8 s. The AI keeps a danger map by arrival time: a tile is dangerous only if I'd be there when it lands.
 
-## 16. Wipeout
-**Goal:** finish the course, or get the farthest.
-- Foam course over a paddling pool: big balls, sweeper arm, punching wall, spinning logs, moving steps.
-- **Finish:** 100 s clock. The pool rises over the last section from 70 s. Fall = back to checkpoint.
-- **Scale:** path width and parallel lanes; a random 5 of 8 obstacle modules per match.
-- **Classes:** Sprinter, Jumper, Sturdy (resists knocks), Lucky (one free save).
-- **Actions:** go now, wait for the gap, take the safe side, take the fast side, shove, follow someone. **Dials:** patience, risk, aggression, confidence.
-- **Demo:** each obstacle hits a dummy once, then is beaten once.
-- **Suspense:** a crowd forming before the sweeper.
-- **Notes:** Fall Guys' designers start from combinations of a small obstacle set, and say objectives must be obvious. Obstacles are functions of time, so the AI can ask "safe to cross if I leave now?" exactly, then timing noise makes it human. No rubber-banding.
+## 16. Wipeout — BUILT
+**Goal:** finish the course first, or get the farthest.
+- Foam course over a paddling pool. Eight obstacles, six per match: sweeper, big balls, punching walls, rolling log, sinking steps, door wall (some doors are fake), swinging hammers, springboard or plank.
+- **Finish:** fall in and you start that obstacle again. The pool rises from behind at 70 s, or as soon as half the players are across, and reaches the finish 30 s later. Matches run about 35-65 s.
+- **Scale:** the course widens with more players.
+- **Classes:** Sprinter (fastest), Jumper (hops the sweeper and the log, rarely misses the springboard), Sturdy (knocks push it half as far), Lucky (bounces back out of the pool twice).
+- **Actions:** go now, wait for the gap, take the safe side, take the fast side, shove, follow. **Dials:** patience, risk, aggression, confidence.
+- **Demo:** the sweeper; the punch walls' safe side; fake doors; springboard or plank.
+- **Suspense:** a queue before an obstacle; the pool chasing the last few.
+- **Notes:** every obstacle is a function of time, so a toy asks "if I set off in w seconds, does anything hit me?" and picks the clearest start within 3 s (timing noise keeps it human). The balls, hammers and steps share one beat each, offset along the course, so a gap travels through at running pace: waiting for it pays. Toys only stop before an obstacle, except on the steps, where every stone is a place to stand. In tests both extremes of patience do a little worse than the middle, and following is weaker than going your own way.
 
-## 17. Micro Strike (Counter-Strike, teams)
-**Goal:** plant the bomb and let it blow, or stop it. Best of 4 short rounds, sides swap.
-- Top-down dollhouse map with two sites. One life per round, foam darts.
-- **Finish:** 30 s rounds, 12 s fuse. If nobody is planting by 20 s the attackers are revealed.
-- **Scale:** 2v2 to 5v5 with pegs; small map to 3v3, larger one above.
-- **Classes:** Rifler, Sniper (long sight, slow), Entry (fast, short range), Support (smoke and flash).
-- **Actions:** rush A, rush B, hold angle, peek, rotate, plant, defuse, cover teammate, save. **Dials:** aggression, patience, teamwork, stealth.
-- **Demo:** plant; defuse; cover a doorway; smoke.
-- **Suspense:** 1v1 with the fuse burning.
-- **Notes:** CS bots use a nav mesh with precomputed hiding and encounter spots; our hand-made maps carry the same by hand (about 12 named spots). Fights are decided by who sees first plus a reaction delay. Site choice is a team vote weighted by each player's instructions. Vision cones are drawn on the floor.
+## 17. Micro Strike (Counter-Strike, teams) — BUILT
+**Goal:** win more rounds: plant the bomb and let it blow, or stop it. Four rounds, sides swap at half time; 2-2 goes to a fifth round.
+- Top-down dollhouse floor plan with two sites, furniture for cover, foam darts, one life per round.
+- **Finish:** 30 s rounds (the clock stops when the bomb is planted), 2.5 s to plant, 12 s fuse, 5 s to defuse. Nobody planting by 20 s: the attackers are shown to the defenders. Matches run about 70-90 s.
+- **Scale:** 2v2 to 5v5 with pegs; the map grows a fifth at 4 a side.
+- **Classes:** Rifler, Sniper (long sight, slow, slow to fire again), Entry (fast, quick trigger, short range), Support (one smoke and one flash a round).
+- **Actions:** go A, go B, hold an angle, hunt, rotate, plant, defuse, cover, hide. Instructions cover both halves; on defense "go A" means guard A. **Dials:** aggression, patience, teamwork, stealth.
+- **Demo:** plant; defuse; holding an angle wins the first look; smoke blocks sight.
+- **Suspense:** one against one with the fuse burning (about once a match in tests).
+- **Notes:** paths come from a coarse grid with walls grown by a body's width, flowing to each goal. Sight needs facing (a 126-degree cone, or very close), no wall and no smoke in the way; seen enemies go into the team's shared picture. Fights: a reaction delay (longer when moving or turning), then a dart whose chance falls with range and movement. Attackers pick a site by a vote weighted by their instructions; defenders split by preference. After a plant, attackers stand where they can see the bomb. Very stealthy toys do worst in tests: the long way round makes them late.
 
 ## 18. Tabletop Strikers (soccer, teams) — BUILT
 **Goal:** score more than the other side. Tackling is encouraged.
