@@ -51,7 +51,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** both flags out at once.
 - **Notes:** attacker, roamer and defender are the standard bot split. Roles are *bids*, not fixed: each action's score drops when teammates already do it, so five "I attack" players still leave someone home. Uses tank pathfinding.
 
-## 5. Snake
+## 5. Snake — BUILT (as "Bead Snakes")
 **Goal:** be the longest snake when time runs out. Crash and you shrink to crumbs.
 - Grid of felt tiles, smooth-moving bead snakes. Heads into a body: out, body becomes food. Head-to-head: the longer survives.
 - **Finish:** 90 s. Border tiles fold up every 12 s. Golden bead at the center in the last 20 s. Out early ranks by time, then length.
