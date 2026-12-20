@@ -51,7 +51,7 @@ import (
 
 const (
 	motionAlphabet   = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	motionMaxPads    = 12 // the party game seats 10, plus room for a phone that is reconnecting
+	motionMaxPads    = 24 // the party game seats 10; a phone that drops and returns can hold two slots for up to 35 s
 	motionMaxRooms   = 2000
 	motionMaxMsg     = 16 * 1024
 	motionRatePerSec = 400 // per connection; motion is ~60-200/s

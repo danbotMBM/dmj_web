@@ -1,5 +1,5 @@
 // Phone: pick a look, vote, coach in secret.
-import { joinRoom } from "./net.js";
+import { joinRoom, stayAwake } from "./net.js";
 import { GAMES } from "./engine/registry.js";
 import { sideOf, teamName } from "./engine/brain.js";
 import { PALETTE, COLOR_IDS, inkOn } from "./kit/palette.js";
@@ -9,13 +9,30 @@ const el = (tag, o = {}, ...kids) => { const e = document.createElement(tag); fo
 const btn = (o, ...k) => el("button", { type: "button", ...o }, ...k), paint = (c) => ({ "--s": PALETTE[c], "--t": inkOn(c) });
 let pid = store.get("pid"); if (!pid) store.set("pid", (pid = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("")));
 let me = { name: store.get("name") || "", color: store.get("color"), hat: store.get("hat") }, S = null, link = null, drawn = "", ready = false, endAt = 0, total = 1, preview = null, hats = null;
-const note = (t) => { drawn = ""; app.replaceChildren(el("p", { className: "note" }, t)); };
+const tab = Math.random().toString(36).slice(2); // tells this page from another tab on the same phone
+const note = (t, ...more) => { drawn = ""; stopPreview(); app.replaceChildren(el("div", { className: "note" }, el("p", {}, t), ...more)); };
+
+function codeForm() {
+  const last = room ? null : store.get("room"), code = el("input", { type: "text", maxLength: 8, placeholder: "Code", autocapitalize: "characters", autocomplete: "off", "aria-label": "Party code" });
+  return el("form", { className: "card", onsubmit: (e) => { e.preventDefault(); const c = code.value.trim().toUpperCase(); if (c === room) link?.poke(); else location.hash = c; } }, el("h2", {}, room ? "Another code" : "Join a party"), last && btn({ className: "go", onclick: () => (location.hash = last) }, `Back to party ${last}`), el("p", {}, "Type the code on the big screen."), code, el("button", { className: last ? "soft" : "go", type: "submit" }, "Join"));
+}
+// Trouble shows as a strip on top of the screen, so nothing typed is ever wiped by a dropped connection.
+let trouble = "", strip = null, stripT = 0, fresh = true, slot = null;
+function say(t) { if (t === trouble) return; trouble = t; clearTimeout(stripT); if (!t) { strip?.remove(); strip = null; return; } const show = () => { if (!S) return note(t, btn({ className: "go", onclick: () => link.poke() }, "Try again"), codeForm()); strip ||= document.body.appendChild(btn({ className: "strip", onclick: () => link.poke() })); strip.textContent = `${t}. Tap to try now`; }; if (strip || !S) show(); else stripT = setTimeout(show, 1200); }
+/** Votes and plans are remembered until the round moves on, and sent again if the connection dropped under them. */
+function tell(d) { slot = { ...d, game: d.game ?? S.game, round: S.round, phase: S.phase }; link.send({ ...d, round: S.round }); }
+function resend() {
+  if (!slot) return; if (slot.round !== S.round || slot.phase !== S.phase || (slot.phase === "coach" && slot.game !== S.game)) { slot = null; return; } const { k, game, text, cls } = slot;
+  if (k === "vote" ? S.me.vote !== game : k === "unlock" ? S.me.locked : !S.me.locked && (k === "lock" || S.me.text !== text || S.me.cls !== cls)) link.send({ k, game, text, cls, round: S.round });
+}
 const save = () => { for (const k of ["name", "color", "hat"]) if (me[k]) store.set(k, me[k]); };
 
 function connect() {
-  link = joinRoom(room, () => ({ pid, ...me }), { rejoin: connect, msg(d) { if (d.k === "full") { link.close(); return note("This party is full. Ten is the limit."); } if (d.k === "moved") { link.close(); return note("You're playing in another tab. Reload to play here."); } if (d.k === "state") got(d); },
-    status(s) { if (s === "no-room") note("No party with that code. Scan the code on the big screen again."); else if (s === "full") note("This party is full."); else if (s === "no-host") note("Waiting for the big screen to come back"); else if (s === "offline") { drawn = ""; note("Reconnecting"); } } });
+  link = joinRoom(room, () => ({ pid, tab, ...me }), {
+    msg(d) { if (d.k === "full") { link.close(); return note("This party is full. Ten is the limit.", again("Try again")); } if (d.k === "moved") { link.close(); say(""); return note("You're playing in another tab.", again("Play here instead")); } if (d.k === "state") { got(d); if (fresh) { fresh = false; resend(); } } },
+    status(s) { if (s !== "linked") fresh = true; if (s === "linked") { store.set("room", room); say(""); } else say({ "no-room": S ? "Looking for the party" : `Can't find party ${room}. Check the code on the big screen`, full: "The party is full right now", "no-host": "Waiting for the big screen", offline: "Reconnecting" }[s] || "Trying again"); } });
 }
+const again = (t) => btn({ className: "go", onclick: () => { S = null; fresh = true; note("Connecting"); connect(); } }, t);
 function got(d) {
   S = d; me = { ...me, color: d.me.color, hat: d.me.hat, name: ready || d.phase !== "lobby" ? d.me.name : me.name || (d.me.name === "Player" ? "" : d.me.name) };
   if (d.ms > 0) { const e = performance.now() + d.ms; if (Math.abs(e - endAt) > 1500) { endAt = e; total = d.ms; } } else endAt = 0;
@@ -41,16 +58,16 @@ function dress() {
     btn({ className: "go", onclick: () => { if (!me.name.trim()) return name.focus(); ready = true; send(); draw(); } }, "I'm ready")];
 }
 const waiting = () => [card("You're in the box", "Watch the big screen. The host starts the party."), btn({ className: "soft", onclick: () => { ready = false; draw(); } }, "Change my toy")];
-const voteScreen = () => [card("What next?", ...S.options.map((id) => { const m = GAMES[id].manifest; return btn({ className: "opt", "aria-pressed": String(S.me.vote === id), onclick: () => link.send({ k: "vote", game: id }) }, el("b", {}, m.name), el("span", {}, m.goal)); }))];
+const voteScreen = () => [card("What next?", ...S.options.map((id) => { const m = GAMES[id].manifest; return btn({ className: "opt", "aria-pressed": String(S.me.vote === id), onclick: () => tell({ k: "vote", game: id }) }, el("b", {}, m.name), el("span", {}, m.goal)); }))];
 function coachScreen() {
-  const m = man(), base = GAMES[S.game].manifest; let cls = S.me.cls, timer; const text = el("textarea", { maxLength: 400, value: S.me.text || "", placeholder: "Tell your toy how to play. Plain words are fine.", "aria-label": "Your plan" }), draft = () => { clearTimeout(timer); timer = setTimeout(() => link.send({ k: "draft", text: text.value, cls }), 350); }; text.oninput = draft;
+  const m = man(), base = GAMES[S.game].manifest; let cls = S.me.cls, timer; const text = el("textarea", { maxLength: 400, value: S.me.text || "", placeholder: "Tell your toy how to play. Plain words are fine.", "aria-label": "Your plan" }), draft = () => { clearTimeout(timer); timer = setTimeout(() => tell({ k: "draft", text: text.value, cls }), 350); }; text.oninput = draft;
   const classes = m.classes.map((c) => btn({ className: "opt", "aria-pressed": String(c.id === cls), onclick: (e) => { cls = c.id; for (const b of classes) b.setAttribute("aria-pressed", String(b === e.currentTarget)); draft(); } }, el("b", {}, c.name), el("span", {}, c.desc)));
   const who = el("p", { className: "people chips" }, ...S.rivals.map((r) => el("i", { style: paint(r.color) }, `${r.color}${m.teams ? (r.team === S.me.team ? " (your side)" : "") : ""}`)));
   return [roleCard(), card(m.name, el("p", {}, m.goal), m.teams && !m.role && el("p", {}, `You're on ${teamName(base, S.me.team)}.`), el("div", { className: "classes" }, ...classes)),
     card(m.role ? `Your secret plan as ${m.noun}` : "Your secret plan", text, el("div", { className: "chips" }, ...m.ideas.map((t) => btn({ onclick: () => { text.value = text.value.trim() ? text.value.trim() + " " + t : t; draft(); } }, t))), el("p", { className: "dim" }, `It knows how to ${Object.values(m.actions).map((a) => a.label).join(", ")}. Call people by color:`), who),
-    btn({ className: "go", onclick: () => { clearTimeout(timer); link.send({ k: "lock", text: text.value, cls }); } }, "Lock it in")];
+    btn({ className: "go", onclick: () => { clearTimeout(timer); tell({ k: "lock", text: text.value, cls }); } }, "Lock it in")];
 }
-const lockedScreen = () => [roleCard(), card("Locked in", S.me.summary ? `Your toy understood: ${S.me.summary}` : "Your toy is reading your plan."), btn({ className: "soft", onclick: () => link.send({ k: "unlock" }) }, "Change my plan")];
+const lockedScreen = () => [roleCard(), card("Locked in", S.me.summary ? `Your toy understood: ${S.me.summary}` : "Your toy is reading your plan."), btn({ className: "soft", onclick: () => tell({ k: "unlock" }) }, "Change my plan")];
 const playScreen = () => { const m = man(); return [roleCard(), card("It's out of your hands now", `You're the ${m.classes.find((c) => c.id === S.me.cls)?.name}.`, S.me.summary || "")]; };
 const resultScreen = () => [card(S.phase === "podium" ? (S.me.rank === 1 ? "You won the party" : `You finished number ${S.me.rank}`) : S.me.place === 1 ? "You won that one" : `Number ${S.me.place} in that one`, el("p", { className: "huge" }, `+${S.me.gained ?? 0}`), `${points(S.me.score)}, number ${S.me.rank} overall.`)];
 
@@ -66,8 +83,6 @@ async function startPreview(canvas, line) {
 }
 function stopPreview() { if (preview) { preview.on = false; preview.r?.dispose(); preview.r?.forceContextLoss(); preview = null; } }
 setInterval(() => { const b = document.querySelector(".bar"); if (!b) return; const k = endAt ? Math.max(0, (endAt - performance.now()) / total) : 0; b.firstChild.style.width = k * 100 + "%"; b.classList.toggle("hot", endAt - performance.now() < 10000); }, 200);
-if (/^[A-Z2-9]{4,8}$/.test(room)) connect(); else {
-  const code = el("input", { type: "text", maxLength: 8, placeholder: "Code", autocapitalize: "characters", autocomplete: "off", "aria-label": "Party code" });
-  app.replaceChildren(el("form", { className: "card", onsubmit: (e) => { e.preventDefault(); location.hash = code.value.trim().toUpperCase(); } }, el("h2", {}, "Join a party"), el("p", {}, "Type the code on the big screen."), code, el("button", { className: "go", type: "submit" }, "Join")));
-}
+stayAwake();
+if (/^[A-Z2-9]{4,8}$/.test(room)) connect(); else app.replaceChildren(codeForm());
 addEventListener("hashchange", () => location.reload());
