@@ -284,7 +284,7 @@ function layout() {
             stacks: [.11, .27, .43].map(x => pt(x, .9)), mine: pt(.27, .955),
             go: { x: W * .555, y: H * .8, w: W * .42, h: H * .092 }, fold: { x: W * .555, y: H * .91, w: W * .42, h: H * .07 } };
         const cw = (W - 12) / (n > 5 ? 4.6 : n), y = H * .022;
-        L.seats = Array.from({ length: n }, (_, i) => { const x = 6 + cw * (i + .5); return { x, y, tiles: { x, y: y + 75 }, chips: { x, y: y + 103 }, bet: { x, y: y + 121 } }; });
+        L.seats = Array.from({ length: n }, (_, i) => { const x = 6 + cw * (i + .5); return { x, y, tiles: { x, y: y + 75 }, chips: { x: x - cw * .24, y: y + 102 }, bet: { x: x + cw * .22, y: y + 102 }, pill: { x, y: y + 113 } }; });
         L.span = 12 + cw * n;
     } else {
         const tile = Math.min(64, H * .088), hand = tile * 1.05;
@@ -297,7 +297,7 @@ function layout() {
         L.span = side + gap * (n - 1) + Math.max(120, W * .12 - Math.max(0, gap * (n - 1) - W * .76) / 2);
         L.seats = Array.from({ length: n }, (_, i) => {
             const a = { x: side + gap * i, y: H * .035 };
-            return { ...a, tiles: { x: a.x - 42, y: a.y + 86 }, chips: { x: a.x + 38, y: a.y + 92 }, bet: { x: a.x + 88, y: a.y + 40 } };
+            return { ...a, tiles: { x: a.x - 42, y: a.y + 86 }, chips: { x: a.x + 38, y: a.y + 92 }, bet: { x: a.x + 94, y: a.y + 38 }, pill: { x: a.x + 94, y: a.y + 54 } };
         });
     }
     strip.style.height = L.seats[0].y + (ph ? 134 : 116) + "px";
@@ -310,14 +310,15 @@ function layout() {
 }
 const commX = i => L.comm.x + (i - 2.5) * L.gap + (Math.floor(i / 2) - 1) * L.split; // three pairs
 const handX = i => L.handAt.x + (i - 1.5) * L.handGap;
+const cw = () => ph ? W - 8 : Math.min(W * .62, L.gap * 6 + 270); // width of the glass case
 const css = o => Object.entries(o).map(([k, v]) => `${k}:${v}px`).join(";");
 const SPECKS = `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120">${Array.from({ length: 70 }, (_, i) => `<circle cx="${i * 47 % 120}" cy="${i * 83 % 119}" r="${.6 + i % 3 * .4}" fill="${i % 2 ? "#e8b9a0" : "#5e1014"}"/>`).join("")}</svg>`)}')`;
 const PIE = `<svg viewBox="0 0 120 60"><ellipse cx="60" cy="50" rx="56" ry="8" fill="#cfd6da"/><path d="M12 44Q16 12 60 12Q104 12 108 44Z" fill="#d99445"/><path d="M8 42Q14 36 20 42T32 42T44 42T56 42T68 42T80 42T92 42T104 42T113 43L106 51H14Z" fill="#b87030"/><path d="M44 24l6 10M60 20v12M76 24l-6 10" stroke="#8a3328" stroke-width="4" stroke-linecap="round"/></svg>`;
 function dress() { // the room, redrawn only when the window changes
-    const counter = L.comm.y + L.tile / 2 + (ph ? 20 : 24), cw = ph ? W - 8 : Math.min(W * .62, L.gap * 6 + 270), ch = L.tile + (ph ? 34 : 60);
+    const counter = L.comm.y + L.tile / 2 + (ph ? 20 : 24), wide = cw(), ch = L.tile + (ph ? 34 : 60);
     $("#decor").innerHTML = `<div class="wall" style="height:${counter}px"></div><div class="rail" style="top:${L.seats[0].y - 6}px"></div>
-        <div class="case" style="${css({ left: W / 2 - cw / 2, top: L.comm.y + L.tile / 2 + 18 - ch, width: cw, height: ch })}"><div class="tube"></div>${ph ? "" : `<div class="pie" style="left:12px">${PIE}</div><div class="pie" style="right:12px">${PIE}</div>`}<div class="shelf"></div></div>
-        <div class="top" style="top:${counter}px;background-image:linear-gradient(#0000,#1a0506b0),${SPECKS}"></div><div class="edge" style="top:${counter - 4}px"></div><div class="cast"></div>`;
+        <div class="case" style="${css({ left: W / 2 - wide / 2, top: L.comm.y + L.tile / 2 + 18 - ch, width: wide, height: ch })}"><div class="tube"></div>${ph ? "" : `<div class="pie" style="left:12px">${PIE}</div><div class="pie" style="right:12px">${PIE}</div>`}<div class="shelf"></div></div>
+        <div class="top" style="top:${counter}px;background-image:linear-gradient(#0000,#1a0506b0),${SPECKS}"></div><div class="edge" style="top:${counter - 4}px"></div><div class="tubing" style="top:${counter + 4}px"></div><div class="cast"></div>`;
     const slot = (x, y, s) => `<div class="slot" style="${css({ left: x, top: y, width: s, height: s })}"></div>`;
     $("#slots").innerHTML = [0, 1, 2, 3, 4, 5].map(i => slot(commX(i), L.comm.y, L.tile)).join("") + [0, 1, 2, 3].map(i => slot(handX(i), L.handAt.y, L.hand)).join("")
         + `<div class="rack" style="${css({ left: L.rack.x - L.rack.w / 2, top: L.rack.y + L.tile * .28, width: L.rack.w, height: L.tile * .42 })}"></div>
@@ -326,8 +327,13 @@ function dress() { // the room, redrawn only when the window changes
     put("#go", L.go); put("#fold", L.fold); put("#sheet", L.sheet); put("#mine", L.mine);
     put("#potl", { x: L.pot.x, y: L.pot.y + L.pchip * .7 }); put("#betl", { x: L.bet.x, y: L.bet.y + L.pchip * .7 }); put("#addl", { x: L.add.x, y: L.add.y + L.pchip * .7 });
     put("#wordl", { x: L.rack.x, y: L.rack.y - L.tile / 2 - 20 }); put("#clear", { x: L.rack.x + L.rack.w / 2 - 58, y: L.rack.y - L.tile / 2 - 35 });
-    const bw = ph ? W - 10 : W * .9;
-    put("#board", { x: (W - bw) / 2, y: 4, w: bw, h: L.seats[0].y + (ph ? 134 : 116) });
+    // Neon and egg timer: in the top bar on a phone, else on the wall either side of the case.
+    const side = (W - cw()) / 2, neon = ph ? 34 : Math.min(72, side * .2), egg = ph ? 54 : Math.min(104, side * .7);
+    $("#sign").classList.toggle("bar", ph);
+    put(".words", ph ? { x: 78, y: -22 } : { x: side / 2, y: L.comm.y - 4, w: side - 16 }); $(".words").style.fontSize = neon + "px";
+    if (ph) $(".words").style.width = "auto";
+    put("#egg", { x: ph ? 186 : W - side / 2, y: ph ? -13 : L.comm.y, w: egg, h: egg }); $("#egg").style.fontSize = egg + "px";
+    stage.style.setProperty("--at", ph ? "50% 0" : `${side / 2}px ${L.comm.y}px`);
     // The result sits between the shared tiles and your own, covering neither.
     const top = L.comm.y + L.tile / 2 + 12, bottom = L.handAt.y - L.hand / 2 - 12;
     put("#check", { x: W / 2, y: (top + bottom) / 2 });
@@ -355,8 +361,8 @@ function place() {
         if (!s) return;
         const p = people.get(s.key), slide = a => ({ x: a.x - slid, y: a.y });
         const at = { chips: slide(L.seats[i].chips), bet: slide(L.seats[i].bet), tiles: slide(L.seats[i].tiles) };
-        stack(p.chips, at.chips, L.mini, 15); // tradeUp() keeps this to three columns
-        stack(p.bet, at.bet, L.mini + 2);
+        stack(p.chips, at.chips, ph ? 12 : L.mini, 15, ph ? 33 : Infinity); // tradeUp() keeps this to three columns
+        stack(p.bet, at.bet, ph ? 15 : 24, 8, ph ? 36 : 64);
         p.hole.forEach((t, n) => to(t, at.tiles.x + (n - 1.5) * (L.mini + 2), at.tiles.y, L.mini + (ph ? 1 : 0), 5, t.jit * 4, n * 90));
     });
     const me = mine(), turn = myTurn(), spell = canSpell();
@@ -386,8 +392,10 @@ function ticket(s, i) {
     if (!s) return `<button type="button" class="seat open" data-add ${at} ${between() && mySeat() ? "" : "disabled"}><b>Open</b><em>Add player</em></button>`;
     const note = s.isCpu && between() && st.phase !== "SHOWDOWN" && mySeat()
         ? `<button type="button" class="drop" data-drop="${s.seat}" aria-label="Remove ${esc(shortName(s))}">Remove</button>`
-        : `<em>${esc(s.folded ? "Folded" : s.action || (!s.chips && !s.inHand ? "No chips" : s.isButton ? "Dealer" : ""))}</em>`;
-    return `<div class="seat${s.isTurn ? " on" : ""}${s.folded ? " out" : ""}" ${at}><b>${esc(shortName(s))}</b><span>${s.chips}</span>${note}</div>`;
+        : `<em>${esc(s.folded ? "Folded" : s.action.replace(/ (to )?\d+$/, "") || (!s.chips && !s.inHand ? "No chips" : s.isButton ? "Dealer" : ""))}</em>`;
+    const spot = L.seats[i].pill;
+    const pill = s.inHand && !between() && (s.bet || !s.folded) ? `<div class="stake${s.bet ? " some" : ""}${s.folded ? " out" : ""}" style="left:${spot.x}px;top:${spot.y}px">In for ${s.bet}</div>` : "";
+    return `<div class="seat${s.isTurn ? " on" : ""}${s.folded ? " out" : ""}" ${at}><b>${esc(shortName(s))}</b><span>${s.chips} chips</span>${note}</div>${pill}`;
 }
 function goLabel() { // [label, enabled]
     if (!st) return ["Finding a seat", false];
@@ -421,8 +429,9 @@ function paint() {
     $("#mine").textContent = me ? `${sum(mine().chips)} chips` : "";
     const [label, enabled] = goLabel();
     $("#go").textContent = label; $("#go").disabled = !enabled; $("#fold").disabled = !turn;
-    stage.classList.toggle("turn", turn); stage.classList.toggle("last", final);
-    if (turn || final) { // otherwise keep the old words while the sign lifts away
+    document.body.classList.toggle("turn", turn); document.body.classList.toggle("last", final);
+    if (!turn && !final) $(".words span").textContent = "";
+    else {
         const raiser = st.seats.find(s => !s.isYou && s.bet === st.currentBet && /^(Bets|Raises|All in)/.test(s.action));
         $(".words strong").textContent = final ? "Last word" : "Your bet";
         $(".words span").textContent = final ? "Best word on your sheet counts" : st.toCall > 0 ? `${raiser ? `${shortName(raiser)} is in for ${raiser.bet}, ` : ""}${st.toCall} to call` : "Check, or tap chips to bet";
@@ -605,7 +614,7 @@ setInterval(() => {
     const egg = $("#egg"), on = myTurn() || lastCall(), ms = deadline - performance.now(), left = Math.max(0, Math.ceil(ms / 1000));
     egg.classList.toggle("hurry", on && left <= 5);
     if (on && ms < 1500 && lastCall()) jot(); // don't lose a word finished at the buzzer
-    if (!on) { ticked = -1; return; }
+    if (!on) { if (ticked >= 0) egg.querySelector("b").textContent = ""; ticked = -1; return; }
     if (left === ticked) return;
     egg.classList.toggle("wind", ticked < 0);
     if (ticked >= 0) blip(left % 2 ? 1500 : 1250, .025, left <= 10 ? .12 : .035, "square");
@@ -614,15 +623,6 @@ setInterval(() => {
     egg.querySelector("b").textContent = left;
     if (!left) { blip(2100, 1.2, .16); blip(3150, .9, .07); }
 }, 100);
-const board = $("#board");
-board.addEventListener("pointerdown", e => { board.setPointerCapture(e.pointerId); board.classList.add("peek"); board.lastX = e.clientX; });
-board.addEventListener("pointermove", e => { // keep holding and slide to see the rest of the row
-    if (!board.classList.contains("peek")) return;
-    swiped = performance.now();
-    strip.scrollLeft -= e.clientX - board.lastX;
-    board.lastX = e.clientX;
-});
-for (const t of ["pointerup", "pointercancel"]) board.addEventListener(t, () => board.classList.remove("peek"));
 
 /* ---------- server ---------- */
 let playerId = store.get("dmj-player-id");

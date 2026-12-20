@@ -20,11 +20,6 @@ extraCss:
     <div id="sheet"><h2>Your words</h2><ol></ol></div>
     <div id="pieces"></div>
     <button id="moreleft" class="more" type="button" hidden></button><button id="moreright" class="more" type="button" hidden></button>
-    <div id="board" aria-live="polite">
-        <div class="chain"></div><div class="chain"></div>
-        <div class="words"><strong></strong><span></span></div>
-        <div id="egg"><svg viewBox="-60 -60 120 120" aria-hidden="true"></svg><b></b></div>
-    </div>
     <div id="potl" class="lbl"></div><div id="betl" class="lbl"></div><div id="addl" class="lbl"></div><div id="mine" class="lbl"></div>
     <div id="wordl" class="lbl" aria-live="polite"></div>
     <button id="clear" type="button" hidden>Clear</button>
@@ -33,6 +28,10 @@ extraCss:
     <p id="note" role="status" hidden></p>
     <p id="turn-phone">Turn your phone upright to play.</p>
 </main>
+<div id="sign">
+    <div class="words" aria-live="polite"><strong></strong><span></span></div>
+    <div id="egg"><svg viewBox="-60 -60 120 120" aria-hidden="true"></svg><b></b></div>
+</div>
 
 <dialog id="name-dialog" class="slip" aria-labelledby="name-title">
     <form method="dialog">
@@ -54,7 +53,7 @@ extraCss:
     <h2 id="menu-title">How to play</h2>
     <p>Spell the highest-scoring word from your 4 tiles and the 6 shared ones. Shared tiles come out two at a time, with a round of betting before and after each pair.</p>
     <p>Tap a tile to move it to your rack and tap it again to send it back, or drag to reorder. With a keyboard, just type. Any real word on your rack is written on your sheet, and your best one counts.</p>
-    <p>On your turn, the chips you need to call are already in your Add pile. Tap your stacks to raise, then press the big button. Tap a chip you added to take it back. Press and hold the hanging sign to see the players behind it. At a big table, swipe the row of players sideways to see everyone.</p>
+    <p>On your turn, the chips you need to call are already in your Add pile. Tap your stacks to raise, then press the big button. Tap a chip you added to take it back. The neon and the egg timer light up when you need to act. "In for" under each player is what they have bet this round. At a big table, swipe the row of players sideways to see everyone.</p>
     <p>The best word wins the pot and ties split it. If you go all in for less than the others, you can only win that much from each of them.</p>
     <h2>Letter values</h2>
     <p>Points for each letter, and how many are in the bag.</p>
