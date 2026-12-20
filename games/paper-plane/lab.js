@@ -10,6 +10,7 @@ import { createHost, padUrl, saveRecording } from '/games/motion/link.js';
 import { FlickTracker, mapThrow, updateAim, DEFAULTS } from '/games/paper-plane/flick.js';
 import { Glider, FLIGHT, InfluenceGlider, INFLUENCE, TiltStick, TILT } from '/games/paper-plane/flight.js';
 import { makePlane, makeRing, floorTexture, cardboardTexture, addLights } from '/games/paper-plane/craft.js';
+import { PhoneGuide } from '/games/paper-plane/guide.js';
 import { Confetti } from '/games/paper-plane/confetti.js';
 
 const $ = id => document.getElementById(id);
@@ -215,6 +216,7 @@ const trailGeo = new THREE.BufferGeometry(); trailGeo.setAttribute('position', n
 const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0x5a4030, transparent: true, opacity: 0.45 }));
 trail.frustumCulled = false; scene.add(trail);
 let trailN = 0;
+const guide = new PhoneGuide();   // how the phone is held, over the flight view
 
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -392,6 +394,10 @@ function frame(now) {
   cam.position.copy(camPos); cam.lookAt(camLook);
   sun.target.position.set(camLook.x, 0, camLook.z); sun.position.set(camLook.x - 8, 30, camLook.z + 10);
   renderer.render(scene, cam);
+  // only while the phone is what steers: not on the keyboard, not once its stream stops
+  const guiding = S.mode === 'flying' && S.sticks?.src === 'tilt' && S.sticks.tilt.gain > 0 && now - tiltSeenAt < 500;
+  guide.update(dt, guiding ? lastOri : null, stick.neutral, tiltCfg);
+  guide.render(renderer, canvas.clientWidth, canvas.clientHeight);
   confetti.draw(dt);
   if (debugOn) hud(now);
   requestAnimationFrame(frame);
