@@ -64,9 +64,9 @@ const room = hostRoom({
     if (d.round !== undefined && d.round !== state.round) return; // sent before a dropout, for a round that is over
     if (d.k === "me") { dress(p, d, state.phase === "lobby" || !p.playing); changed(); }
     if (d.k === "vote" && state.phase === "choose" && state.options.includes(d.game) && !p.cpu && (state.pick === "vote" || state.chooser === p.pid)) { p.vote = d.game; changed(); }
-    if (d.k === "draft" && state.phase === "coach" && !p.locked) { p.text = String(d.text || "").slice(0, 400); aim(p, d.target); }
-    if (d.k === "lock" && state.phase === "coach" && !p.locked) { p.text = String(d.text || "").slice(0, 400); aim(p, d.target); p.lockedAt = (Date.now() - state.coachFrom) / 1000; lock(p); changed(); }
-    if (d.k === "unlock" && state.phase === "coach") { p.locked = false; p.lockedAt = null; p.build = null; p.spec = null; changed(); }
+    if (d.k === "draft" && writing() && !p.locked) { p.text = String(d.text || "").slice(0, 400); aim(p, d.target); }
+    if (d.k === "lock" && writing() && !p.locked) { p.text = String(d.text || "").slice(0, 400); aim(p, d.target); p.lockedAt = (Date.now() - state.coachFrom) / 1000; lock(p); changed(); }
+    if (d.k === "unlock" && writing()) { p.locked = false; p.lockedAt = null; p.build = null; p.spec = null; changed(); }
     if (d.k === "host" && p === hostOf()) hostDo(d);
   },
   down() {}, replaced() { hud.replaceChildren(el("div", "sheet center", el("h2", "", "This party moved to another tab"))); },
@@ -202,11 +202,13 @@ async function demoReel(id, onCaption, loop) {
 }
 /** Teams are drawn before the demo, so in a one-sided game everyone watches knowing which side they'll coach. */
 function deal() {
-  const m = GAMES[state.game].manifest, ps = active();
+  const m = GAMES[state.game].manifest, ps = active(); state.coachFrom = Date.now(); // writing opens now
   for (const p of ps) { p.locked = false; p.lockedAt = null; p.text = ""; p.spec = null; p.build = null; p.team = undefined; p.target = null; }
   if (m.teams) shuffle([...ps]).forEach((p, i) => (p.team = i % 2));
   for (const p of ps) p.cls = manOf(p).classes[0].id; // every toy is the same; only the plan differs
 }
+/** Phones can write their plan from the moment the game is picked: through the demo and the coaching. */
+const writing = () => ["demo", "coach"].includes(state.phase);
 async function demo() {
   const m = GAMES[state.game].manifest, cap = el("p", "caption", ""), dots = el("div", "dots"); stage.inset = { left: 0, right: 0, top: 150, bottom: 150 };
   setPhase("demo", [el("section", "title", el("h2", "", m.name), el("p", "", m.goal)), el("section", "lower", cap, dots), skipBtn("Skip demo")]); changed();
@@ -222,7 +224,7 @@ async function coach() {
   onChange = () => { const row = (p) => { const c = chip(p, p.locked ? "in" : "out"); c.append(el("small", "", p.locked ? "ready" : p.online || p.cpu ? "writing" : "reconnecting")); return c; }; who.replaceChildren(...(m.teams ? [0, 1].map((t) => el("div", "team", el("h4", "", teamName(m, t)), m.sides && el("p", "job", m.sides[t].job), ...ps.filter((p) => p.team === t).map(row))) : ps.map(row))); };
   const reel = await demoReel(state.game, (t) => (cap.textContent = t), true);
   for (const p of ps) if (p.cpu) { const { ideas } = manOf(p); p.text = ideas[(Math.random() * ideas.length) | 0]; lock(p); }
-  state.coachFrom = Date.now(); await until(SECS.coach, () => ps.every((p) => p.locked || gone(p)));
+  await until(SECS.coach, () => ps.every((p) => p.locked || gone(p)));
   if (state.stop) return reel.stop();
   for (const p of ps) if (!p.locked) lock(p);          // time's up: whatever they had typed counts
   state.deadline = 0; changed(); const side = hud.querySelector(".side"); side.replaceChildren(el("h2", "", "Winding up the toys"), el("p", "", "Pens down. Here we go."));
@@ -268,11 +270,11 @@ function talker() {
 }
 /** Best score first, ties share a place. */
 function rank(list) { const s = [...list].sort((a, b) => b.score - a.score); s.forEach((p, i) => (p.rank = i && s[i - 1].score === p.score ? s[i - 1].rank : i + 1)); return s; }
-/** Tournament points. Individual games: 10 down to 1 by place, ties share. Teams: 8 win, 5 draw, 3 lose, the same for everyone on a side. How well a toy played never counts, only where it finished. */
+/** Tournament points. First place gets one point per toy in the game, each place after one fewer (5 toys: 5, 4, 3, 2, 1), ties share the better place. Teams: the winners share first place and the losers share the place after the last winner; a draw shares first. How well a toy played never counts, only where it finished. */
 function award(sim) {
   const ps = active().filter((p) => sim.players.some((q) => q.id === p.id)), by = (id) => ps.find((p) => p.id === id) || {}, order = sim.ranking(); // someone booted mid-game is skipped
   for (const p of ps) p.gained = 0;
-  if (sim.result) { const r = sim.result(); for (const t of r.teams) { const won = r.winner < 0 ? 5 : r.teams[r.winner] === t ? 8 : 3; for (const id of t.ids) { by(id).gained = won; by(id).place = r.winner < 0 ? 1 : r.teams[r.winner] === t ? 1 : 2; } } }
+  if (sim.result) { const r = sim.result(); for (const t of r.teams) { const place = r.winner < 0 || r.teams[r.winner] === t ? 0 : r.teams[r.winner].ids.length; for (const id of t.ids) { by(id).gained = placePoints(sim.players.length, place); by(id).place = place ? 2 : 1; } } }
   else { let place = 0; order.forEach((id, i) => { const a = sim.players.find((p) => p.id === id), prev = i && sim.players.find((p) => p.id === order[i - 1]); if (i && !sim.tied(a, prev)) place = i; by(id).gained = placePoints(sim.players.length, place); by(id).place = place + 1; }); }
   for (const p of ps) p.score += p.gained; const s = rank(ps); save(); return { order: order.map(by), table: s };
 }

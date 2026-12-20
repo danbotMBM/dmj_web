@@ -38,7 +38,7 @@ export function createView(stage, sim) {
       for (const e of events) {
         const p = e.id && find(e.id), o = p && toys.get(p.id).position;
         if (e.type === "jump") play("pop"); if (e.type === "land") play("knock", 0.3); if (e.type === "peg" || e.type === "rail") play("knock", 0.25); if (e.type === "knock") play("knock", Math.min(1, e.v / 5));
-        if (e.type === "boost") { stage.burst(o.x, o.y + 0.3, o.z, ["#31cdf0", "#ffffff"], 12, 3, 0.11); play("whoosh"); } if (e.type === "lunge") play("whoosh"); if (e.type === "bump") { stage.word("Bump!", o.x, o.y + 1.2, o.z, PALETTE[p.color]); stage.burst(o.x, o.y + 0.5, o.z, ["#ffffff", PALETTE[p.color]], 12, 3); play("knock", 1); }
+        if (e.type === "boost") { stage.burst(o.x, o.y + 0.3, o.z, ["#31cdf0", "#ffffff"], 12, 3, 0.11); play("whoosh"); } if (e.type === "bump") { stage.word("Bump!", o.x, o.y + 1.2, o.z, PALETTE[p.color]); stage.burst(o.x, o.y + 0.5, o.z, ["#ffffff", PALETTE[p.color]], 12, 3); play("knock", 1); }
         if (e.type === "spin") { stage.burst(o.x, o.y + 0.5, o.z, ["#ffd21f", "#ffffff"], 12, 3.2); play("knock", 0.9); stage.shake(0.06); } if (e.type === "fall") { stage.word("Off!", o.x, o.y + 1, o.z, PALETTE[p.color]); play("fall"); } if (e.type === "tip") { stage.shake(0.35); play("warn"); }
         if (e.type === "finish") { stage.burst(cup.x, cup.y + 1.2, cup.z, [PALETTE[p.color], "#ffd21f", "#ffffff"], e.place === 1 ? 90 : 34, e.place === 1 ? 8 : 5, 0.18); play(e.place === 1 ? "win" : "join"); } if (e.type === "whistle") play("whistle");
       }

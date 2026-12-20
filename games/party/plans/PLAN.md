@@ -19,7 +19,7 @@ private notebooks, the big screen is the show. The per-game plans are in [GAMES.
 4. **Strategy**, 75 s. Phone shows classes, one-line rules, tappable idea chips and a text box.
    The screen shows who is locked in, never what they wrote. Ends early when everyone is in.
 5. **Play**, 1-3 min. Roster down the side: color, hat, status and what each toy is doing right now.
-6. **Results.** Places, points, running table. The last game is worth double, so it stays open. Points come from placement only: 10 down to 1 by place, or 8 / 5 / 3 for a team win, draw or loss. Finished games are saved without names; `/games/party/stats/` (login) shows classes, plans and win rates.
+6. **Results.** Places, points, running table. Points come from placement only: first gets one point per toy in the game and each place one fewer (5 toys: 5, 4, 3, 2, 1). In team games the winners share first and the losers share the place after the last winner. Finished games are saved without names; `/games/party/stats/` (login) shows classes, plans and win rates.
 7. **Podium.**
 
 Points: 10 for first down to 1 for last, spaced evenly for any player count. Team games:

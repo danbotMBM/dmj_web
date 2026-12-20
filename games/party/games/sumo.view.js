@@ -12,6 +12,7 @@ export function createView(stage, sim) {
   for (let k = 0; k < 4; k++) {
     const R = sim.ringR(k) - (k ? 0.03 : 0), r = k < 3 ? sim.ringR(k + 1) : 0;
     const s = new THREE.Shape(); s.absarc(0, 0, R, 0, Math.PI * 2); if (r) { const h = new THREE.Path(); h.absarc(0, 0, r, 0, Math.PI * 2, true); s.holes.push(h); }
+    for (const o of sim.holes) { const d = Math.hypot(o.x, o.y); if (d + o.r < R && d - o.r > r) { const h = new THREE.Path(); h.absarc(o.x, o.y, o.r, 0, Math.PI * 2, true); s.holes.push(h); } }
     const geo = new THREE.ExtrudeGeometry(s, { depth: 0.5, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 2, curveSegments: 72 }); geo.rotateX(Math.PI / 2);
     const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.25, uv.getY(i) * 0.25);
     const m = mesh(geo, wood(cols[k]).clone(), 0, -0.04, 0); root.add(m); rings.push({ m, v: 0, flash: 0 });
@@ -25,7 +26,7 @@ export function createView(stage, sim) {
       time += dt;
       for (const e of events) {
         if (e.type === "round") for (const r of rings) { r.m.position.y = -0.04; r.m.visible = true; r.v = 0; r.flash = 0; r.gone = false; }
-        if (e.type === "warn") { rings[e.ring].flash = 1; play("warn"); }
+        if (e.type === "warn") { if (e.ring !== undefined) rings[e.ring].flash = 1; play("warn"); }
         if (e.type === "ring") { rings[e.ring].flash = 0; rings[e.ring].gone = true; stage.shake(0.25); play("boom"); }
         if (e.type === "hit") { stage.burst(e.x, 0.6, e.y, ["#ffffff", "#ffe7a8"], 4 + e.power * 12, 2 + e.power * 3, 0.08); stage.shake(e.power * 0.14); play("knock", e.power); }
         if (e.type === "windup") squash.set(e.id, 0.32);

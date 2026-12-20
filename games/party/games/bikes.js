@@ -5,13 +5,12 @@ import { Brain, validateSpec } from "../engine/brain.js";
 export const manifest = {
   id: "bikes", name: "Ribbon Riders", teams: false, min: 2, max: 10,
   goal: "Outlast everyone. Every bike's ribbon is a wall.",
-  rules: ["Hit a ribbon or the edge and you're out for the round.", "Bikes keep getting faster.", "After a while the edge starts closing in.", "A crashed bike's ribbon disappears."],
-  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", trick: "boost", cd: 6 }],
+  rules: ["Hit a ribbon or the edge and you're out for the round.", "Bikes keep getting faster.", "A crashed bike's ribbon disappears.", "Every bike is the same: no boosts, no jumps. Only the steering differs."],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", trick: null, cd: 99 }],
   dials: {
     aggression: { desc: "goes after other bikes to cut them off or crowd them", up: ["aggress", "attack", "cut off", "hunt", "fight", "kill", "chase", "mean"], down: ["passive", "peaceful", "stay away", "keep to myself", "mind my own"] },
     caution: { desc: "keeps plenty of open space and avoids tight squeezes and close calls", up: ["careful", "cautious", "safe", "surviv", "open space"], down: ["reckless", "risk", "yolo", "crazy", "fearless", "daring"] },
     patience: { desc: "packs its ribbon in tightly and waits for others to crash", up: ["patien", "wait", "slow", "tight", "outlast"], down: ["impatient", "rush", "immediately"] },
-    trickiness: { desc: "uses its speed boost early and often", up: ["trick", "boost", "jump", "cut through", "wall behind", "spam"], down: ["save my trick", "save the trick", "save it", "hold my trick"] },
   },
   actions: {
     claim: { label: "claim space", desc: "steer to wall off the most room for itself", dials: { aggression: -0.1, caution: 0.2 }, words: ["claim", "space", "territory", "room", "big area", "wall off"] },
@@ -20,17 +19,14 @@ export const manifest = {
     pack_tight: { label: "pack in tight", desc: "ride along walls and ribbons, wasting no cells", dials: { patience: 1, aggression: -0.3 }, words: ["tight", "hug", "along the wall", "spiral", "fill", "edge"] },
     take_middle: { label: "take the middle", desc: "head for the center of the board", dials: { aggression: 0.2 }, words: ["middle", "center", "centre"] },
     keep_away: { label: "keep away", desc: "steer far from every other bike", dials: { aggression: -0.9, caution: 0.6 }, words: ["keep away", "stay away", "avoid", "far from", "run away", "corner", "hide"] },
-    trick: { label: "boost", desc: "use the speed boost at the next useful moment", dials: { trickiness: 1, patience: -0.3 }, words: ["trick", "boost", "jump", "hop", "slice", "cut through", "drop a wall", "ability"] },
   },
   readings: {
     target_distance: { desc: "cells to my target", lo: 0, hi: 50, mid: 6, words: ["close", "near", "far", "next to"], highWords: ["far"] },
     my_space: { desc: "percent of the open board I can reach before anyone else", lo: 0, hi: 100, mid: 20, words: ["space", "room", "trapped", "boxed"], lowWords: ["less", "little", "low", "trapped", "boxed", "running out"] },
     bikes_left: { desc: "bikes still riding, me included", lo: 1, hi: 10, mid: 2, words: ["left", "remain", "final", "last", "few"], lowWords: ["few", "left", "last", "final"] },
     round_time: { desc: "seconds since this round started", lo: 0, hi: 60, mid: 15, high: true, words: ["seconds", "later", "time", "end"], highWords: ["after", "end"] },
-    closing_in: { desc: "seconds until the edge starts closing in, 0 once it has", lo: 0, hi: 30, mid: 0, words: ["closing", "shrink", "edge starts"] },
-    trick_ready: { desc: "1 when my trick is ready, 0 while it recharges", lo: 0, hi: 1, mid: 1, high: true, words: ["trick is ready", "when ready"] },
   },
-  ideas: ["Grab the middle, then wall off the biggest area.", "Hunt Blue and cut them off.", "Keep away from everyone and pack in tight.", "Save my trick until two bikes are left.", "Crowd whoever is closest, be fearless."],
+  ideas: ["Grab the middle, then wall off the biggest area.", "Hunt Blue and cut them off.", "Keep away from everyone and pack in tight.", "Stay out of fights until two bikes are left.", "Crowd whoever is closest, be fearless."],
 };
 
 const D = [[1, 0], [0, 1], [-1, 0], [0, -1]], CLOSE_AT = 22, CLOSE_EVERY = 2.2, WALL = 99, REST = 2.6;
@@ -61,7 +57,6 @@ class Bikes {
   step() {
     if (this.over) return; this.t += DT; this.tick++; this.rt += DT; if (this.rt < 0) return;
     if (this.endAt !== null) { if (this.rt > this.endAt) { if (this.round >= this.rounds) { this.over = true; this.emit("over"); } else this.startRound(); } return; }
-    if (!this.demo) this.shrink();
     const crashed = []; for (const p of rotate(this.players, this.tick)) {
       if (p.out) continue; p.cd -= DT; p.boost -= DT; p.speed = this.pace() * (p.boost > 0 ? 1.6 : 1); p.prog += p.speed * DT * (p.hop ? 0.75 : 1); if (p.prog < 1) continue;
       p.prog -= 1; const cell = this.id(p.nx, p.ny);
@@ -81,7 +76,7 @@ class Bikes {
     const r = this.rings++, hit = []; for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) if (this.ringOf(x, y) === r) this.grid[this.id(x, y)] = WALL; for (const p of this.alive()) if (this.ringOf(p.x, p.y) <= r) hit.push(p); this.emit("ring", { r }); if (hit.length) { for (const p of hit) p.by = null; this.crash(hit); }
   }
   /** Seconds from now until a cell's ring closes. */
-  closes(x, y) { return this.demo ? 1e9 : CLOSE_AT + this.ringOf(x, y) * CLOSE_EVERY - this.rt; }
+  closes() { return 1e9; } // the arena never shrinks
 
   /** Who reaches each open cell first, if p were standing at (x, y)? Fills this.count[owner]. solo: ignore the others. */
   flood(p, x, y, solo) {
@@ -108,8 +103,8 @@ class Bikes {
     const plain = opts.filter((o) => !o.kind), pool = plain.length ? plain : opts, maxR = Math.max(...opts.map((o) => o.reach), 1), maxT = Math.max(...opts.map((o) => o.terr), 1), maxE = Math.max(...opts.map((o) => o.theirs), 1), alone = pool.every((o) => o.alone); let open = 0; for (let i = 0; i < this.grid.length; i++) if (!this.grid[i]) open++; p.space = (100 * maxT) / Math.max(1, open);
     const special = opts.filter((o) => o.kind), bestPlain = plain.length ? Math.max(...plain.map((o) => o.terr)) : 0, gain = special.length ? Math.max(...special.map((o) => o.terr)) / Math.max(6, bestPlain) : 0, behind = foes.some((q) => { const ax = (q.x - p.x) * -D[p.d][0] + (q.y - p.y) * -D[p.d][1], side = Math.abs((q.x - p.x) * D[p.d][1]) + Math.abs((q.y - p.y) * D[p.d][0]); return ax > 1 && ax < 9 && side < 6; });
     const useful = !ready ? 0 : p.c.trick === "boost" ? (alone ? 0 : 0.2 + 0.4 * ramp(dt, 14, 5)) : p.c.trick === "bar" ? (behind ? 0.6 : 0.1) : special.length ? ramp(gain, 1, 2.2) * 0.9 : 0;
-    const scores = { claim: alone ? 0.1 : 0.55, cut_off: t && !alone ? 0.3 + 0.28 * ramp(dt, 18, 4) : 0, crowd: t && !alone ? 0.2 + 0.12 * ramp(dt, 12, 3) : 0, pack_tight: alone ? 0.95 : 0.2 + 0.15 * ramp(p.space, 30, 8), take_middle: alone ? 0 : 0.46 * ramp(this.rt, 6, 1) + 0.14, keep_away: alone ? 0 : 0.24 + 0.12 * ramp(dt, 8, 2), trick: useful };
-    const read = (k) => ({ target_distance: dt, my_space: p.space, bikes_left: foes.length + 1, round_time: this.rt, closing_in: Math.max(0, CLOSE_AT - this.rt), trick_ready: ready ? 1 : 0 })[k];
+    const scores = { claim: alone ? 0.1 : 0.55, cut_off: t && !alone ? 0.3 + 0.28 * ramp(dt, 18, 4) : 0, crowd: t && !alone ? 0.2 + 0.12 * ramp(dt, 12, 3) : 0, pack_tight: alone ? 0.95 : 0.2 + 0.15 * ramp(p.space, 30, 8), take_middle: alone ? 0 : 0.46 * ramp(this.rt, 6, 1) + 0.14, keep_away: alone ? 0 : 0.24 + 0.12 * ramp(dt, 8, 2) };
+    const read = (k) => ({ target_distance: dt, my_space: p.space, bikes_left: foes.length + 1, round_time: this.rt })[k];
     const act = B.choose(scores, read, this.rt); p.intent = act; p.target = t;
     if (act === "trick") { if (p.c.trick === "boost" || p.c.trick === "bar") this.trick(p, p.c.trick); }
     const cands = act === "trick" && special.length ? special : pool; let top = -1e9, best = cands[0];
@@ -132,14 +127,13 @@ class Bikes {
   ranking() { const last = (p) => this.outs.findIndex((l) => l.includes(p.id)), L = (p) => { const k = last(p); return k < 0 ? 99 : k; }; return [...this.players].sort((a, b) => b.score - a.score || b.cuts - a.cuts || L(b) - L(a) || a.i - b.i).map((p) => p.id); }
   tied(a, b) { return a.score === b.score && a.cuts === b.cuts; }
   status(p) { return { out: p.out, value: `${p.score}`, unit: p.score === 1 ? "point" : "points", intent: p.out ? "crashed" : p.intent ? manifest.actions[p.intent].label + (["cut_off", "crowd"].includes(p.intent) && p.target ? ` ${p.target.name}` : "") : "" }; }
-  clock() { return this.rt < CLOSE_AT ? CLOSE_AT - Math.max(0, this.rt) : null; }
-  clockLabel() { return this.rt < CLOSE_AT ? `Round ${this.round} of ${this.rounds}, edge closes in` : `Round ${this.round} of ${this.rounds}, edge closing`; }
+  clock() { return null; }
+  clockLabel() { return `Round ${this.round} of ${this.rounds}`; }
 }
 
 const P = (i, cls, script, say) => ({ id: "d" + i, name: ["Red", "Yellow", "Blue"][i], color: ["red", "yellow", "blue"][i], hat: ["viking", "party", "cowboy"][i], cls, script, say });
 const MAP = (...starts) => ({ W: 18, H: 10, starts });
 export const demo = [
   { caption: "Your ribbon is a wall. Hit one and you're out", secs: 4.2, map: MAP([2, 3, 0], [9, 8, 3]), players: [P(0, "racer", [[11, 1]], "claim"), P(1, "racer", [[4, 2]], "claim")], prep: (s) => { s.rt = 0; s.players[0].script = []; s.players[1].script = [[7, 2]]; } },
-  { caption: "Cut in front of someone to box them in", secs: 4.4, map: MAP([3, 6, 0], [1, 4, 0]), players: [P(0, "racer", []), P(1, "racer", [], "cut_off")], prep: (s) => { s.rt = 0; s.players[1].script = [[3, 0, "boost"], [11, 1], [15, 2]]; s.players[0].script = [[10, 3]]; s.players[1].boost = 1; } },
-  { caption: "Later the edge closes in, until one bike is left", secs: 4.4, map: MAP([3, 2, 0], [14, 7, 2]), players: [P(0, "racer", []), P(1, "racer", [])], prep: (s) => { s.rt = 0; s.players[0].script = [[9, 1], [11, 2], [18, 1]]; s.players[1].script = [[9, 3], [11, 0], [18, 3]]; s.closes = () => 1e9; }, during: (s) => { const at = [1, 2.1, 3.2][s.rings]; if (at && s.t > at) { const r = s.rings++; for (let y = 0; y < s.H; y++) for (let x = 0; x < s.W; x++) if (s.ringOf(x, y) === r) s.grid[s.id(x, y)] = WALL; s.emit("ring", { r }); } } },
+  { caption: "Cut in front of someone to box them in", secs: 4.4, map: MAP([3, 6, 0], [1, 4, 0]), players: [P(0, "racer", []), P(1, "racer", [], "cut_off")], prep: (s) => { s.rt = 0; s.players[1].script = [[3, 0], [9, 1], [13, 2]]; s.players[0].script = [[10, 3]]; } },
 ];

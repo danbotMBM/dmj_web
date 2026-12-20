@@ -6,7 +6,7 @@ export const manifest = {
   id: "tanks", name: "Tiny Tanks", teams: false, min: 2, max: 10,
   goal: "Be the last tank rolling.",
   rules: ["Shells bounce off walls.", "Run out of armor and you're out.", "The tape line closes in. Stay inside it."],
-  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 2.5, hp: 4, reload: 2.3, shell: 5.2, bounces: 1, mines: 1, blast: 1.6 }],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 1.6, hp: 2, reload: 2.6, shell: 3.3, bounces: 1, mines: 1, blast: 1.6 }],
   dials: {
     aggression: { desc: "pushes toward enemies instead of keeping away", up: ["aggress", "attack", "charge", "hunt", "rush", "push", "fight", "reckless"], down: ["passive", "defens", "surviv", "camp", "peaceful"] },
     caution: { desc: "dodges earlier, hides when hurt", up: ["careful", "cautious", "safe", "surviv", "dodge", "protect"], down: ["reckless", "risk", "yolo", "fearless", "brave", "crazy"] },
@@ -46,7 +46,7 @@ class Tanks {
     else this.buildMap();
     this.cx = this.W / 2; this.cy = this.H / 2; 
     this.zs = zoneSecs(this.n);
-    const spare = demo ? 0 : [0, 0, 3, 2, 1, 1][this.n] || 0; // small games get thicker armor, so they last
+    const spare = demo ? 0 : [0, 0, 1, 1][this.n] || 0; // two or three tanks get one more hit, so they last
     const seat = this.rng.shuffle(players.map((_, i) => i)); // who starts where is drawn, not given
     this.players = players.map((p, i) => {
       const c = manifest.classes.find((k) => k.id === p.cls) || manifest.classes[0], s = this.spawns ? this.spawns[seat[i]] : { x: 2 + i * 3, y: this.H / 2 };

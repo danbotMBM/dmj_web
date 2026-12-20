@@ -61,7 +61,7 @@ export function validateSpec(man, raw) {
   }
   // which words of the coaching asked for which action, so the phone can light them up while the toy does it
   for (const q of Array.isArray(o.quotes) ? o.quotes : []) if (s.quotes.length < 8 && typeof q?.text === "string" && q.text.trim() && acts.includes(q.action)) s.quotes.push({ text: q.text.trim().slice(0, 120), action: q.action });
-  for (const t of Array.isArray(o.talk) ? o.talk : []) { const line = typeof t?.line === "string" ? t.line.replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40) : ""; if (s.talk.length < 6 && line && TALK_WHEN[t.when]) s.talk.push({ when: t.when, line }); }
+  for (const t of Array.isArray(o.talk) ? o.talk : []) { const line = typeof t?.line === "string" ? t.line.replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40) : ""; if (s.talk.length < 2 && line && TALK_WHEN[t.when]) s.talk.push({ when: t.when, line }); }
   if (typeof o.summary === "string" && o.summary.trim()) s.summary = o.summary.trim().slice(0, 140);
   return s;
 }
@@ -123,7 +123,8 @@ export class Brain {
 }
 
 /** Placings from a list sorted best first -> tournament points (10 down to 1). */
-export function placePoints(n, place) { return n < 2 ? 10 : Math.round(10 - (9 * place) / (n - 1)); }
+/** Top place gets one point per toy in the game, each place after one fewer: 5, 4, 3, 2, 1. */
+export function placePoints(n, place) { return Math.max(1, n - place); }
 
 /** JSON schema the compiler must fill in. Built from the manifest, so it can only name real things. */
 export function specSchema(man) {

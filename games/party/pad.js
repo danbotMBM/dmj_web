@@ -22,9 +22,11 @@ function codeForm() {
 let trouble = "", strip = null, stripT = 0, fresh = true, slot = null;
 function say(t) { if (t === trouble) return; trouble = t; clearTimeout(stripT); if (!t) { strip?.remove(); strip = null; return; } const show = () => { if (!S) return note(t, btn({ className: "go", onclick: () => link.poke() }, "Try again"), codeForm()); strip ||= document.body.appendChild(btn({ className: "strip", onclick: () => link.poke() })); strip.textContent = `${t}. Tap to try now`; }; if (strip || !S) show(); else stripT = setTimeout(show, 1200); }
 /** Votes and plans are remembered until the round moves on, and sent again if the connection dropped under them. */
-function tell(d) { slot = { ...d, game: d.game ?? S.game, round: S.round, phase: S.phase }; link.send({ ...d, round: S.round }); }
+/** The demo and the coaching are one screen on the phone: you can start writing as soon as the game is picked. */
+const stageOf = (ph) => (ph === "demo" ? "coach" : ph);
+function tell(d) { slot = { ...d, game: d.game ?? S.game, round: S.round, phase: stageOf(S.phase) }; link.send({ ...d, round: S.round }); }
 function resend() {
-  if (!slot) return; if (slot.round !== S.round || slot.phase !== S.phase || (slot.phase === "coach" && slot.game !== S.game)) { slot = null; return; } const { k, game, text, target } = slot;
+  if (!slot) return; if (slot.round !== S.round || slot.phase !== stageOf(S.phase) || (slot.phase === "coach" && slot.game !== S.game)) { slot = null; return; } const { k, game, text, target } = slot;
   if (k === "vote" ? S.me.vote !== game : k === "unlock" ? S.me.locked : !S.me.locked && (k === "lock" || S.me.text !== text || S.me.target !== target)) link.send({ k, game, text, target, round: S.round });
 }
 const save = () => { for (const k of ["name", "color", "hat"]) if (me[k]) store.set(k, me[k]); };
@@ -49,7 +51,7 @@ function booted(ms) {
 }
 let lastPhase = "";
 function got(d) {
-  if (d.phase !== lastPhase) { lastPhase = d.phase; if ((d.phase === "choose" && d.mine) || d.phase === "coach") hostOpen = false; } // the host has their own choice to make: get the panel out of the way
+  if (d.phase !== lastPhase) { lastPhase = d.phase; if ((d.phase === "choose" && d.mine) || stageOf(d.phase) === "coach") hostOpen = false; } // the host has their own choice to make: get the panel out of the way
   S = d; me = { ...me, color: d.me.color, hat: d.me.hat, name: ready || d.phase !== "lobby" ? d.me.name : me.name || (d.me.name === "Player" ? "" : d.me.name) };
   if (d.ms > 0) { const e = performance.now() + d.ms; if (Math.abs(e - endAt) > 1500) { endAt = e; total = d.ms; } } else endAt = 0;
   if (d.phase !== "play") doing = { a: null, label: "" };
@@ -68,11 +70,11 @@ function toast(t) { const e = document.body.appendChild(el("div", { className: "
 
 /** Redraw only when the screen really changes, so typing is never interrupted. */
 function draw() {
-  const key = JSON.stringify([S.phase, S.game, S.round, S.me.locked, S.phase === "lobby" || (!ready && !store.get("name")) ? [ready, S.taken, me.color, me.hat] : 0, S.phase === "choose" ? [S.me.vote, S.mine, S.chooser, S.options] : 0, S.phase === "coach" ? 0 : S.me.score, S.me.summary, S.host, hostOpen]); if (key === drawn) return; drawn = key;
+  const ph = stageOf(S.phase), key = JSON.stringify([ph, S.game, S.round, S.me.locked, S.phase === "lobby" || (!ready && !store.get("name")) ? [ready, S.taken, me.color, me.hat] : 0, S.phase === "choose" ? [S.me.vote, S.mine, S.chooser, S.options] : 0, ph === "coach" ? 0 : S.me.score, S.me.summary, S.host, hostOpen]); if (key === drawn) return; drawn = key;
   if (S.phase !== "lobby" || ready) stopPreview(); const bar = () => el("div", { className: "bar" }, el("i"));
   const naming = !ready && S.phase !== "lobby" && !store.get("name"); // new mid-party: make a toy first
-  const screens = { lobby: ready ? waiting : dress, choose: chooseScreen, coach: S.me.locked ? lockedScreen : coachScreen, demo: () => [S.game && roleCard(), card("Eyes on the big screen", "Here's how the next game works.")], play: playScreen, results: resultScreen, podium: resultScreen, wait: () => [card("You're in", "You'll join from the next game. Watch the big screen.")] };
-  app.replaceChildren(...[badge(), S.host && hostOpen ? panel : null, ...(["choose", "coach"].includes(S.phase) && !naming ? [bar()] : []), ...(naming ? dress() : (screens[S.phase] || screens.wait)())].filter(Boolean));
+  const screens = { lobby: ready ? waiting : dress, choose: chooseScreen, coach: S.me.locked ? lockedScreen : coachScreen, play: playScreen, results: resultScreen, podium: resultScreen, wait: () => [card("You're in", "You'll join from the next game. Watch the big screen.")] };
+  app.replaceChildren(...[badge(), S.host && hostOpen ? panel : null, ...(["choose", "coach"].includes(S.phase) && !naming ? [bar()] : []), ...(naming ? dress() : (screens[ph] || screens.wait)())].filter(Boolean));
 }
 const man = () => sideOf(GAMES[S.game].manifest, S.me.team), roleCard = () => { const m = man(); return m.role && el("section", { className: "card role", style: { "--r": m.color } }, el("h2", {}, m.role), el("p", {}, m.job)); };
 const card = (h, ...k) => el("section", { className: "card" }, el("h2", {}, h), ...k.map((x) => (typeof x === "string" ? el("p", {}, x) : x)));

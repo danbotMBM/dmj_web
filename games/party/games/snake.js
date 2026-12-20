@@ -1,11 +1,11 @@
-// Bead Snakes: eat, grow, and don't crash. Simultaneous moves on a grid whose edge folds in.
+// Bead Snakes: eat, grow, and don't crash. Simultaneous moves on a fixed grid. Crash and you're out for the game.
 import { DT, clamp, ramp } from "../engine/core.js";
 import { Sim, actor } from "../engine/arena.js";
 
 export const manifest = {
   id: "snake", name: "Bead Snakes", teams: false, min: 2, max: 10,
   goal: "Be the longest snake when time runs out.",
-  rules: ["Eat beads to grow.", "Hit a wall or a body and you fall apart. You start again small.", "Two heads meet: the longer snake lives.", "The edge folds in. Gold beads land in the middle near the end."],
+  rules: ["Eat beads to grow.", "Hit a wall or a body and you're out.", "Two heads meet: the longer snake lives.", "Gold beads land in the middle near the end.", "Last snake moving wins. At the bell, the longest one does."],
   classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", start: 5 }],
   dials: {
     greed: { desc: "goes for beads even in tight or crowded spots", up: ["greed", "eat", "hungry", "food", "beads", "grow"], down: ["ignore food", "not hungry", "stay small"] },
@@ -50,11 +50,11 @@ class Snakes extends Sim {
   step() {
     if (this.over) return; this.t += DT; this.tick++; if (this.closing()) return;
     if (!this.demo) {
-      const was = this.left; this.left -= DT; const f = this.foldIn(); this.warn = f < 3; if (this.warn && !this.told) { this.told = true; this.emit("warn", { text: "The edge is folding in" }); }
-      if (f <= 0) { this.margin++; this.told = this.warn = false; this.emit("fold", {}); this.food = this.food.filter((q) => this.inside(q.x, q.y)); for (const p of this.all) if (p.alive) { if (!this.inside(p.body[0].x, p.body[0].y)) this.crash(p, null); else { const k = p.body.findIndex((c) => !this.inside(c.x, c.y)); if (k > 0) p.body.length = k; } } }
+      const was = this.left; this.left -= DT;
       for (const at of [26, 18, 10]) if (was > at && this.left <= at) { const x = Math.floor(this.W / 2) + this.rng.int(3) - 1, y = Math.floor(this.H / 2) + this.rng.int(3) - 1; this.food = this.food.filter((q) => q.x !== x || q.y !== y); this.sow(x, y, 4); this.emit("gold", { x, y, text: "Gold bead! Worth four" }); }
+      const live = this.all.filter((p) => p.alive && !p.cpu);
+      if (live.length <= 1 && this.all.length > 1) { const w = this.all.find((p) => p.id === this.ranking()[0]); return this.finish(3, live.length ? `${w.name} is the last snake moving` : `${w.name} lasted longest`, { id: w.id }); }
       if (this.left <= 0) { const w = this.all.find((p) => p.id === this.ranking()[0]); return this.finish(3, `${w.name} is the longest snake`, { id: w.id }); }
-      for (const p of this.all) if (!p.alive && (p.back -= DT) <= 0 && this.left > 8) this.hatch(p);
     }
     if (this.tick % PACE) return; const go = this.rota().filter((p) => p.alive); this.fill(); for (const p of go) this.think(p); this.advance(go); const dash = go.filter((p) => p.alive && p.dash && this.len(p) > 3); for (const p of dash) { p.dash = false; p.dashCd = 2.2; if (p.grow > 0) p.grow--; else p.body.pop(); this.emit("dash", { id: p.id }); } if (dash.length) { this.fill(); for (const p of dash) this.think(p, true); this.advance(dash, true); }
     while (!this.demo && this.food.filter((f) => f.v === 1).length < this.want()) { const k = this.food.length; this.sow(); if (this.food.length === k) break; }
@@ -66,7 +66,7 @@ class Snakes extends Sim {
     for (const h of heads) if (!dead.some(([p]) => p === h.p)) { h.p.body.unshift({ x: h.x, y: h.y }); h.p.x = h.x; h.p.y = h.y; const r = h.p.c.id === "magnet" ? 1 : 0; this.food = this.food.filter((f) => { if (Math.abs(f.x - h.x) + Math.abs(f.y - h.y) > r) return true; h.p.grow += f.v; this.emit("eat", { id: h.p.id, x: f.x, y: f.y, v: f.v }); return false; }); h.p.best = Math.max(h.p.best, this.len(h.p)); }
     for (const [p, by] of dead) this.crash(p, by);
   }
-  crash(p, by) { if (!p.alive) return; const cells = p.body; p.alive = false; p.back = 2.5; p.grow = 0; p.dead = cells; if (by && by !== p) by.kills++; this.emit("crash", { id: p.id, x: p.x, y: p.y, cells, text: by && by !== p ? `${p.name} crashes into ${by.name}` : by ? `${p.name} bites its own tail` : `${p.name} hits the wall` }); p.body = []; cells.forEach((c, k) => { if (k % 2 === 0 && this.inside(c.x, c.y)) this.sow(c.x, c.y); }); }
+  crash(p, by) { if (!p.alive) return; const cells = p.body; p.alive = false; p.diedAt = this.t; p.out = !this.demo; p.grow = 0; p.dead = cells; if (by && by !== p) by.kills++; this.emit("crash", { id: p.id, x: p.x, y: p.y, cells, text: by && by !== p ? `${p.name} crashes into ${by.name}` : by ? `${p.name} bites its own tail` : `${p.name} hits the wall` }); p.body = []; cells.forEach((c, k) => { if (k % 2 === 0 && this.inside(c.x, c.y)) this.sow(c.x, c.y); }); }
   /** Distances from a square, counting bodies that will have moved by the time we get there. */
   flood(x, y, cap = 400) { const { W, H } = this, D = new Int16Array(W * H).fill(-1), q = [y * W + x], m = this.margin + (this.warn ? 1 : 0); D[q[0]] = 1; let k = 0; for (; k < q.length && k < cap; k++) { const c = q[k], cx = c % W, cy = (c / W) | 0; for (let d = 0; d < 4; d++) { const nx = cx + DX[d], ny = cy + DY[d], i = ny * W + nx; if (!this.inside(nx, ny, m) || D[i] >= 0 || this.occ[i] > D[c]) continue; D[i] = D[c] + 1; q.push(i); } } return { D, area: k }; }
   think(p, second) {
@@ -89,9 +89,10 @@ class Snakes extends Sim {
     }
     p.turned = pick.turn !== 0; p.dir = pick.dir; if (!second && p.c.id === "viper") { p.dashCd -= DT * PACE; const want = act === "cut_off" ? td < 6 : act === "gold" ? !!gold : act === "eat" && snack && snack.v > 1; p.dash = p.force === undefined && want && p.dashCd <= 0 && me > 5 && pick.area > me + 8 && !pick.turn; }
   }
-  ranking() { return [...this.players].sort((a, b) => this.len(b) - this.len(a) || b.best - a.best || b.kills - a.kills || a.phase - b.phase).map((p) => p.id); }
-  tied(a, b) { return this.len(a) === this.len(b) && a.best === b.best && a.kills === b.kills; }
-  status(p) { return { out: !p.alive, value: `${this.len(p)}`, unit: "beads", intent: p.alive ? this.label(p, ["cut_off"]) : "in pieces" }; }
+  /** Still moving beats out. Among the moving, longer is better; among the out, whoever lasted longer, then whoever grew longest. */
+  ranking() { return [...this.players].sort((a, b) => b.alive - a.alive || (a.alive ? this.len(b) - this.len(a) : (b.diedAt ?? 0) - (a.diedAt ?? 0)) || b.best - a.best || b.kills - a.kills || a.phase - b.phase).map((p) => p.id); }
+  tied(a, b) { return a.alive === b.alive && (a.alive ? this.len(a) === this.len(b) : a.diedAt === b.diedAt) && a.best === b.best && a.kills === b.kills; }
+  status(p) { return { out: !p.alive, value: `${this.len(p)}`, unit: "beads", intent: p.alive ? this.label(p, ["cut_off"]) : "out" }; }
   clock() { return Math.max(0, this.left); }
   clockLabel() { return "Time left"; }
 }
@@ -101,5 +102,5 @@ export const demo = [
   { caption: "Eat beads to grow", secs: 3.4, map: D, players: [actor(0, "magnet", "eat")], prep: (s) => { lay(s, s.all[0], 4, 4, 0, 4); for (const [x, y] of [[7, 4], [9, 6], [12, 6], [13, 3]]) s.sow(x, y); } },
   { caption: "Crash into a body and you fall apart", secs: 3.6, map: D, players: [actor(0, "viper", "idle"), actor(1, "python", "idle")], prep: (s) => { lay(s, s.all[0], 3, 5, 0, 4); lay(s, s.all[1], 9, 1, 1, 7); s.think = (p) => { if (p === s.all[1] && p.body[0].y >= 7) p.dir = 0; }; } },
   { caption: "Cut across in front of someone", secs: 3.4, map: D, players: [actor(2, "ghost", "idle"), actor(1, "viper", "idle")], prep: (s) => { lay(s, s.all[0], 5, 4, 0, 6); lay(s, s.all[1], 5, 6, 0, 8); s.think = (p) => { if (p === s.all[1]) { if (p.body[0].x === 9 && p.dir === 0) p.dir = 3; else if (p.body[0].y === 2 && p.dir === 3) p.dir = 0; } }; s.all[0].ghost = false; s.all[1].body = Array.from({ length: 8 }, (_, k) => ({ x: 8 - k, y: 6 })); s.all[1].prev = s.all[1].body.map((c) => ({ ...c })); } },
-  { caption: "The edge folds in, and gold beads are worth four", secs: 3.8, map: D, players: [actor(3, "magnet", "gold")], prep: (s) => { lay(s, s.all[0], 3, 5, 0, 5); }, during: (s) => { if (!s.did && s.t > 0.5) { s.did = 1; s.sow(9, 4, 4); s.emit("gold", { x: 9, y: 4 }); s.warn = true; s.emit("warn", {}); } if (s.did === 1 && s.t > 2) { s.did = 2; s.warn = false; s.margin = 1; s.emit("fold", {}); } } },
+  { caption: "Gold beads land near the end. They're worth four", secs: 3.8, map: D, players: [actor(3, "magnet", "gold")], prep: (s) => { lay(s, s.all[0], 3, 5, 0, 5); }, during: (s) => { if (!s.did && s.t > 0.5) { s.did = 1; s.sow(9, 4, 4); s.emit("gold", { x: 9, y: 4 }); } } },
 ];
