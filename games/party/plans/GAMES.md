@@ -18,7 +18,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** ricochets nobody aimed, one-armor duels in the last circle.
 - **Notes:** the original's charm is distinct tank personalities and few shells in play (5 for the player). Shells out are capped at 3 for readability with 10 tanks. Separate from the Tank Tactics 1v1 engine, which is tuned for a different game. Reuses its ideas: 200 ms perception delay, aim error, traced bank shots.
 
-## 2. Pocket Smash (platform fighter)
+## 2. Pocket Smash (platform fighter) — BUILT
 **Goal:** knock the others off the stage. 3 lives each.
 - Side view, one main platform and 2-4 floating ones. Light hit, charged hit, jump, double jump, shield, recover.
 - **Finish:** at 60 s floating platforms drop away; at 80 s everyone's damage climbs by itself; hard end at 120 s by lives, then lowest damage.
@@ -40,7 +40,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** teetering on the edge, double knock-outs.
 - **Notes:** Mario Party's version uses a 60 s limit and its own tips warn that constant pushing sends you over too, so a missed ram must be punishable. Flanking = get between the target and the center, then push outward.
 
-## 4. Capture the Flag (teams)
+## 4. Capture the Flag (teams) — BUILT
 **Goal:** bring their flag to your base more often than they bring yours.
 - Peg people on a felt field with cardboard walls. Tags in enemy territory send you home. Carriers are slower.
 - **Finish:** 120 s. In the last 30 s captures count double and returns take longer. Tie: walls fold down, next capture wins.
@@ -106,7 +106,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** who sells first.
 - **Notes:** price change = noise + trend-following demand + pull toward a hidden fair value. That is the standard fundamentalist / chartist / noise model, where bubbles and crashes come out of the crowd rather than a script. Players are literally the crowd. Block-tower bars for prices, big and few.
 
-## 10. Demolition Derby
+## 10. Demolition Derby — BUILT
 **Goal:** last car running. Hit sides and roofs; noses are armored.
 - Pull-back toy cars in a tire ring with ramps.
 - **Finish:** the ring of tires tightens from 40 s. A car that hasn't hit anyone for 12 s starts leaking health.
@@ -117,7 +117,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** airborne cars.
 - **Notes:** damage = closing speed along the contact line x zone multiplier (front 0.3, rear 1, side 1.8, roof 2.5), attacker's own zone protects it. Comes from *Destruction Derby*, which used speed and angle. No source covered anti-camping; the leak is our answer. Doors, hoods and wheels pop off as health drops.
 
-## 11. Tiny Kitchen (Overcooked, teams)
+## 11. Tiny Kitchen (Overcooked, teams) — BUILT
 **Goal:** serve more orders than the other kitchen.
 - Two mirrored dollhouse kitchens. Fetch, chop, cook, plate, serve.
 - **Finish:** 120 s. Orders are worth double in the last 30 s. Tie: first plate out wins.
