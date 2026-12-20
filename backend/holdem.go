@@ -26,7 +26,7 @@ import (
 
 const (
 	holdemWordsFile = "holdem_words.txt"
-	maxSeats        = 6
+	maxSeats        = 10
 	holeTiles       = 4 // private tiles per player
 	streetTiles     = 2 // shared tiles per reveal
 	communityTiles  = 3 * streetTiles
@@ -71,11 +71,11 @@ type letterSpec struct {
 
 var letterSpecs = []letterSpec{
 	{"A", 2, 9}, {"B", 4, 2}, {"C", 4, 2}, {"D", 3, 4}, {"E", 2, 12},
-	{"F", 5, 2}, {"G", 3, 3}, {"H", 5, 2}, {"I", 2, 9}, {"J", 8, 1},
+	{"F", 5, 2}, {"G", 3, 3}, {"H", 5, 2}, {"I", 2, 9}, {"J", 7, 1},
 	{"K", 6, 2}, {"L", 2, 4}, {"M", 4, 2}, {"N", 2, 6}, {"O", 2, 8},
-	{"P", 3, 2}, {"Q", 10, 1}, {"R", 2, 6}, {"S", 2, 4}, {"T", 2, 6},
-	{"U", 2, 4}, {"V", 5, 2}, {"W", 5, 2}, {"X", 8, 1}, {"Y", 5, 2},
-	{"Z", 10, 1},
+	{"P", 3, 2}, {"Q", 9, 1}, {"R", 2, 6}, {"S", 2, 4}, {"T", 2, 6},
+	{"U", 2, 4}, {"V", 5, 2}, {"W", 5, 2}, {"X", 7, 1}, {"Y", 5, 2},
+	{"Z", 9, 1},
 }
 
 func newBag() []Tile {

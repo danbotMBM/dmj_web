@@ -38,6 +38,7 @@ let last = performance.now();
 function frame(now) {
     const dt = Math.min(.033, (now - last) / 1000) / 2;
     last = now;
+    if (strip.scrollLeft !== slid) scrolled(); // scroll events can trail a smooth scroll
     for (const p of pieces) {
         if (!p.awake || (now < p.until && !still)) continue;
         if (still) Object.assign(p, { x: p.tx, y: p.ty, s: p.ts, r: p.tr, vx: 0, vy: 0 });
@@ -67,7 +68,7 @@ function frame(now) {
 
 /* ---------- sound ---------- */
 let audio, muted = store.get("dmj-holdem-muted") === "1", lastKnock = 0;
-addEventListener("pointerdown", () => {
+for (const type of ["pointerdown", "touchend"]) addEventListener(type, () => {
     try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* no audio */ }
 }, { capture: true });
 function blip(freq, dur, gain, type = "sine") {
@@ -93,6 +94,7 @@ let st = null;                  // latest server state
 const people = new Map();       // player key -> { chips, bet, hole }
 let pot = [], comm = [];
 let pile = [], rack = [], sheet = []; // yours: chips pushed but not yet bet, tiles in your word, words found
+const called = new Set();       // chips in your pile that only match the bet, so they stay put
 let handSeq = null, hidCheck = null;
 let words = new Set();
 const points = {};
@@ -143,6 +145,8 @@ function tradeUp(heap) {
     }
 }
 
+function unpile() { mine().chips.push(...pile); pile = []; called.clear(); }
+
 // Move chips until every pile matches the server: stack to bet, bet to pot, pot
 // to winner. Only money that appears or leaves the table touches the bank.
 function syncChips() {
@@ -151,12 +155,12 @@ function syncChips() {
         const p = people.get(s.key), pushed = s.isYou ? pile : [];
         const paid = sum(p.chips) + sum(pushed) - s.chips;
         if (paid > 0) {
-            if (s.isYou && sum(pile) !== paid) { p.chips.push(...pile); pile = []; }
+            if (s.isYou && sum(pile) !== paid) unpile();
             const out = s.isYou && pile.length ? pile : take(p.chips, paid);
-            if (s.isYou) pile = [];
+            if (s.isYou) { pile = []; called.clear(); }
             if (["WAITING", "READY"].includes(st.phase)) toBank(out); else p.bet.push(...out);
         } else if (paid < 0) gains.push([p, -paid]);
-        if (s.isYou && !st.yourTurn) { p.chips.push(...pile); pile = []; }
+        if (s.isYou && !st.yourTurn) unpile();
     }
     for (const s of st.seats) {
         const p = people.get(s.key), extra = sum(p.bet) - s.bet;
@@ -172,6 +176,10 @@ function syncChips() {
     if (off > 0) toBank(take(pot, off));
     if (off < 0) pot.push(...fresh(-off));
     tradeUp(pot);
+    if (st.yourTurn) { // put in the call for them, so every tap on a stack is a raise
+        const chips = mine().chips;
+        for (const c of take(chips, Math.min(st.toCall, sum(chips) + sum(pile)) - sum(pile))) { pile.push(c); called.add(c); }
+    }
 }
 
 /* ---------- tiles ---------- */
@@ -223,37 +231,78 @@ function sync(next) {
     if ((myTurn() && !wasTurn) || (lastCall() && !wasLast)) { blip(660, .25, .1); navigator.vibrate?.([60, 50, 60]); }
     pushWord();
     place();
+    follow();
     stage.classList.add("live");
+}
+
+/* ---------- the row of players, which scrolls when there are too many to fit ---------- */
+const strip = $("#strip");
+let slid = 0, swiped = -1e9, shownTurn = "";
+function scrolled() {
+    const d = strip.scrollLeft - slid;
+    slid = strip.scrollLeft;
+    $("#seats").style.transform = `translateX(${-slid}px)`;
+    if (d) for (const s of others()) {
+        const p = people.get(s.key);
+        for (const c of p ? [...p.chips, ...p.bet, ...p.hole] : []) { c.x -= d; c.tx -= d; c.awake = true; }
+    }
+    paintMore();
+}
+strip.addEventListener("scroll", scrolled);
+for (const t of ["pointerdown", "wheel", "touchmove"]) strip.addEventListener(t, () => { swiped = performance.now(); }, { passive: true });
+function paintMore() {
+    const seen = around(), half = L.sw / 2, off = side => seen.filter((s, i) => s && (side < 0 ? L.seats[i].x - slid < half * .4 : L.seats[i].x - slid > W - half * .4)).length;
+    for (const [id, side] of [["#moreleft", -1], ["#moreright", 1]]) { const n = off(side); $(id).hidden = !n; if (n) $(id).textContent = `${n} more`; }
+}
+for (const [id, side] of [["#moreleft", -1], ["#moreright", 1]]) $(id).onclick = () => { swiped = performance.now(); strip.scrollBy({ left: side * W * .7, behavior: still ? "auto" : "smooth" }); };
+// Bring whoever is betting, or won, into view unless you are looking around.
+function follow() {
+    const star = st.phase === "SHOWDOWN" ? st.result?.entries.find(e => e.won)?.key : st.seats.find(s => s.isTurn)?.key;
+    const key = star && `${st.handSeq} ${st.phase} ${star}`;
+    if (!key || key === shownTurn || performance.now() - swiped < 4000) return;
+    shownTurn = key;
+    const i = around().findIndex(s => s?.key === star);
+    if (i < 0 || L.span <= W + 1) return;
+    const x = L.seats[i].x - slid;
+    if (x < L.sw || x > W - L.sw) strip.scrollTo({ left: L.seats[i].x - W / 2, behavior: still ? "auto" : "smooth" });
 }
 
 /* ---------- layout ---------- */
 let W = 1, H = 1, ph = false;
 let L = { seats: [], bag: { x: 0, y: 0 }, bank: { x: 0, y: 0 } };
-const seatCount = () => mySeat() || !st?.seats?.length ? 5 : 6; // watching from the queue shows all six
+const others = () => st?.seats?.filter(s => !s.isYou) || [];
+// Five places, or more at a bigger table, with a spare to fill between hands.
+const seatCount = () => Math.max(5, others().length + (mySeat() && between() && st.seats.length < st.maxSeats ? 1 : 0));
 function layout() {
     W = stage.clientWidth; H = stage.clientHeight; ph = W < 820;
     const pt = (x, y) => ({ x: x * W, y: y * H }), n = seatCount();
     if (ph) {
         const tile = Math.min(58, (W - 44) / 6 - 4), hand = Math.min(56, H * .084, (W * .53 - 12) / 4 - 5);
-        L = { tile, gap: tile + 4, split: 7, hand, handGap: hand + 5, chip: 46, step: 4.5, mini: 14, pchip: 24, sw: Math.min(96, (W - 12) / n - 3),
-            comm: pt(.5, .33), pot: pt(.36, .448), bet: pt(.66, .448), bag: pt(.91, .452), bank: pt(.1, .452),
+        L = { tile, gap: tile + 4, split: 7, hand, handGap: hand + 5, chip: 46, step: 4.5, mini: 14, pchip: 24, sw: Math.min(96, (W - 12) / (n > 5 ? 4.6 : n) - 3),
+            comm: pt(.5, .33), pot: pt(.31, .448), bet: pt(.53, .448), add: pt(.74, .448), heap: W * .2, bag: pt(.91, .452), bank: pt(.1, .452),
             rack: { ...pt(.5, .585), w: W - 14 }, handAt: { x: 10 + (hand * 4 + 15) / 2, y: H * .71 }, sheet: { x: W * .56, y: H * .638, w: W * .42, h: H * .148 },
             stacks: [.11, .27, .43].map(x => pt(x, .9)), mine: pt(.27, .955),
             go: { x: W * .555, y: H * .8, w: W * .42, h: H * .092 }, fold: { x: W * .555, y: H * .91, w: W * .42, h: H * .07 } };
-        const cw = (W - 12) / n, y = H * .022;
+        const cw = (W - 12) / (n > 5 ? 4.6 : n), y = H * .022;
         L.seats = Array.from({ length: n }, (_, i) => { const x = 6 + cw * (i + .5); return { x, y, tiles: { x, y: y + 75 }, chips: { x, y: y + 103 }, bet: { x, y: y + 121 } }; });
+        L.span = 12 + cw * n;
     } else {
         const tile = Math.min(64, H * .088), hand = tile * 1.05;
         L = { tile, gap: tile + 7, split: 14, hand, handGap: hand + 10, chip: 52, step: 6, mini: 18, pchip: 28, sw: 118,
-            comm: pt(.5, .375), pot: pt(.44, .58), bet: pt(.57, .58), bag: pt(.75, .56), bank: pt(.27, .56),
+            comm: pt(.5, .375), pot: pt(.4, .58), bet: pt(.53, .58), add: pt(.65, .58), heap: W * .11, bag: pt(.75, .56), bank: pt(.27, .56),
             rack: { ...pt(.5, .735), w: Math.min(W * .46, 720) }, handAt: pt(.5, .9), sheet: { x: W * .05, y: H * .64, w: W * .18, h: H * .33 },
             stacks: [.81, .87, .93].map(x => pt(x, .775)), mine: { x: W * .87, y: H * .775 + 30 },
             go: { x: W * .76, y: H * .89, w: W * .125, h: 54 }, fold: { x: W * .895, y: H * .89, w: W * .07, h: 54 } };
+        const gap = Math.max(190, W * .76 / (n - 1)), side = Math.max(90, W * .12 - Math.max(0, gap * (n - 1) - W * .76) / 2);
+        L.span = side + gap * (n - 1) + Math.max(120, W * .12 - Math.max(0, gap * (n - 1) - W * .76) / 2);
         L.seats = Array.from({ length: n }, (_, i) => {
-            const a = pt(.12 + .76 * i / (n - 1), .035);
+            const a = { x: side + gap * i, y: H * .035 };
             return { ...a, tiles: { x: a.x - 42, y: a.y + 86 }, chips: { x: a.x + 38, y: a.y + 92 }, bet: { x: a.x + 88, y: a.y + 40 } };
         });
     }
+    strip.style.height = L.seats[0].y + (ph ? 134 : 116) + "px";
+    $("#span").style.width = (L.span > W + 1 ? L.span : W) + "px";
+    for (const b of document.querySelectorAll(".more")) b.style.top = L.seats[0].y + (ph ? 80 : 66) + "px";
     stage.classList.toggle("flat", H < 430);
     stage.style.setProperty("--sw", L.sw + "px");
     dress();
@@ -275,30 +324,37 @@ function dress() { // the room, redrawn only when the window changes
         <div class="bag" style="${css({ left: L.bag.x, top: L.bag.y })}"></div><div class="bank" style="${css({ left: L.bank.x, top: L.bank.y })}"></div>`;
     const put = (sel, r) => Object.assign($(sel).style, { left: r.x + "px", top: r.y + "px", ...(r.w && { width: r.w + "px" }), ...(r.h && { height: r.h + "px" }) });
     put("#go", L.go); put("#fold", L.fold); put("#sheet", L.sheet); put("#mine", L.mine);
-    put("#potl", { x: L.pot.x, y: L.pot.y + L.pchip * .7 }); put("#betl", { x: L.bet.x, y: L.bet.y + L.pchip * .7 });
+    put("#potl", { x: L.pot.x, y: L.pot.y + L.pchip * .7 }); put("#betl", { x: L.bet.x, y: L.bet.y + L.pchip * .7 }); put("#addl", { x: L.add.x, y: L.add.y + L.pchip * .7 });
     put("#wordl", { x: L.rack.x, y: L.rack.y - L.tile / 2 - 20 }); put("#clear", { x: L.rack.x + L.rack.w / 2 - 58, y: L.rack.y - L.tile / 2 - 35 });
     const bw = ph ? W - 10 : W * .9;
     put("#board", { x: (W - bw) / 2, y: 4, w: bw, h: L.seats[0].y + (ph ? 134 : 116) });
-    $("#check").style.top = (ph ? 38 : 42) + "%";
+    // The result sits between the shared tiles and your own, covering neither.
+    const top = L.comm.y + L.tile / 2 + 12, bottom = L.handAt.y - L.hand / 2 - 12;
+    put("#check", { x: W / 2, y: (top + bottom) / 2 });
+    $("#check").style.maxHeight = bottom - top + "px";
+    fitCheck();
 }
 
 /* ---------- place(): where every piece belongs right now ---------- */
-function stack(chips, at, size, per = 8) {
+function stack(chips, at, size, per = 8, room = Infinity) {
     const cols = [];
     for (const v of [25, 5, 1]) { const a = chips.filter(c => c.v === v); for (let i = 0; i < a.length; i += per) cols.push(a.slice(i, i + per)); }
+    const gap = Math.min(size * 1.08, (room - size) / Math.max(1, cols.length - 1));
     cols.forEach((col, n) => col.forEach((c, i) =>
-        to(c, at.x + (n - (cols.length - 1) / 2) * size * 1.08 + c.jit, at.y - i * size * .13, size, 10 + i, c.jit * 22, (n * 3 + i) * 18)));
+        to(c, at.x + (n - (cols.length - 1) / 2) * gap + c.jit, at.y - i * size * .13, size, 10 + i, c.jit * 22, (n * 3 + i) * 18)));
 }
 // Opponents in seat order, starting on your left. null is an open seat.
 function around() {
-    const me = mySeat(), from = me ? me.seat + 1 : 0;
-    return L.seats.map((_, i) => st?.seats.find(s => s.seat === (from + i) % st.maxSeats) || null);
+    const me = mySeat(), from = me ? me.seat + 1 : 0, turn = s => (s.seat - from + st.maxSeats) % st.maxSeats;
+    const row = others().sort((a, b) => turn(a) - turn(b));
+    return L.seats.map((_, i) => row[i] || null);
 }
 function place() {
     if (!st) return paint();
     around().forEach((s, i) => {
         if (!s) return;
-        const p = people.get(s.key), at = L.seats[i];
+        const p = people.get(s.key), slide = a => ({ x: a.x - slid, y: a.y });
+        const at = { chips: slide(L.seats[i].chips), bet: slide(L.seats[i].bet), tiles: slide(L.seats[i].tiles) };
         stack(p.chips, at.chips, L.mini, 15); // tradeUp() keeps this to three columns
         stack(p.bet, at.bet, L.mini + 2);
         p.hole.forEach((t, n) => to(t, at.tiles.x + (n - 1.5) * (L.mini + 2), at.tiles.y, L.mini + (ph ? 1 : 0), 5, t.jit * 4, n * 90));
@@ -308,14 +364,15 @@ function place() {
         const row = Math.floor(i / 12);
         to(c, L.stacks[n].x + c.jit + row * 7, L.stacks[n].y - (i % 12) * L.step, L.chip, 20 + i, c.jit * 14, i * 14);
     }));
-    stack([...me.bet, ...pile], L.bet, L.pchip + 4);
-    stack(pot, L.pot, L.pchip, 10);
+    stack(me.bet, L.bet, L.pchip, 10, L.heap);
+    stack(pile, L.add, L.pchip + 2, 8, L.heap);
+    stack(pot, L.pot, L.pchip, 10, L.heap);
     comm.forEach((t, i) => rack.includes(t) || t.drag || to(t, commX(i), L.comm.y, L.tile, 8, t.jit * 1.5, t.order * 130));
     me.hole.forEach((t, i) => rack.includes(t) || t.drag || to(t, handX(i), L.handAt.y, L.hand, 8, t.jit * 2, t.order * 130));
     const gap = Math.min(L.tile + 3, (L.rack.w - 12) / Math.max(1, rack.length));
     rack.forEach((t, i) => t.drag || to(t, L.rack.x + (i - (rack.length - 1) / 2) * gap, L.rack.y, Math.min(L.tile, gap - 2), 12));
     for (const t of [...comm, ...me.hole]) { t.order = 0; t.el.classList.toggle("hot", spell); } // only the deal is staggered
-    for (const c of [...me.chips, ...pile]) c.el.classList.toggle("hot", turn);
+    for (const c of [...me.chips, ...pile]) c.el.classList.toggle("hot", turn && !called.has(c));
     for (const c of [...me.bet, ...pot]) c.el.classList.remove("hot");
     paint();
 }
@@ -341,7 +398,7 @@ function goLabel() { // [label, enabled]
         if (put <= st.toCall) return [st.toCall <= 0 ? "Check" : rest + put <= st.toCall ? "Call all in" : `Call ${st.toCall}`, true];
         if (!rest) return [`All in, ${total}`, true];
         const short = st.currentBet + st.minRaise - total;
-        return short > 0 ? [`Add ${short} to raise`, false] : [st.currentBet ? `Raise to ${total}` : `Bet ${total}`, true];
+        return short > 0 ? [`${short} more to raise`, false] : [st.currentBet ? `Raise to ${total}` : `Bet ${total}`, true];
     }
     if (lastCall()) return ["Finish word", !sending];
     if (st.phase === "WAITING" || st.phase === "READY") {
@@ -357,9 +414,10 @@ function goLabel() { // [label, enabled]
 function paint() {
     const me = mySeat(), turn = myTurn(), final = lastCall();
     html("#seats", st ? around().map(ticket).join("") : "");
+    paintMore();
     $("#potl").textContent = pot.length ? `Pot ${sum(pot)}` : "";
-    const bet = (me?.bet || 0) + sum(pile);
-    $("#betl").textContent = bet ? `In for ${bet}` : "";
+    $("#betl").textContent = turn || me?.bet ? `In for ${me.bet}` : "";
+    $("#addl").textContent = turn || pile.length ? `Add ${sum(pile)}` : "";
     $("#mine").textContent = me ? `${sum(mine().chips)} chips` : "";
     const [label, enabled] = goLabel();
     $("#go").textContent = label; $("#go").disabled = !enabled; $("#fold").disabled = !turn;
@@ -367,7 +425,7 @@ function paint() {
     if (turn || final) { // otherwise keep the old words while the sign lifts away
         const raiser = st.seats.find(s => !s.isYou && s.bet === st.currentBet && /^(Bets|Raises|All in)/.test(s.action));
         $(".words strong").textContent = final ? "Last word" : "Your bet";
-        $(".words span").textContent = final ? "Best word on your sheet counts" : st.toCall > 0 ? `${raiser ? `${shortName(raiser)} is in for ${raiser.bet}, ` : ""}${st.toCall} to call` : "Nothing to call";
+        $(".words span").textContent = final ? "Best word on your sheet counts" : st.toCall > 0 ? `${raiser ? `${shortName(raiser)} is in for ${raiser.bet}, ` : ""}${st.toCall} to call` : "Check, or tap chips to bet";
     }
     const w = rackWord();
     $("#wordl").textContent = w ? (words.has(w) ? `${w}, ${score(w)} points` : w.length > 1 ? "Not a word yet" : "") : canSpell() && comm.length ? "Tap tiles to spell" : "";
@@ -383,6 +441,17 @@ function paintCheck() {
     const rows = [...r.entries].sort((a, b) => a.folded - b.folded || b.score - a.score);
     html("#check", `<h2>${winners.map(e => `${esc(who(e))} ${e.key === me ? "win" : "wins"} ${e.amount}`).join(", ")}</h2>` + rows.map(e =>
         `<div class="${e.won ? "win" : e.folded ? "f" : ""}"><span>${esc(who(e))}</span><span>${e.folded ? (e.word ? `${e.word}, folded` : "folded") : alone ? "everyone else folded" : e.word || "no word"}</span><span>${e.word ? e.score : ""}</span></div>`).join(""));
+    fitCheck();
+}
+let fitted = "";
+function fitCheck() { // tighten the lines until every player fits
+    const el = $("#check"), key = `${W}x${H}${shown.get("#check")}`;
+    if (el.hidden || key === fitted) return;
+    fitted = key;
+    for (const many of [false, true]) {
+        el.classList.toggle("many", many);
+        for (let line = 30; line >= (many ? 14 : 20); line--) { el.style.setProperty("--line", line + "px"); if (el.scrollHeight <= el.clientHeight) return; }
+    }
 }
 
 /* ---------- spelling ---------- */
@@ -442,13 +511,30 @@ function letGo(e) {
     rearranged();
 }
 addEventListener("pointerup", letGo);
-// iPhones can still zoom on a double tap despite touch-action. Controls are left
-// alone, since cancelling the touch would also cancel their click.
-let lastTouchEnd = -1e9;
-document.addEventListener("touchend", e => {
-    if (e.cancelable && e.timeStamp - lastTouchEnd < 350 && !e.target.closest("button, a, input, textarea, select, label")) e.preventDefault();
-    lastTouchEnd = e.timeStamp;
+// Safari can zoom on a double tap despite touch-action, so the browser never gets
+// to see a tap here: we cancel the touch and press the button ourselves. Text
+// boxes, links and the scrolling word list keep their normal handling.
+const touches = new Map();
+document.addEventListener("touchstart", e => {
+    for (const t of e.changedTouches) {
+        const tap = t.target.closest("button, #check");
+        tap?.classList.add("press");
+        touches.set(t.identifier, { x: t.clientX, y: t.clientY, tap });
+    }
+    if (e.cancelable && e.target.closest("#stage") && !e.target.closest("#sheet ol, #strip")) e.preventDefault();
 }, { passive: false });
+for (const type of ["touchend", "touchcancel"]) document.addEventListener(type, e => {
+    for (const t of e.changedTouches) {
+        const from = touches.get(t.identifier);
+        touches.delete(t.identifier);
+        from?.tap?.classList.remove("press");
+        if (!from || !e.cancelable || type === "touchcancel" || Math.hypot(t.clientX - from.x, t.clientY - from.y) > 12) continue;
+        if (t.target.closest("a, input, textarea, select, label")) continue;
+        e.preventDefault();
+        from.tap?.click();
+    }
+}, { passive: false });
+document.addEventListener("dblclick", e => { if (!e.target.closest("input, textarea")) e.preventDefault(); });
 addEventListener("pointercancel", letGo);
 addEventListener("keydown", e => {
     if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
@@ -465,7 +551,7 @@ $("#clear").onclick = () => { rack = []; rearranged(); };
 /* ---------- betting ---------- */
 let sending = false;
 function tapChip(c) {
-    if (!myTurn()) return;
+    if (!myTurn() || called.has(c)) return;
     const chips = mine().chips, i = pile.indexOf(c);
     if (i >= 0) { pile.splice(i, 1); chips.push(c); }
     else { const top = chips.filter(k => k.v === c.v).pop(); chips.splice(chips.indexOf(top), 1); pile.push(top); }
@@ -529,7 +615,13 @@ setInterval(() => {
     if (!left) { blip(2100, 1.2, .16); blip(3150, .9, .07); }
 }, 100);
 const board = $("#board");
-board.addEventListener("pointerdown", e => { board.setPointerCapture(e.pointerId); board.classList.add("peek"); });
+board.addEventListener("pointerdown", e => { board.setPointerCapture(e.pointerId); board.classList.add("peek"); board.lastX = e.clientX; });
+board.addEventListener("pointermove", e => { // keep holding and slide to see the rest of the row
+    if (!board.classList.contains("peek")) return;
+    swiped = performance.now();
+    strip.scrollLeft -= e.clientX - board.lastX;
+    board.lastX = e.clientX;
+});
 for (const t of ["pointerup", "pointercancel"]) board.addEventListener(t, () => board.classList.remove("peek"));
 
 /* ---------- server ---------- */

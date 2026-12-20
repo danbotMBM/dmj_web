@@ -87,7 +87,7 @@ func TestCPUHandCompletesAndConservesChips(t *testing.T) {
 // Equity is always a probability, and a CPU holding QUIT should beat one
 // holding an unplayable VVWC on a neutral board.
 func TestEquityWellFormedAndOrdered(t *testing.T) {
-	strong := []Tile{{"Q", 10, false}, {"U", 1, false}, {"I", 1, false}, {"T", 1, false}}
+	strong := []Tile{{"Q", 9, false}, {"U", 1, false}, {"I", 1, false}, {"T", 1, false}}
 	weak := []Tile{{"V", 4, false}, {"V", 4, false}, {"W", 4, false}, {"C", 3, false}}
 
 	tbl := &Table{Phase: phaseBetFlop, Acting: -1}
@@ -112,7 +112,7 @@ func TestEquityWellFormedAndOrdered(t *testing.T) {
 // table hides the difficulty tag.
 func TestCPUNamesDistinct(t *testing.T) {
 	for range 50 {
-		tbl := newTableWithCPUs(cpuLow, cpuMedium, cpuHigh, cpuLow, cpuMedium, cpuHigh)
+		tbl := newTableWithCPUs(cpuLow, cpuMedium, cpuHigh, cpuLow, cpuMedium, cpuHigh, cpuLow, cpuMedium, cpuHigh, cpuLow)
 		seen := map[string]bool{}
 		for _, p := range tbl.Players {
 			if name := baseName(p.Name); seen[name] {
