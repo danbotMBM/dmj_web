@@ -131,17 +131,18 @@ Status: **BUILT** = playable on this branch.
 ## 12. Castle Night (zombies vs castle, two teams) — NEXT
 The user's description: the castle team has bows and shoots at the approaching zombie team, who dodge arrows and find their way through the castle entrance. Defenders can also set off traps, for example with a lever.
 
-**Goal:** zombies get inside the castle; defenders stop them. Then the sides swap.
+**Goal:** zombies get inside the castle; defenders stop them. One round, no swapping sides (user's decision).
 - A felt field with cover leads to a cardboard and wooden-block castle. Defenders stand on the wall; zombies cross the field, then pick a way through the entrance (main gate, side door, broken wall).
-- **Two halves** of about 55 s with sides swapped, so the uneven roles are fair. A zombie that gets in scores and starts again from the far edge; a zombie that is shot also starts again after a short wait. More break-ins wins.
+- **Roles are told before coaching.** Teams are drawn first, and the phone opens with the role in large type ("You're a ZOMBIE: get inside" or "You're an ARCHER: keep them out"). Classes, example plans, the list of actions and the AI compiler's prompt are all for that role only. The big screen lists who is on which side. Needs a per-role manifest, which no built game has yet.
+- **One round** of about 90 s. A zombie that gets in scores and starts again from the far edge; one that is shot starts again after a short wait. Zombies win by reaching a break-in target scaled to the player count, archers by holding them under it. Tune the target in headless runs so each side wins about half the time at every player count.
 - **Traps on levers:** falling portcullis, rolling log, trapdoor, sticky glue. A defender has to leave their shooting spot and walk to the lever; each trap then resets slowly. Zombies can see which traps are ready.
-- **Finish:** fixed clock. Extra entrances break open as each half runs on, so defending gets harder.
-- **Scale:** 1v1 to 5v5. Odd numbers and small games are evened out with plain felt zombies (no player color) on the attacking side, the same number in both halves. Field width and the number of levers grow with players.
-- **Classes:** one pick covers both roles, and the phone shows both lines. To settle while building; starting point: Quick (runs fast / fast weak arrows), Tough (takes two arrows / slow heavy arrows), Sneaky (harder to spot / resets traps faster), Jumper (hops low walls / shoots over cover).
-- **Actions:** zombie: rush the gate, dodge, use cover, take the side way, follow the pack, bait a trap. Defender: shoot nearest, shoot leader, lead the target, pull a lever, guard the entrance, change spot. Plans can say different things for each half.
+- **Finish:** fixed clock. Extra entrances break open as the round runs on, so defending gets harder.
+- **Scale:** 1v1 to 5v5. Odd numbers and small games are evened out with plain felt zombies (no player color) on the attacking side. Field width and the number of levers grow with players.
+- **Classes, zombies:** Runner (fast, one arrow), Brute (slow, takes three), Sneak (harder to spot), Jumper (hops low walls). **Archers:** Longbow (slow, far, strong), Quickbow (fast, weak), Trapper (levers reset faster), Guard (can shove zombies at the entrance). Starting point, to settle while building.
+- **Actions:** zombie: rush the gate, dodge, use cover, take the side way, follow the pack, bait a trap. Defender: shoot nearest, shoot leader, lead the target, pull a lever, guard the entrance, change spot.
 - **Dials:** bravery, patience, teamwork, trap use, dodging.
-- **Demo:** arrows and dodges; a lever drops the gate; a zombie gets in; sides swap.
-- **Suspense:** the last 10 s of each half count double and the gate stays broken.
+- **Demo:** arrows and dodges; a lever drops the gate; a zombie gets in. Both roles are shown to everyone.
+- **Suspense:** the last 10 s count double and the gate stays broken.
 
 ## 13. Marble Run — NEXT
 **Goal:** first marble to the cup.
