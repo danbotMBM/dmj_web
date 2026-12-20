@@ -166,7 +166,7 @@ The user's description: the castle team has bows and shoots at the approaching z
 - **Suspense:** the stamina bar empties 20 m from the post.
 - **Notes:** Umamusume's published mechanics give the structure: front-runners and closers, stamina as a pool, and a final kick worked out from what is left. The AI does the same sum, and dials skew its optimism.
 
-## 15. Volcano Run
+## 15. Volcano Run — BUILT
 **Goal:** climb highest before the lava or the meteors get you.
 - Peg people run up a spiral cardboard volcano. Shadows mark meteor landings. Shoving allowed.
 - **Finish:** lava rises, always faster. The summit has one flag. 75-100 s.
