@@ -6,12 +6,7 @@ export const manifest = {
   id: "cars", name: "Demolition Derby", teams: false, min: 2, max: 10,
   goal: "Be the last car running.",
   rules: ["Ram the others. Faster hits hurt more.", "Sides are weak. The front is strong.", "Land on a roof from a ramp for the most damage.", "Hit nobody for 12 seconds and your engine leaks."],
-  classes: [
-    { id: "muscle", name: "Muscle", desc: "The fastest car. Thin sides.", speed: 7.5, acc: 7, turn: 2.6, mass: 1.05, hp: 104, power: 1.12, fly: 1 },
-    { id: "truck", name: "Truck", desc: "Heavy and tough. Turns slowly.", speed: 6.3, acc: 5.2, turn: 2.15, mass: 1.4, hp: 106, power: 1, fly: 0.9 },
-    { id: "buggy", name: "Buggy", desc: "Turns tightly and flies off ramps.", speed: 6.9, acc: 7.5, turn: 3.2, mass: 0.85, hp: 112, power: 1.12, fly: 1.35 },
-    { id: "hearse", name: "Hearse", desc: "Its back bumper is a weapon.", speed: 6.6, acc: 6.4, turn: 2.6, mass: 1.15, hp: 94, power: 0.94, fly: 1, back: true },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 6.8, acc: 6.5, turn: 2.6, mass: 1.1, hp: 104, power: 1.05, fly: 1.05 }],
   dials: {
     aggression: { desc: "keeps ramming, whatever shape it's in", up: ["aggress", "ram", "attack", "crash", "smash", "destroy", "brutal"], down: ["peaceful", "passive", "avoid", "gentle"] },
     caution: { desc: "keeps its sides covered and backs off when damaged", up: ["careful", "cautious", "safe", "surviv", "protect"], down: ["reckless", "yolo", "brave", "don't care"] },

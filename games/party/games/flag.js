@@ -6,12 +6,7 @@ export const manifest = {
   id: "flag", name: "Capture the Flag", teams: true, min: 2, max: 10,
   goal: "Carry the other team's flag home more often than they carry yours.",
   rules: ["Cross the line, grab their flag and run it back to your base.", "Get touched on their half and you're sent home.", "Carrying the flag slows you down.", "Captures count double in the last 30 seconds."],
-  classes: [
-    { id: "runner", name: "Runner", desc: "The fastest legs.", speed: 4.1, reach: 0.72, mass: 0.9 },
-    { id: "guard", name: "Guard", desc: "Tags from farther away and is ready again sooner.", speed: 3.4, reach: 0.95, mass: 1, cd: 1.9 },
-    { id: "trickster", name: "Trickster", desc: "Hides under a box now and then. Can't be tagged inside it.", speed: 3.82, reach: 0.77, mass: 0.95, cloak: true },
-    { id: "blocker", name: "Blocker", desc: "Big and heavy. Slows everyone who runs past it.", speed: 3.1, reach: 0.77, mass: 2, slow: true },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 3.6, reach: 0.8, mass: 1 }],
   dials: {
     aggression: { desc: "goes raiding instead of staying home", up: ["aggress", "attack", "raid", "offense", "steal", "rush"], down: ["stay home", "defens", "passive"] },
     teamwork: { desc: "covers teammates and fills the job nobody is doing", up: ["team", "help", "together", "cover", "protect"], down: ["alone", "selfish", "solo", "ignore teammates"] },

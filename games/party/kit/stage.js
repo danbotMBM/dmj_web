@@ -57,6 +57,8 @@ export class Stage {
   }
   /** Name tag over a toy. */
   tag(p) { let t = this.tags.get(p.id); if (!t) { t = document.createElement("div"); t.className = "tag"; t.style.setProperty("--c", PALETTE[p.color]); t.style.setProperty("--ink", inkOn(p.color)); t.append(p.name, document.createElement("small")); this.layer.append(t); this.tags.set(p.id, t); } return t; }
+  /** A speech bubble over a toy's name tag. False if that toy has no tag on screen. */
+  say(id, text, secs = 3) { const t = this.tags.get(id); if (!t) return false; let b = t.querySelector(".say"); if (!b) { b = document.createElement("span"); b.className = "say"; t.prepend(b); } b.textContent = text; clearTimeout(b.timer); b.timer = setTimeout(() => b.remove(), secs * 1000); return true; }
   place(el, x, y, z) { this.v.set(x, y, z).project(this.camera); el.style.transform = `translate(${((this.v.x + 1) / 2) * this.w}px, ${((1 - this.v.y) / 2) * this.h}px) translate(-50%, -100%)`; }
   word(text, x, y, z, color = "#fff") { const el = document.createElement("div"); el.className = "word"; el.style.color = color; const b = document.createElement("b"); b.textContent = text; el.append(b); this.layer.append(el); this.words.push({ el, x, y, z, t: 0 }); }
 

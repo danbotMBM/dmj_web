@@ -6,12 +6,7 @@ export const manifest = {
   id: "poker", name: "Tiny Poker", teams: false, min: 2, max: 10,
   goal: "Have the most chips after the last hand.",
   rules: ["Two secret tiles each, plus one shared tile.", "Three of a kind beats a pair, a pair beats a high tile.", "Antes rise. On the last hand you go all in or fold."],
-  classes: [
-    { id: "lookout", name: "Lookout", desc: "Glimpses one tile of a rival every hand." },
-    { id: "gambler", name: "Gambler", desc: "Swaps a bad tile for a new one every hand." },
-    { id: "miser", name: "Miser", desc: "Pays only half of every ante." },
-    { id: "shark", name: "Shark", desc: "Wins an extra chip from everyone who folded." },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs." }],
   dials: {
     bluffing: { desc: "bets big with bad tiles", up: ["bluff", "lie", "pretend", "fake", "trick"], down: ["honest", "never bluff", "only bet with good"] },
     looseness: { desc: "stays in with weaker tiles", up: ["loose", "play every hand", "every hand", "stay in", "never fold", "don't fold", "gambl", "call everything"], down: ["tight", "only play good", "only good", "pairs only", "selective", "picky", "fold a lot", "fold most"] },

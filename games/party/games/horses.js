@@ -6,12 +6,7 @@ export const manifest = {
   id: "horses", name: "Derby Day", teams: false, min: 2, max: 10,
   goal: "Be first past the post after two laps.",
   rules: ["Going fast burns stamina. Empty means crawling.", "Tucking in behind another horse saves stamina.", "Jump hurdles at full speed and you may clip them.", "Mud slows everyone except the Mudder."],
-  classes: [
-    { id: "frontrunner", name: "Front-runner", desc: "Uses less stamina while leading.", front: 0.82 },
-    { id: "stalker", name: "Stalker", desc: "Saves far more stamina behind others.", draft: 0.5 },
-    { id: "closer", name: "Closer", desc: "A faster final sprint.", kick: 1.075 },
-    { id: "mudder", name: "Mudder", desc: "Ignores mud and never clips a hurdle.", mud: true },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs." }],
   dials: {
     early_speed: { desc: "goes out fast and spends its stamina early", up: ["fast start", "early", "from the start", "lead", "front", "sprint", "full speed"], down: ["slow start", "save", "hold back", "start slow", "conserve"] },
     patience: { desc: "sits behind others and saves the sprint for the end", up: ["patien", "wait", "behind", "draft", "last second", "final stretch"], down: ["impatient", "rush", "go now", "immediately"] },

@@ -27,6 +27,7 @@ ${list(m.readings, (r) => `${r.desc} (${r.lo} to ${r.hi})`)}
 - \`orders\`: up to 5 of "while the reading is at_least / at_most value, strongly prefer action", strength 1 to 3. Use them for anything conditional ("when", "until", "near the end"). "Until X, do A, then B" is two orders that must not overlap. Check each one: an order that is true all the time (hands_left at_least 1) is a mistake; "the last hand" is hands_left at_most 1. Anything the toy should do the rest of the time belongs in dials and \`favor\`, not in an order.
 - \`target\`: whom it goes for: any, nearest, leader, weakest, strongest.
 - \`rival\`: the one color the plan singles out to act on: to go after, or to copy or follow where the game has an action for that. \`ally\`: a color to leave alone, avoid or stay away from; never put that color in \`rival\`. Otherwise "none". Players are known only by color.
+- \`quotes\`: for each action the plan asks for (in \`favor\`, \`opening\` or an order), the player's exact words that ask for it, copied character for character from the coaching (a short phrase, not the whole text), with that action. The player's phone lights these words up while the toy does that action. Leave it empty if the plan names no actions.
 - \`summary\`: one short sentence to the player, in second person about their toy ("Hangs back until three are left, then goes all out."). Say only what the settings really do. If part of the request isn't possible in this game, do the closest thing and say so. No emoji.
 
 ## Rules

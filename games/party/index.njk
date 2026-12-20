@@ -16,7 +16,9 @@ extraCss:
   <canvas id="stage" aria-label="The game table"></canvas>
   <div id="labels" aria-hidden="true"></div>
   <div id="hud"></div>
-  <nav class="corner"><button type="button" id="mute">Sound on</button><button type="button" id="full">Full screen</button></nav>
+  <nav class="corner"><button type="button" id="gear">Settings</button><button type="button" id="mute">Sound on</button><button type="button" id="full">Full screen</button></nav>
+  <div id="joinbadge" hidden></div>
+  <div id="menu" hidden role="dialog" aria-label="Settings"></div>
 </main>
 <script type="module" src="/games/party/main.js"></script>
 {% endblock %}

@@ -6,11 +6,7 @@ export const manifest = {
   id: "sumo", name: "Bumper Marbles", teams: false, min: 2, max: 10,
   goal: "Be the last marble on the table.",
   rules: ["Ram rivals off the edge.", "The table falls away ring by ring.", "Placings from every round add up."],
-  classes: [
-    { id: "steelie", name: "Steelie", desc: "Heavy and slow. Hard to shift.", mass: 1.14, accel: 5.8, dash: 4.9, hopCd: 5, r: 0.52 },
-    { id: "glassie", name: "Glassie", desc: "Balanced at everything.", mass: 1, accel: 7.4, dash: 6, hopCd: 3.4, r: 0.48 },
-    { id: "bouncy", name: "Bouncy Ball", desc: "Light, quick, hops often.", mass: 0.92, accel: 9.4, dash: 7.4, hopCd: 1.9, r: 0.46 },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", mass: 1, accel: 7.4, dash: 6, hopCd: 3.4, r: 0.48 }],
   dials: {
     aggression: { desc: "how eagerly it goes after others", up: ["aggress", "attack", "ram", "charge", "hunt", "fight", "kill", "smash", "brutal", "reckless"], down: ["passive", "peaceful", "survive", "defens", "run away", "pacifist"] },
     caution: { desc: "how far it stays from the edge and how early it reacts to danger", up: ["careful", "cautious", "safe", "stay away from the edge", "surviv"], down: ["reckless", "risk", "yolo", "brave", "crazy", "fearless"] },
@@ -49,7 +45,7 @@ class Sumo {
     this.roundSecs = n <= 4 ? 34 : 44;
     this.t = 0; this.tick = 0; this.round = 0; this.over = false; this.events = [];
     this.players = players.map((p, i) => {
-      const c = manifest.classes.find((k) => k.id === p.cls) || manifest.classes[1];
+      const c = manifest.classes.find((k) => k.id === p.cls) || manifest.classes[0];
       return { ...p, i, c, r: c.r, score: 0, kos: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, intent: null, say: "" , lastHit: null };
     });
     for (const p of this.players) p.brain = new Brain(manifest, validateSpec(manifest, p.spec), new RNG(seed * 31 + p.i * 977 + 7));

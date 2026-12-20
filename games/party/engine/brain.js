@@ -11,6 +11,7 @@
 //   favor, avoid: [action]
 //   opening: action or null            favored for the first seconds
 //   orders:  [{ reading, op: at_least|at_most, value, action, strength 1..3 }]
+//   quotes:  [{ text, action }]          the player's own words behind each action, for the phone
 //   summary: one line shown back to the player
 // }
 import { clamp } from "./core.js";
@@ -26,7 +27,7 @@ const MAX_ORDERS = 5;
 
 export function emptySpec(man) {
   return { dials: Object.fromEntries(Object.keys(man.dials).map((k) => [k, 0])), target: "any", rival: null, ally: null,
-    favor: [], avoid: [], opening: null, orders: [], summary: "Plays it straight." };
+    favor: [], avoid: [], opening: null, orders: [], quotes: [], summary: "Plays it straight." };
 }
 
 /** Clamp anything (model output, a saved spec, junk) into a legal spec for this game. */
@@ -51,6 +52,8 @@ export function validateSpec(man, raw) {
     s.orders.push({ reading: r.reading, op: r.op === "at_most" ? "at_most" : "at_least", value: clamp(value, reading.lo, reading.hi),
       action: r.action, strength: clamp(Math.round(Number(r.strength) || 2), 1, 3) });
   }
+  // which words of the coaching asked for which action, so the phone can light them up while the toy does it
+  for (const q of Array.isArray(o.quotes) ? o.quotes : []) if (s.quotes.length < 8 && typeof q?.text === "string" && q.text.trim() && acts.includes(q.action)) s.quotes.push({ text: q.text.trim().slice(0, 120), action: q.action });
   if (typeof o.summary === "string" && o.summary.trim()) s.summary = o.summary.trim().slice(0, 140);
   return s;
 }
@@ -125,6 +128,7 @@ export function specSchema(man) {
     opening: str(["none", ...acts]),
     orders: { type: "array", items: obj({ reading: str(Object.keys(man.readings)), op: str(["at_least", "at_most"]),
       value: { type: "number" }, action: str(acts), strength: { type: "integer", enum: [1, 2, 3] } }) },
+    quotes: { type: "array", items: obj({ text: { type: "string" }, action: str(acts) }) },
     summary: { type: "string" },
   });
 }

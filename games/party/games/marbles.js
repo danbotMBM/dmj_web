@@ -6,12 +6,7 @@ export const manifest = {
   id: "marbles", name: "Marble Run", teams: false, min: 2, max: 10,
   goal: "First marble to the cup.",
   rules: ["Marbles roll downhill by themselves. They steer, jump and bump.", "Fall off and you start again a little way back.", "Every gap has a narrow bridge, except the last one.", "Near the end the whole table tips steeper."],
-  classes: [
-    { id: "steelie", name: "Steelie", desc: "Heavy. Highest top speed, weak jump, slow to get going.", top: 5.68, pick: 0.95, steer: 6.2, jump: 3.75, cd: 1.5, mass: 1.9, grip: 0.9 },
-    { id: "bouncy", name: "Bouncy Ball", desc: "Jumps high and often.", top: 5.08, pick: 0.95, steer: 6.6, jump: 4.5, cd: 0.7, mass: 0.85, grip: 0.9 },
-    { id: "glassie", name: "Glassie", desc: "Steers best. Keeps its speed through bends.", top: 5.2, pick: 0.95, steer: 8.6, jump: 3.95, cd: 1.3, mass: 1.05, grip: 1.04 },
-    { id: "pingpong", name: "Ping-Pong", desc: "Quick off the mark, floats over gaps, easy to bump.", top: 4.76, pick: 1.7, steer: 7, jump: 3.9, cd: 1.2, mass: 0.6, grip: 0.9, float: 0.88 },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", top: 5.2, pick: 1.1, steer: 7, jump: 4, cd: 1.15, mass: 1.1, grip: 0.94 }],
   dials: {
     risk: { desc: "takes shortcuts, jumps gaps and rides near open edges", up: ["risk", "reckless", "shortcut", "brave", "yolo", "daring", "crazy", "fearless"], down: ["safe", "careful", "cautious", "don't fall", "steady", "bridge"] },
     aggression: { desc: "goes out of its way to bump others", up: ["aggress", "bump", "ram", "knock", "shove", "attack", "mean", "fight"], down: ["peaceful", "avoid others", "clean", "gentle", "keep to myself"] },
@@ -75,7 +70,7 @@ class Marbles {
     }
     c.hazards.sort((a, b) => a.s0 - b.s0); Object.assign(this, { pegs: c.pegs, hazards: c.hazards, holes: c.holes, open: c.open, pads: c.pads, spinners: c.spinners, hw }); this.L = tr.L;
     const order = this.rng.shuffle([...players.keys()]), per = Math.max(2, Math.floor((2 * hw) / 1.15));
-    this.players = players.map((p, i) => { const k = order[i]; return { ...p, i, c: manifest.classes.find((x) => x.id === p.cls) || manifest.classes[2], s: 3.2 - Math.floor(k / per) * 1.15, u: (((k % per) + 0.5) / per) * 2 * hw - hw, h: 0, vs: 0, vu: 0, vh: 0, want: 0, brake: false, jumpCd: 0, lunge: 0, boost: 0, wob: 0, safe: 0, down: 0, falls: 0, bumps: 0, place: 1, done: null, intent: null, brain: new Brain(manifest, validateSpec(manifest, p.spec), new RNG(seed * 41 + i * 877 + 1)), rng: new RNG(seed * 53 + i * 383 + 9), pickFork: {} }; });
+    this.players = players.map((p, i) => { const k = order[i]; return { ...p, i, c: manifest.classes.find((x) => x.id === p.cls) || manifest.classes[0], s: 3.2 - Math.floor(k / per) * 1.15, u: (((k % per) + 0.5) / per) * 2 * hw - hw, h: 0, vs: 0, vu: 0, vh: 0, want: 0, brake: false, jumpCd: 0, lunge: 0, boost: 0, wob: 0, safe: 0, down: 0, falls: 0, bumps: 0, place: 1, done: null, intent: null, brain: new Brain(manifest, validateSpec(manifest, p.spec), new RNG(seed * 41 + i * 877 + 1)), rng: new RNG(seed * 53 + i * 383 + 9), pickFork: {} }; });
     for (const p of this.players) p.want = p.u;
   }
   emit(type, o = {}) { this.events.push({ type, ...o }); }
