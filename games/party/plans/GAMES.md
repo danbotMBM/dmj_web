@@ -2,6 +2,8 @@
 
 Each plan: the goal in one line, rules, what forces a finish, scaling, classes, the AI's actions and the
 dials text can turn, the demo clips, and build notes with what the research contributed.
+
+**December 2026: classes are gone.** Every toy in a game has the same stats (roughly the average of the old classes, without their special tricks); only the plan differs. The class lists below are kept as the history of each design. Castle Night's zombies take two arrows to make up for losing Runner, Sneak and Jumper.
 "Dials" are always -3..3. Every game also accepts `target`, a `rival` / `ally` color and "when X do Y" orders.
 
 Status: **BUILT** = playable on this branch.

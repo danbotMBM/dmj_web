@@ -47,3 +47,30 @@ body[data-phase="play"] .corner { opacity: .35; } .corner:hover { opacity: 1 !im
 @media (prefers-reduced-motion: reduce) { .ticker { transition: none; } }
 /* Ten players (plus two team names) have to fit a 720p TV. */
 @media (max-height: 960px) { .join { gap: 8px; padding: 16px 26px 22px; } .join h1 { font-size: 52px; } .join .qr { width: min(100%, 30vh); } .roster { top: 10px; gap: 4px; font-size: 15px; } .roster h4 { font-size: 15px; margin-top: 0 !important; } .rrow { padding: 3px 10px 3px 5px; } .rrow .chip { padding: 1px 8px; } .rrow .val { font-size: 15px; } .rrow > small { font-size: 13px; line-height: 1.15; padding-top: 2px; min-height: 17px; } }
+
+/* picking a game from the full list */
+.row.spread { justify-content: space-between; } .row.wrap { flex-wrap: wrap; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 14px; }
+.tile { font: inherit; color: var(--ink); background: #e8f1ee; border: 0; border-radius: 12px; padding: 9px 12px; text-align: left; display: grid; gap: 1px; cursor: pointer; box-shadow: 0 3px 0 var(--edge); min-height: 64px; align-content: start; }
+.tile b { font-size: 19px; line-height: 1.1; } .tile small { color: #52626a; font-size: 14px; } .tile .tally { margin-top: 4px; min-height: 0; gap: 4px; } .tile .tally .chip { font-size: 13px; padding: 1px 7px; }
+.tile:hover { background: #d9ebe5; } .tile:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.sheet .count { font-size: 34px; min-width: 2ch; text-align: right; } .sheet .count.hot { color: #c0392b; }
+.join .small, .menubox .small { font-size: 15px; color: #58656f; } .modes .rounds { display: flex; gap: 8px; flex-wrap: wrap; } .rounds { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* settings */
+#menu { position: absolute; inset: 0; z-index: 20; background: rgba(6, 30, 32, .45); display: grid; place-items: center; }
+#menu[hidden] { display: none; }
+.menubox { background: var(--paint); border-radius: 20px; padding: 22px 28px 26px; box-shadow: 0 9px 0 var(--edge); width: min(560px, 92vw); max-height: 88vh; overflow: auto; display: grid; gap: 10px; box-sizing: border-box; }
+.menubox h3 { font-size: 30px; } .menubox h4 { font-size: 18px; color: #58656f; margin-top: 6px !important; }
+.mlist { display: grid; gap: 6px; } .mrow { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; } .mrow .chip { justify-self: start; } .mrow small { color: #58656f; }
+.btn.danger { background: #f6d5cf; }
+
+/* always a way in */
+#joinbadge { position: absolute; left: 14px; bottom: 14px; z-index: 4; background: var(--paint); border-radius: 12px; padding: 6px; box-shadow: 0 4px 0 var(--edge); display: grid; justify-items: center; gap: 2px; width: 92px; pointer-events: none; }
+#joinbadge[hidden] { display: none; } #joinbadge .qr { width: 80px; } #joinbadge p { margin: 0; font-size: 13px; line-height: 1.1; text-align: center; } #joinbadge b { display: block; font-size: 19px; letter-spacing: .08em; }
+body[data-phase="play"] #joinbadge { opacity: .8; }
+
+/* a toy talking */
+.tag .say { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); background: #fff; color: #17233a; border-radius: 14px; padding: 4px 13px 5px; font-size: clamp(16px, 1.35vw, 24px); white-space: nowrap; box-shadow: 0 3px 0 rgba(0, 0, 0, .25); animation: say .18s ease-out; }
+.tag .say::after { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -7px; border: 7px solid transparent; border-top-color: #fff; }
+@keyframes say { from { transform: translateX(-50%) scale(.4); opacity: 0; } }

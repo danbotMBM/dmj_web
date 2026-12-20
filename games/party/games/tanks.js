@@ -6,12 +6,7 @@ export const manifest = {
   id: "tanks", name: "Tiny Tanks", teams: false, min: 2, max: 10,
   goal: "Be the last tank rolling.",
   rules: ["Shells bounce off walls.", "Run out of armor and you're out.", "The tape line closes in. Stay inside it."],
-  classes: [
-    { id: "scout", name: "Scout", desc: "Fast, thin armor, quick gun.", speed: 3, hp: 3, reload: 1.7, shell: 4.8, bounces: 1, mines: 1, blast: 1.5 },
-    { id: "bruiser", name: "Bruiser", desc: "Slow, thick armor.", speed: 2, hp: 5, reload: 2.4, shell: 4.4, bounces: 1, mines: 1, blast: 1.5 },
-    { id: "sapper", name: "Sapper", desc: "Three big mines.", speed: 2.5, hp: 4, reload: 2, shell: 4.7, bounces: 1, mines: 3, blast: 2.1 },
-    { id: "marksman", name: "Marksman", desc: "Fast shells that bounce twice. Slow reload.", speed: 2.3, hp: 4, reload: 3.3, shell: 7.2, bounces: 2, mines: 0, blast: 1.5 },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 2.5, hp: 4, reload: 2.3, shell: 5.2, bounces: 1, mines: 1, blast: 1.6 }],
   dials: {
     aggression: { desc: "pushes toward enemies instead of keeping away", up: ["aggress", "attack", "charge", "hunt", "rush", "push", "fight", "reckless"], down: ["passive", "defens", "surviv", "camp", "peaceful"] },
     caution: { desc: "dodges earlier, hides when hurt", up: ["careful", "cautious", "safe", "surviv", "dodge", "protect"], down: ["reckless", "risk", "yolo", "fearless", "brave", "crazy"] },

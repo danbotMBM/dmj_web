@@ -6,17 +6,12 @@ export const manifest = {
   id: "bikes", name: "Ribbon Riders", teams: false, min: 2, max: 10,
   goal: "Outlast everyone. Every bike's ribbon is a wall.",
   rules: ["Hit a ribbon or the edge and you're out for the round.", "Bikes keep getting faster.", "After a while the edge starts closing in.", "A crashed bike's ribbon disappears."],
-  classes: [
-    { id: "racer", name: "Racer", desc: "Trick: a burst of speed.", trick: "boost", cd: 6 },
-    { id: "jumper", name: "Jumper", desc: "Trick: hops over a ribbon.", trick: "jump", cd: 11 },
-    { id: "cutter", name: "Cutter", desc: "Trick: slices through a ribbon.", trick: "cut", cd: 11 },
-    { id: "roadblock", name: "Roadblock", desc: "Trick: drops a wide wall behind it.", trick: "bar", cd: 6 },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", trick: "boost", cd: 6 }],
   dials: {
     aggression: { desc: "goes after other bikes to cut them off or crowd them", up: ["aggress", "attack", "cut off", "hunt", "fight", "kill", "chase", "mean"], down: ["passive", "peaceful", "stay away", "keep to myself", "mind my own"] },
     caution: { desc: "keeps plenty of open space and avoids tight squeezes and close calls", up: ["careful", "cautious", "safe", "surviv", "open space"], down: ["reckless", "risk", "yolo", "crazy", "fearless", "daring"] },
     patience: { desc: "packs its ribbon in tightly and waits for others to crash", up: ["patien", "wait", "slow", "tight", "outlast"], down: ["impatient", "rush", "immediately"] },
-    trickiness: { desc: "uses its class trick early and often", up: ["trick", "boost", "jump", "cut through", "wall behind", "spam"], down: ["save my trick", "save the trick", "save it", "hold my trick"] },
+    trickiness: { desc: "uses its speed boost early and often", up: ["trick", "boost", "jump", "cut through", "wall behind", "spam"], down: ["save my trick", "save the trick", "save it", "hold my trick"] },
   },
   actions: {
     claim: { label: "claim space", desc: "steer to wall off the most room for itself", dials: { aggression: -0.1, caution: 0.2 }, words: ["claim", "space", "territory", "room", "big area", "wall off"] },
@@ -25,7 +20,7 @@ export const manifest = {
     pack_tight: { label: "pack in tight", desc: "ride along walls and ribbons, wasting no cells", dials: { patience: 1, aggression: -0.3 }, words: ["tight", "hug", "along the wall", "spiral", "fill", "edge"] },
     take_middle: { label: "take the middle", desc: "head for the center of the board", dials: { aggression: 0.2 }, words: ["middle", "center", "centre"] },
     keep_away: { label: "keep away", desc: "steer far from every other bike", dials: { aggression: -0.9, caution: 0.6 }, words: ["keep away", "stay away", "avoid", "far from", "run away", "corner", "hide"] },
-    trick: { label: "use my trick", desc: "use the class trick (boost, hop, slice or wall) at the next useful moment", dials: { trickiness: 1, patience: -0.3 }, words: ["trick", "boost", "jump", "hop", "slice", "cut through", "drop a wall", "ability"] },
+    trick: { label: "boost", desc: "use the speed boost at the next useful moment", dials: { trickiness: 1, patience: -0.3 }, words: ["trick", "boost", "jump", "hop", "slice", "cut through", "drop a wall", "ability"] },
   },
   readings: {
     target_distance: { desc: "cells to my target", lo: 0, hi: 50, mid: 6, words: ["close", "near", "far", "next to"], highWords: ["far"] },
@@ -146,6 +141,5 @@ const MAP = (...starts) => ({ W: 18, H: 10, starts });
 export const demo = [
   { caption: "Your ribbon is a wall. Hit one and you're out", secs: 4.2, map: MAP([2, 3, 0], [9, 8, 3]), players: [P(0, "racer", [[11, 1]], "claim"), P(1, "racer", [[4, 2]], "claim")], prep: (s) => { s.rt = 0; s.players[0].script = []; s.players[1].script = [[7, 2]]; } },
   { caption: "Cut in front of someone to box them in", secs: 4.4, map: MAP([3, 6, 0], [1, 4, 0]), players: [P(0, "racer", []), P(1, "racer", [], "cut_off")], prep: (s) => { s.rt = 0; s.players[1].script = [[3, 0, "boost"], [11, 1], [15, 2]]; s.players[0].script = [[10, 3]]; s.players[1].boost = 1; } },
-  { caption: "Each class has a trick: boost, hop, slice or drop a wall", secs: 4.4, map: MAP([1, 3, 0], [8, 9, 3], [1, 6, 0]), players: [P(0, "jumper", []), P(1, "roadblock", []), P(2, "cutter", [])], prep: (s) => { s.rt = 0; s.players[0].script = [[6, 0, "jump"]]; s.players[2].script = [[6, 0, "cut"]]; s.players[1].script = [[7, 0], [9, 0, "bar"]]; } },
   { caption: "Later the edge closes in, until one bike is left", secs: 4.4, map: MAP([3, 2, 0], [14, 7, 2]), players: [P(0, "racer", []), P(1, "racer", [])], prep: (s) => { s.rt = 0; s.players[0].script = [[9, 1], [11, 2], [18, 1]]; s.players[1].script = [[9, 3], [11, 0], [18, 3]]; s.closes = () => 1e9; }, during: (s) => { const at = [1, 2.1, 3.2][s.rings]; if (at && s.t > at) { const r = s.rings++; for (let y = 0; y < s.H; y++) for (let x = 0; x < s.W; x++) if (s.ringOf(x, y) === r) s.grid[s.id(x, y)] = WALL; s.emit("ring", { r }); } } },
 ];

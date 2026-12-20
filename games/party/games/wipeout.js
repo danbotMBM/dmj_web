@@ -7,12 +7,7 @@ export const manifest = {
   id: "wipeout", name: "Wipeout", teams: false, min: 2, max: 10,
   goal: "Finish the course first, or get the farthest.",
   rules: ["Fall in the pool and you start that obstacle again.", "Every obstacle moves on a beat: wait for the gap, or just go.", "The pool rises from behind at 70 seconds, or once half of you are across.", "Six of eight obstacles, picked fresh each match."],
-  classes: [
-    { id: "sprinter", name: "Sprinter", desc: "The fastest legs.", speed: 2.3, hop: 0.45 },
-    { id: "jumper", name: "Jumper", desc: "Hops the sweeper and the rolling log, and rarely misses the springboard.", speed: 2.12, hop: 0.85, spring: 0.9 },
-    { id: "sturdy", name: "Sturdy", desc: "Knocks push it half as far. Hard to shove.", speed: 2.07, hop: 0.4, mass: 1.8, knock: 0.45 },
-    { id: "lucky", name: "Lucky", desc: "The first two times it falls in, it bounces straight back out.", speed: 2.1, hop: 0.5, saves: 2 },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 2.15, hop: 0.55 }],
   dials: {
     patience: { desc: "waits for the gap instead of going now", up: ["patien", "wait", "gap", "time it", "timing"], down: ["go now", "never wait", "rush", "hurry", "impatient"] },
     risk: { desc: "takes the fast side and the springboard", up: ["risk", "fast side", "shortcut", "springboard", "yolo", "brave"], down: ["safe", "careful", "cautious", "plank", "slow and steady"] },

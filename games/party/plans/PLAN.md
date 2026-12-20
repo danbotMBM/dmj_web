@@ -6,6 +6,7 @@ private notebooks, the big screen is the show. The per-game plans are in [GAMES.
 ## Decisions from the user
 - Instructions are written **only before each game**. No changes once it starts.
 - **Tournament, group votes**: phones vote between 3 random games, points add up, podium at the end.
+  *December 2026:* the party has no set length. It goes on game after game until the host ends it (podium) or resets it. The host is the first person who joined, with controls on their phone and in Settings on the big screen. The next game comes from the full list, picked by the host (default), a vote of the people (CPUs never vote) or each person in turn. No classes: every toy is equal and only the plan differs. The steps below describe the first version.
 - **Same room, one big screen.** The host browser runs the only simulation.
 - Plan all 18, build the shared kit, build 3-4 varied games, then the user reviews.
 

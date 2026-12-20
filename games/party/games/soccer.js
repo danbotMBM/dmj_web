@@ -6,12 +6,7 @@ export const manifest = {
   id: "soccer", name: "Tabletop Strikers", teams: true, min: 2, max: 10,
   goal: "Score more goals than the other team.",
   rules: ["Tackles are allowed, ball or no ball.", "Goals count double in the last 20 seconds.", "Tied? The goals grow until somebody scores."],
-  classes: [
-    { id: "striker", name: "Striker", desc: "Hardest shot.", speed: 3.9, shot: 13.5, tackle: 1, control: 1, pass: 1 },
-    { id: "winger", name: "Winger", desc: "Fastest runner.", speed: 4.5, shot: 11, tackle: 0.85, control: 1, pass: 1 },
-    { id: "enforcer", name: "Enforcer", desc: "Flattens people.", speed: 3.75, shot: 11, tackle: 1.6, control: 0.9, pass: 0.9 },
-    { id: "playmaker", name: "Playmaker", desc: "Crisp passes, hard to rob.", speed: 4, shot: 11, tackle: 0.9, control: 1.6, pass: 1.7 },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 4, shot: 11.8, tackle: 1.1, control: 1.1, pass: 1.15 }],
   dials: {
     aggression: { desc: "tackles more and chases harder", up: ["aggress", "tackle", "rough", "flatten", "hit", "physical", "brutal", "hurt", "smash"], down: ["clean", "gentle", "fair", "peaceful"] },
     teamwork: { desc: "passes and makes space instead of going alone", up: ["pass", "team", "share", "assist", "together", "support", "unselfish"], down: ["selfish", "ball hog", "alone", "solo", "myself", "never pass"] },

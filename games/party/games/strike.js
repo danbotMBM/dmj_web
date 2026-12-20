@@ -7,12 +7,7 @@ export const manifest = {
   id: "strike", name: "Micro Strike", teams: true, min: 2, max: 10,
   goal: "Win more rounds: plant the bomb and let it blow, or stop it.",
   rules: ["Four rounds: your team attacks twice and defends twice.", "One dart and you're out until the next round.", "Attackers plant at A or B. The bomb blows 12 seconds later unless it's defused.", "Nobody planting after 20 seconds? Everyone can see the attackers."],
-  classes: [
-    { id: "rifler", name: "Rifler", desc: "Good at every range.", speed: 2.6, range: 7.5, acc: 0.6, react: 0.3, cd: 0.6 },
-    { id: "sniper", name: "Sniper", desc: "Sees and hits from far away. Slow on its feet and slow to fire again.", speed: 2.2, range: 11, acc: 0.64, react: 0.42, cd: 1.5, long: true },
-    { id: "entry", name: "Entry", desc: "Fast, and quick on the trigger, but only up close.", speed: 3.1, range: 5, acc: 0.76, react: 0.2, cd: 0.45 },
-    { id: "support", name: "Support", desc: "Throws one smoke and one flash a round.", speed: 2.6, range: 7, acc: 0.58, react: 0.28, cd: 0.6, kit: true },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 2.6, range: 7.5, acc: 0.62, react: 0.3, cd: 0.65, kit: true }],
   dials: {
     aggression: { desc: "goes looking for fights instead of waiting for them", up: ["aggress", "attack", "push", "fight", "hunt", "rush", "kill"], down: ["passive", "careful", "hide", "avoid fights"] },
     patience: { desc: "holds an angle and lets the enemy come", up: ["patien", "wait", "hold", "camp", "slow"], down: ["fast", "hurry", "right away", "no waiting"] },
@@ -171,6 +166,6 @@ const at = (p, x, y, a = 0) => Object.assign(p, { x, y, look: a, a });
 export const demo = [
   { caption: "Attackers plant the bomb on a site", secs: 4.4, players: [actor(0, "entry", "plant", 0), actor(1, "rifler", "save", 1)], prep: (s) => { s.atk = 0; at(s.all[0], s.sites[0].x - 3.2, s.sites[0].y - 1.6); at(s.all[1], 10, 6.2, Math.PI); } },
   { caption: "Defenders defuse it before it blows", secs: 6.4, players: [actor(1, "rifler", "defuse", 1), actor(0, "entry", "save", 0)], prep: (s) => { s.atk = 0; s.bomb = { x: s.sites[1].x, y: s.sites[1].y, t: 9, site: 1, by: "d0" }; at(s.all[0], s.sites[1].x + 1.3, s.sites[1].y - 0.8, Math.PI); at(s.all[1], -10, -6, 0); } },
-  { caption: "Hold an angle: whoever sees first throws first", secs: 3.6, players: [actor(2, "sniper", "hold", 1), actor(3, "entry", "rusha", 0)], prep: (s) => { s.atk = 0; s.plan = 0; at(s.all[0], 7.9, -2.0, Math.atan2(-3.4, -6.3)); Object.assign(s.all[0], { site: 0, phase: 0 }); at(s.all[1], -0.7, -3.6, 0); } },
-  { caption: "A Support's smoke blocks sight: nobody throws through it", secs: 3.0, players: [actor(4, "support", "rusha", 0), actor(5, "sniper", "hold", 1)], prep: (s) => { s.atk = 0; s.plan = 0; at(s.all[0], -0.7, -3.6, 0); at(s.all[1], 7.9, -2.0, Math.atan2(-3.4, -6.3)); Object.assign(s.all[1], { site: 0, phase: 0 }); Object.assign(s.all[0], { kitCd: 0.3 }); } },
+  { caption: "Hold an angle: whoever sees first throws first", secs: 3.6, players: [actor(2, "sniper", "hold", 1), actor(3, "entry", "rusha", 0)], prep: (s) => { s.atk = 0; for (const p of s.all) Object.assign(p, { smoke: 0, flash: 0 }); s.plan = 0; at(s.all[0], 7.9, -2.0, Math.atan2(-3.4, -6.3)); Object.assign(s.all[0], { site: 0, phase: 0 }); at(s.all[1], -0.7, -3.6, 0); } },
+  { caption: "Everyone has one smoke a round. Nobody throws through it", secs: 3.0, players: [actor(4, "support", "rusha", 0), actor(5, "sniper", "hold", 1)], prep: (s) => { s.atk = 0; Object.assign(s.all[1], { smoke: 0, flash: 0 }); s.all[0].flash = 0; s.plan = 0; at(s.all[0], -0.7, -3.6, 0); at(s.all[1], 7.9, -2.0, Math.atan2(-3.4, -6.3)); Object.assign(s.all[1], { site: 0, phase: 0 }); Object.assign(s.all[0], { kitCd: 0.3 }); } },
 ];

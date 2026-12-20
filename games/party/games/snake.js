@@ -6,12 +6,7 @@ export const manifest = {
   id: "snake", name: "Bead Snakes", teams: false, min: 2, max: 10,
   goal: "Be the longest snake when time runs out.",
   rules: ["Eat beads to grow.", "Hit a wall or a body and you fall apart. You start again small.", "Two heads meet: the longer snake lives.", "The edge folds in. Gold beads land in the middle near the end."],
-  classes: [
-    { id: "viper", name: "Viper", desc: "Dashes two squares at once. Each dash costs a bead.", start: 4 },
-    { id: "python", name: "Python", desc: "Starts longer. Can't turn twice in a row.", start: 13 },
-    { id: "ghost", name: "Ghost", desc: "Slips through one body in each life.", start: 4 },
-    { id: "magnet", name: "Magnet", desc: "Pulls in beads from a square away, but starts tiny.", start: 2 },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", start: 5 }],
   dials: {
     greed: { desc: "goes for beads even in tight or crowded spots", up: ["greed", "eat", "hungry", "food", "beads", "grow"], down: ["ignore food", "not hungry", "stay small"] },
     aggression: { desc: "tries to make others crash", up: ["aggress", "attack", "kill", "cut off", "trap", "hunt", "fight"], down: ["peaceful", "leave them alone", "avoid", "passive"] },

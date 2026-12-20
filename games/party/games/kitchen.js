@@ -6,12 +6,7 @@ export const manifest = {
   id: "kitchen", name: "Tiny Kitchen", teams: true, min: 2, max: 10,
   goal: "Serve more food than the kitchen next door.",
   rules: ["Salad: chop a tomato, plate it, serve it. 1 point.", "Soup: chop two, cook them, plate it, serve it. 3 points.", "Leave a pot too long and it catches fire.", "The dish of the moment counts double. So does everything in the last 30 seconds."],
-  classes: [
-    { id: "chopper", name: "Chopper", desc: "Chops twice as fast.", speed: 3.1, chop: 2 },
-    { id: "cook", name: "Cook", desc: "Pots cook faster and burn later.", speed: 3.1, cook: 1.6 },
-    { id: "runner", name: "Runner", desc: "The fastest feet in the kitchen.", speed: 4 },
-    { id: "dishwasher", name: "Dishwasher", desc: "Washes plates three times as fast and puts out fires in a blink.", speed: 3.3, wash: 3 },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 3.4, chop: 1.25, cook: 1.15, wash: 1.5 }],
   dials: {
     teamwork: { desc: "does whatever job is missing", up: ["team", "help", "whatever is needed", "fill in", "support"], down: ["alone", "selfish", "my own thing", "ignore"] },
     haste: { desc: "rushes. Faster, but sometimes drops things", up: ["fast", "rush", "hurry", "speed", "quick"], down: ["careful", "slow", "don't drop", "steady", "safe"] },

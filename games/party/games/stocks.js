@@ -7,12 +7,7 @@ export const manifest = {
   id: "stocks", name: "Stock Pit", teams: false, min: 2, max: 10,
   goal: "Be the richest when the last bell rings.",
   rules: ["Everyone starts with $100. At each bell, everyone trades at once.", "Buying pushes a price up. Selling pushes it down.", "Headlines move prices too. One in four is false.", "The last 3 bells swing harder. Then everything left is sold off, which pushes prices down."],
-  classes: [
-    { id: "insider", name: "Insider", desc: "Knows which headlines are true, one bell early.", push: 1, fee: 0.02, size: 1.3 },
-    { id: "whale", name: "Whale", desc: "Trades big. Its orders move prices twice as much.", push: 2, fee: 0.02, size: 1.35 },
-    { id: "scalper", name: "Scalper", desc: "Pays no fees and trades twice at every bell.", push: 1, fee: 0, twice: true, size: 0.5 },
-    { id: "rumor", name: "Rumor Mill", desc: "Plants a fake headline every third bell.", push: 1, fee: 0.02, plant: true, size: 1.15 },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", push: 1, fee: 0.02, size: 1.1 }],
   dials: {
     risk: { desc: "puts more of its money into each trade and sits on less cash", up: ["risk", "all in", "big bets", "go big", "yolo", "reckless", "gambl", "aggress"], down: ["safe", "careful", "cautious", "small bets", "steady", "conservative"] },
     herding: { desc: "follows the crowd and whatever is rising", up: ["trend", "follow the crowd", "hype", "momentum", "popular", "rising"], down: ["ignore the crowd", "independent", "ignore the hype"] },

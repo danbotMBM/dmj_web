@@ -7,12 +7,7 @@ const ZOMBIES = {
   key: "zombies", name: "Zombies", color: "#9bd873", noun: "a zombie", role: "You're a ZOMBIE", job: "Get inside the castle.",
   goal: "Get enough zombies inside the castle before time runs out.",
   rules: ["Arrows knock you out. You come back at the far edge of the field.", "Every time you get in, you go around again.", "Side doors break open as the night goes on.", "In the last 10 seconds the gate is broken and every zombie in counts double."],
-  classes: [
-    { id: "runner", name: "Runner", desc: "Fast. One arrow stops it.", speed: 2.75, hp: 1 },
-    { id: "brute", name: "Brute", desc: "Slow. Takes three arrows.", speed: 2.3, hp: 3 },
-    { id: "sneak", name: "Sneak", desc: "Hard to aim at from far away.", speed: 2.55, hp: 1, sneak: true },
-    { id: "jumper", name: "Jumper", desc: "Dodges often, hops over logs and pits.", speed: 2.4, hp: 1, jump: true },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 2.35, hp: 2 }],
   dials: {
     bravery: { desc: "runs straight in instead of waiting for a good moment", up: ["brave", "charge", "rush", "run straight", "all out", "reckless", "fearless", "yolo", "aggress"], down: ["careful", "cautious", "safe", "slow", "wait", "patien"] },
     dodging: { desc: "watches for arrows and jumps aside", up: ["dodge", "weave", "zigzag", "zig zag", "serpentine", "juke"], down: ["ignore the arrows", "ignore arrows", "don't bother dodging"] },
@@ -42,12 +37,7 @@ const ARCHERS = {
   key: "archers", name: "Archers", color: "#8fc4ff", noun: "an archer", role: "You're an ARCHER", job: "Keep the zombies out of the castle.",
   goal: "Keep the zombies under their target until time runs out.",
   rules: ["You walk along the top of the wall and shoot.", "Each lever sets off one trap, then takes a while to reset. You can't shoot while you pull it.", "Side doors break open as the night goes on.", "In the last 10 seconds the gate is broken and every zombie in counts double."],
-  classes: [
-    { id: "longbow", name: "Longbow", desc: "Accurate shots that hit twice as hard.", walk: 2.6, draw: 0.8, spread: 0.45, dmg: 2, v: 19, reset: 1, shove: 1 },
-    { id: "quickbow", name: "Quickbow", desc: "Shoots fast, sprays a little.", walk: 3, draw: 0.72, spread: 1.25, dmg: 1, v: 15, reset: 1, shove: 1 },
-    { id: "trapper", name: "Trapper", desc: "Runs to levers. Its traps reset twice as fast.", walk: 4.2, draw: 0.82, spread: 1, dmg: 1, v: 15, reset: 0.5, shove: 1 },
-    { id: "guard", name: "Guard", desc: "Shoves zombies off the wall, hard.", walk: 3.6, draw: 0.95, spread: 1, dmg: 1, v: 15, reset: 1, shove: 1.35 },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", walk: 3.3, draw: 0.8, spread: 0.9, dmg: 1, v: 16, reset: 0.8, shove: 1.1 }],
   dials: {
     patience: { desc: "waits for closer, surer shots and for more zombies before using a trap", up: ["patien", "wait", "careful", "save", "sure shot", "take your time", "calm"], down: ["spam", "fast as", "nonstop", "immediately", "right away", "panic", "quickly"] },
     trap_use: { desc: "runs to the levers more readily", up: ["trap", "lever", "log", "portcullis", "glue", "pit"], down: ["just shoot", "only shoot", "ignore the levers"] },

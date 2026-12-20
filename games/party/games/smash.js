@@ -6,12 +6,7 @@ export const manifest = {
   id: "smash", name: "Pocket Smash", teams: false, min: 2, max: 10,
   goal: "Knock everyone else off the stage.",
   rules: ["Every hit raises your damage. More damage means you fly farther.", "Fly off the screen and you lose a life.", "You can jump back if you still have a jump left.", "Hit nobody for 6 seconds and your damage climbs. At 200% you pop."],
-  classes: [
-    { id: "heavy", name: "Heavy", desc: "Hits hard and is hard to launch. Slow.", speed: 4.5, weight: 128, power: 1.08, jumps: 2, reach: 1.15, cd: 1.08 },
-    { id: "feather", name: "Feather", desc: "Three jumps and quick feet, but flies far.", speed: 5.9, weight: 81, power: 1, jumps: 3, reach: 1.1, cd: 0.85 },
-    { id: "grappler", name: "Grappler", desc: "Grabs and throws. Shields don't stop it.", speed: 5, weight: 106, power: 1, jumps: 2, reach: 1.12, cd: 0.95, grab: true },
-    { id: "slugger", name: "Slugger", desc: "Long reach with a slow swing.", speed: 4.7, weight: 102, power: 1.04, jumps: 2, reach: 1.6, cd: 1.15 },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 5, weight: 104, power: 1.03, jumps: 2, reach: 1.2, cd: 1 }],
   dials: {
     aggression: { desc: "goes in and keeps swinging", up: ["aggress", "attack", "fight", "rush", "brutal", "non stop", "all out"], down: ["peaceful", "passive", "run away", "avoid"] },
     caution: { desc: "shields and keeps away from the edge", up: ["careful", "cautious", "shield", "defens", "safe", "surviv", "block"], down: ["reckless", "brave", "yolo", "never shield"] },
@@ -106,5 +101,5 @@ export const demo = [
   { caption: "Every hit raises damage", secs: 3.4, map: bare, players: [actor(0, "slugger", "idle"), actor(1, "heavy", "idle")], prep: (s) => { at(s.all[0], -1, 0, 1); at(s.all[1], 0.2, 0, -1); s.think = (p) => { p.dir = 0; if (p !== s.all[0] || p.stun > 0) return; const q = s.all[1]; if (Math.abs(q.x - p.x) > 1.3) p.dir = 1; else s.swing(p, false); }; } },
   { caption: "More damage means you fly farther", secs: 3.6, map: bare, players: [actor(0, "heavy", "idle"), actor(2, "feather", "idle")], prep: (s) => { at(s.all[0], 0, 0, 1); at(s.all[1], 1, 0, -1); s.all[1].dmg = 135; const go = hitter(0.6, true); s.think = (p) => { p.dir = 0; if (p === s.all[0]) go(p, s); }; } },
   { caption: "Save a jump to get back on", secs: 3.6, map: bare, players: [actor(3, "feather", "recover"), actor(1, "heavy", "idle")], prep: (s) => { at(s.all[0], 7.6, 2.6, -1); s.all[0].on = null; s.all[0].vx = 2; s.all[0].jumps = 2; at(s.all[1], -2, 0, 1); } },
-  { caption: "A shield stops everything except a grab", secs: 3.4, map: bare, players: [actor(0, "slugger", "idle"), actor(1, "heavy", "idle"), actor(4, "grappler", "idle")], prep: (s) => { at(s.all[0], -1.2, 0, 1); at(s.all[1], 0, 0, 1); at(s.all[2], 3.4, 0, -1); const go = hitter(0.6, false); s.think = (p) => { p.dir = 0; if (p === s.all[1]) p.shield = 0.2; else if (p === s.all[0]) go(p, s); else if (s.t > 1.2 && !p.did) { if (p.x > 1) p.dir = -1; else { p.did = true; s.swing(p, true); } } }; } },
+  { caption: "A shield blocks hits, but it wears out and breaks", secs: 3.4, map: bare, players: [actor(0, "slugger", "idle"), actor(1, "heavy", "idle"), actor(4, "grappler", "idle")], prep: (s) => { at(s.all[0], -1.2, 0, 1); at(s.all[1], 0, 0, 1); at(s.all[2], 3.4, 0, -1); const go = hitter(0.6, false); s.think = (p) => { p.dir = 0; if (p === s.all[1]) p.shield = 0.2; else if (p === s.all[0]) go(p, s); else if (s.t > 1.2 && !p.did) { if (p.x > 1) p.dir = -1; else { p.did = true; s.swing(p, true); } } }; } },
 ];

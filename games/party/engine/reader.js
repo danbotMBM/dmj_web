@@ -30,6 +30,7 @@ export function readInstructions(man, text) {
     else if (/\b(nearest|closest|whoever is (near|close))\b/.test(c)) raw.target = "nearest";
 
     const acts = Object.entries(man.actions).filter(([, a]) => has(c, a.words)).map(([id]) => id);
+    if (!neg) for (const a of acts) raw.quotes.push({ text: c, action: a });
     const cond = /\b(when|if|once|while|after|near the end|at the end|until)\b/.test(c);
     const reading = cond && Object.entries(man.readings).find(([, r]) => has(c, r.words));
     if (reading && acts.length) {

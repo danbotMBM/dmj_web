@@ -6,12 +6,7 @@ export const manifest = {
   id: "hill", name: "King of the Hill", teams: false, min: 2, max: 10,
   goal: "Wear the crown for the most seconds.",
   rules: ["Stand on top of the hill to take the crown.", "Shove the king off the top to free it.", "The hill moves. The next spot shows 5 seconds early.", "Crown time counts double after 40 seconds and triple after 65."],
-  classes: [
-    { id: "brute", name: "Brute", desc: "Heavy. Big shove, slow legs.", speed: 2.85, mass: 1.3, shove: 1.1, cd: 1.6, uphill: 0.76, reach: 1.15 },
-    { id: "climber", name: "Climber", desc: "Runs uphill as fast as on the flat.", speed: 3.2, mass: 0.93, shove: 0.94, cd: 1.35, uphill: 1, reach: 1.1 },
-    { id: "magnet", name: "Magnet", desc: "Yanks someone off the top and swaps places with them.", speed: 3.3, mass: 1.15, shove: 1.1, cd: 1.3, uphill: 0.88, reach: 2.8, pull: true },
-    { id: "springer", name: "Springer", desc: "Leaps onto the hill in one jump.", speed: 2.7, mass: 0.84, shove: 0.76, cd: 1.7, uphill: 0.74, reach: 1.1, leap: 3.2 },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 3.0, mass: 1.05, shove: 1, cd: 1.5, uphill: 0.85, reach: 1.12 }],
   dials: {
     aggression: { desc: "shoves more and goes looking for fights", up: ["aggress", "shove", "push", "fight", "attack", "brutal", "violent"], down: ["peaceful", "avoid fights", "gentle", "passive"] },
     patience: { desc: "waits below for a clear chance instead of piling in", up: ["patien", "wait", "lurk", "sneak", "let them fight"], down: ["rush", "immediately", "impatient", "non stop"] },

@@ -6,12 +6,7 @@ export const manifest = {
   id: "volcano", name: "Volcano Run", teams: false, min: 2, max: 10,
   goal: "Reach the top first, or get higher than the rest.",
   rules: ["Lava rises, faster and faster. It ends your run.", "A shadow on the path means a meteor lands there.", "Ladders skip a long stretch, but rungs can snap.", "Get shoved over the edge and you drop to the path below."],
-  classes: [
-    { id: "sprinter", name: "Sprinter", desc: "Runs faster and tires more slowly.", speed: 1.05, regen: 1.3 },
-    { id: "tank", name: "Helmet", desc: "Shrugs off two meteors. Hard to shove.", speed: 1.02, armor: 2, mass: 1.7 },
-    { id: "climber", name: "Climber", desc: "Quick on ladders, and rungs snap less often.", speed: 0.95, climb: 1.06, sure: true },
-    { id: "trickster", name: "Trickster", desc: "Drops banana peels behind it.", speed: 1.035, banana: true },
-  ],
+  classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 1.02 }],
   dials: {
     risk: { desc: "takes ladders, runs through shadows and near the edge", up: ["risk", "ladder", "reckless", "brave", "yolo", "shortcut", "fearless"], down: ["safe", "careful", "cautious", "no ladders", "steady"] },
     aggression: { desc: "shoves people towards the edge", up: ["aggress", "shove", "push", "attack", "knock", "mean", "fight"], down: ["peaceful", "leave them alone", "gentle", "avoid people"] },
