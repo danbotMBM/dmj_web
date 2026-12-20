@@ -95,7 +95,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** the audience sees every tile, like televised poker. Nobody can act on it, because instructions are already locked.
 - **Notes:** modelled on Leduc hold'em (tiny deck, one shared card). In solved small poker the best play mixes bluffs and slow plays at random, so bluffing is a probability, never a fixed rule. Strength is exact enumeration against random hands, then shaded by how loosely each opponent has bet so far.
 
-## 9. Stock Pit (group trading) — NEXT
+## 9. Stock Pit (group trading) — BUILT
 **Goal:** be the richest when the bell rings.
 - Three toy companies, 10 trading bells of about 10 s. Everyone secretly buys, holds or sells at the same time, then prices jump together.
 - **Finish:** fixed bells, double-sized moves in the last three, forced sale at the end.
@@ -144,7 +144,7 @@ The user's description: the castle team has bows and shoots at the approaching z
 - **Demo:** arrows and dodges; a lever drops the gate; a zombie gets in. Both roles are shown to everyone.
 - **Suspense:** the last 10 s count double and the gate stays broken.
 
-## 13. Marble Run — NEXT
+## 13. Marble Run — BUILT
 **Goal:** first marble to the cup.
 - A wooden track with banks, gaps, forks and spinners. Marbles roll by themselves; steer a little, jump, bump.
 - **Finish:** gravity. 60 s after the first finisher's midpoint the track tips steeper. Hard end at 100 s by distance.
