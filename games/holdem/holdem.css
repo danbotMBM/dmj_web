@@ -8,7 +8,7 @@
 @font-face { font-family: "TT Elite"; font-display: swap; src: url(fonts/elite.woff2) format("woff2"); }
 @font-face { font-family: "TT Neon"; font-display: swap; src: url(fonts/neon.woff2) format("woff2"); }
 
-html, body { height: 100%; overflow: hidden; background: #171215; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: #171215; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 #bar, #stage, .slip { --ui: "TT Barlow", "Arial Narrow", sans-serif; font: 500 16px/1.2 var(--ui); color: #fff; }
 #bar button, #stage button, .slip button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
 #bar button:focus-visible, #stage button:focus-visible, .slip :focus-visible { outline: 3px solid #2fd0e8; outline-offset: 2px; }

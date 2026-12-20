@@ -442,6 +442,13 @@ function letGo(e) {
     rearranged();
 }
 addEventListener("pointerup", letGo);
+// iPhones can still zoom on a double tap despite touch-action. Controls are left
+// alone, since cancelling the touch would also cancel their click.
+let lastTouchEnd = -1e9;
+document.addEventListener("touchend", e => {
+    if (e.cancelable && e.timeStamp - lastTouchEnd < 350 && !e.target.closest("button, a, input, textarea, select, label")) e.preventDefault();
+    lastTouchEnd = e.timeStamp;
+}, { passive: false });
 addEventListener("pointercancel", letGo);
 addEventListener("keydown", e => {
     if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
