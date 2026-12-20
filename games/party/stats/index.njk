@@ -1,0 +1,96 @@
+---
+title: Toy Party stats
+noindex: true
+---
+{% extends "layouts/base.njk" %}
+{% block head %}
+<style>
+.tp { max-width: 980px; margin: 0 auto; padding: 24px 16px 60px; }
+.tp .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 20px; }
+.tp select, .tp input { font: inherit; padding: 7px 10px; border: 1px solid var(--borderColor-default, #888); border-radius: 6px; background: var(--bgColor-default); color: var(--fgColor-default); }
+.tp input[type=search] { flex: 1; min-width: 180px; }
+.tp button { font: inherit; font-weight: 600; padding: 8px 18px; border: 0; border-radius: 6px; cursor: pointer; background: var(--fgColor-accent); color: var(--bgColor-default); }
+.tp form { max-width: 320px; display: grid; gap: 10px; }
+.tp .scroll { overflow-x: auto; margin-bottom: 28px; }
+.tp table { display: table; width: 100%; margin: 0; }
+.tp th { text-align: left; } .tp td.n, .tp th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tp tr.few td { color: var(--fgColor-muted); }
+.tp td.plan { min-width: 260px; overflow-wrap: anywhere; } .tp td.plan small { display: block; color: var(--fgColor-muted); }
+</style>
+{% endblock %}
+{% block content %}
+<article class="markdown-body tp">
+  <h1>Toy Party stats</h1>
+  <form id="login" hidden>
+    <input id="user" placeholder="Username" aria-label="Username" autocomplete="username">
+    <input id="pass" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
+    <button>Log in</button>
+  </form>
+  <p id="note" role="status"></p>
+  <div id="stats" hidden>
+    <div class="bar">
+      <select id="days" aria-label="Period"><option value="3650">All time</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="1">Last day</option></select>
+      <select id="game" aria-label="Game"><option value="">All games</option></select>
+    </div>
+    <p id="totals"></p>
+    <h2>Games</h2><div class="scroll" id="games"></div>
+    <h2>Classes people picked</h2>
+    <p>Fair share is the win rate an average toy would get in those same games. "Beats" is how many opponents it finished ahead of: 50% is average. Rows with fewer than 20 plays are dimmed, because they can still be luck.</p>
+    <div class="scroll" id="classes"></div>
+    <h2>Moves their plans asked for</h2><div class="scroll" id="moves"></div>
+    <h2>How plans were read</h2><div class="scroll" id="sources"></div>
+    <h2>Plans people wrote</h2>
+    <div class="bar"><input id="find" type="search" placeholder="Search plans" aria-label="Search plans"></div>
+    <div class="scroll" id="prompts"></div>
+    <h2>CPU toys</h2><div class="scroll" id="cpu"></div>
+    <h2>Example plans, played by CPU toys</h2><div class="scroll" id="ideas"></div>
+  </div>
+</article>
+<script type="module">
+import { API_BASE } from "/utils.js";
+import { GAMES } from "/games/party/engine/registry.js";
+const $ = (id) => document.getElementById(id), KEY = "dmj-auth-token"; let data = null;
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+const pct = (x) => `${Math.round(x * 100)}%`, one = (x) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
+const man = (g) => GAMES[g]?.manifest, rules = (g, side) => man(g)?.sides?.find((s) => s.key === side) || man(g);
+const gameName = (g, side) => (man(g)?.name || g) + (side ? `, ${rules(g, side).name || side}` : ""), className = (g, side, c) => rules(g, side)?.classes?.find((k) => k.id === c)?.name || c, moveName = (g, side, a) => rules(g, side)?.actions?.[a]?.label || a;
+const SOURCE = { claude: "Read by Claude", offline: "Read by the offline reader", blank: "Left blank" };
+
+/** cols: [heading, value(row), "n" for numbers]. Values go in as text, so nothing a player typed can run. */
+function table(id, rows, cols, dim) {
+  if (!rows.length) return $(id).replaceChildren(el("p", "", "Nothing yet."));
+  $(id).replaceChildren(el("table", "", el("thead", "", el("tr", "", ...cols.map(([h, , c]) => el("th", c || "", h)))), el("tbody", "", ...rows.map((r) => el("tr", dim?.(r) ? "few" : "", ...cols.map(([, f, c]) => { const v = f(r); return el("td", c || "", ...(Array.isArray(v) ? v : [v])); }))))));
+}
+const score = [["Played", (r) => String(r.played), "n"], ["Won", (r) => one(r.won), "n"], ["Win rate", (r) => pct(r.won / r.played), "n"], ["Fair share", (r) => pct(r.fair / r.played), "n"], ["Beats", (r) => pct(r.beat), "n"]], few = (r) => r.played < 20;
+function draw() {
+  const only = $("game").value, f = (rows) => rows.filter((r) => !only || r.game === only), g = ["Game", (r) => gameName(r.game, r.side)], s = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  $("totals").textContent = `${s(data.parties, "party").replace("partys", "parties")}, ${s(data.games_played, "game")} and ${s(data.people_toys, "toy")} coached by people.`;
+  table("games", f(data.games), [["Game", (r) => gameName(r.game)], ["Played", (r) => String(r.played), "n"], ["Average length", (r) => (r.played ? `${Math.round(r.seconds)} s` : "-"), "n"], ["On the ballot", (r) => String(r.offered), "n"], ["Share of votes", (r) => (r.cast ? pct(r.votes / r.cast) : "-"), "n"]]);
+  table("classes", f(data.classes), [g, ["Class", (r) => className(r.game, r.side, r.key)], ...score], few);
+  table("moves", f(data.moves), [g, ["Move", (r) => moveName(r.game, r.side, r.key)], ...score], few);
+  table("sources", data.sources, [["All games", (r) => SOURCE[r.key] || r.key], ...score], few);
+  table("cpu", f(data.cpu_classes), [g, ["Class", (r) => className(r.game, r.side, r.key)], ...score], few);
+  table("ideas", f(data.ideas), [g, ["Plan", (r) => r.key, "plan"], ...score], few);
+  plans();
+}
+function plans() {
+  const only = $("game").value, q = $("find").value.trim().toLowerCase();
+  table("prompts", data.prompts.filter((r) => (!only || r.game === only) && (!q || r.prompt.toLowerCase().includes(q))), [["When", (r) => new Date(r.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })], ["Game", (r) => gameName(r.game, r.side)], ["Class", (r) => className(r.game, r.side, r.class)],
+    ["Plan", (r) => [r.prompt, el("small", "", `${r.source === "claude" ? "Claude" : "Offline reader"} understood: ${r.summary}`)], "plan"], ["Finished", (r) => (r.team ? (r.win === 1 ? "Won" : r.win ? "Draw" : "Lost") : `${r.place} of ${r.players}`), "n"], ["Locked in", (r) => (r.lock === null ? "time ran out" : `${Math.round(r.lock)} s`), "n"]]);
+}
+const login = (msg) => { $("stats").hidden = true; $("login").hidden = false; $("note").textContent = msg || ""; };
+async function load() {
+  const token = localStorage.getItem(KEY); if (!token) return login(); $("note").textContent = "Loading";
+  try {
+    const r = await fetch(`${API_BASE}/party/stats?days=${$("days").value}`, { headers: { Authorization: "Bearer " + token } }); if (r.status === 401) { localStorage.removeItem(KEY); return login("Log in to see the stats."); } if (!r.ok) throw new Error(r.status);
+    data = await r.json(); $("login").hidden = true; $("stats").hidden = false; $("note").textContent = ""; draw();
+  } catch { $("note").textContent = "Couldn't load the stats. Reload to try again."; }
+}
+$("login").onsubmit = async (e) => {
+  e.preventDefault(); $("note").textContent = "";
+  try { const r = await fetch(API_BASE + "/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: $("user").value.trim(), password: $("pass").value }) }); if (!r.ok) return login("That username and password don't match."); localStorage.setItem(KEY, (await r.json()).token); load(); } catch { login("Couldn't reach the server."); }
+};
+for (const [id, g] of Object.entries(GAMES)) $("game").append(new Option(g.manifest.name, id));
+$("game").onchange = draw; $("find").oninput = plans; $("days").onchange = load; load();
+</script>
+{% endblock %}

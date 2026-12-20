@@ -27,4 +27,7 @@ backend/main
 backend/tank_tactics.db
 backend/tank_tactics.db-wal
 backend/tank_tactics.db-shm
+backend/party.db
+backend/party.db-wal
+backend/party.db-shm
 backend/motion_recordings

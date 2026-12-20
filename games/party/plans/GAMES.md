@@ -18,7 +18,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** ricochets nobody aimed, one-armor duels in the last circle.
 - **Notes:** the original's charm is distinct tank personalities and few shells in play (5 for the player). Shells out are capped at 3 for readability with 10 tanks. Separate from the Tank Tactics 1v1 engine, which is tuned for a different game. Reuses its ideas: 200 ms perception delay, aim error, traced bank shots.
 
-## 2. Pocket Smash (platform fighter)
+## 2. Pocket Smash (platform fighter) — BUILT
 **Goal:** knock the others off the stage. 3 lives each.
 - Side view, one main platform and 2-4 floating ones. Light hit, charged hit, jump, double jump, shield, recover.
 - **Finish:** at 60 s floating platforms drop away; at 80 s everyone's damage climbs by itself; hard end at 120 s by lives, then lowest damage.
@@ -40,7 +40,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** teetering on the edge, double knock-outs.
 - **Notes:** Mario Party's version uses a 60 s limit and its own tips warn that constant pushing sends you over too, so a missed ram must be punishable. Flanking = get between the target and the center, then push outward.
 
-## 4. Capture the Flag (teams)
+## 4. Capture the Flag (teams) — BUILT
 **Goal:** bring their flag to your base more often than they bring yours.
 - Peg people on a felt field with cardboard walls. Tags in enemy territory send you home. Carriers are slower.
 - **Finish:** 120 s. In the last 30 s captures count double and returns take longer. Tie: walls fold down, next capture wins.
@@ -51,7 +51,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** both flags out at once.
 - **Notes:** attacker, roamer and defender are the standard bot split. Roles are *bids*, not fixed: each action's score drops when teammates already do it, so five "I attack" players still leave someone home. Uses tank pathfinding.
 
-## 5. Snake
+## 5. Snake — BUILT (as "Bead Snakes")
 **Goal:** be the longest snake when time runs out. Crash and you shrink to crumbs.
 - Grid of felt tiles, smooth-moving bead snakes. Heads into a body: out, body becomes food. Head-to-head: the longer survives.
 - **Finish:** 90 s. Border tiles fold up every 12 s. Golden bead at the center in the last 20 s. Out early ranks by time, then length.
@@ -73,7 +73,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** two bikes sealed in separate rooms, counting cells.
 - **Notes:** the Google AI Challenge (Tron) write-up gives the recipe: maximize Voronoi territory difference, then, once separated, switch to space filling that hugs walls. One-step lookahead with Voronoi costs one pass over the board per option, cheap for 10 bikes at 10 decisions/s.
 
-## 7. King of the Hill
+## 7. King of the Hill — BUILT
 **Goal:** collect the most seconds wearing the crown.
 - A stepped cake-like hill. Stand alone on top to score. Shove others down.
 - **Finish:** 90 s. Seconds are worth x2 after 45 s, x3 after 70 s.
@@ -106,7 +106,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** who sells first.
 - **Notes:** price change = noise + trend-following demand + pull toward a hidden fair value. That is the standard fundamentalist / chartist / noise model, where bubbles and crashes come out of the crowd rather than a script. Players are literally the crowd. Block-tower bars for prices, big and few.
 
-## 10. Demolition Derby
+## 10. Demolition Derby — BUILT
 **Goal:** last car running. Hit sides and roofs; noses are armored.
 - Pull-back toy cars in a tire ring with ramps.
 - **Finish:** the ring of tires tightens from 40 s. A car that hasn't hit anyone for 12 s starts leaking health.
@@ -117,7 +117,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** airborne cars.
 - **Notes:** damage = closing speed along the contact line x zone multiplier (front 0.3, rear 1, side 1.8, roof 2.5), attacker's own zone protects it. Comes from *Destruction Derby*, which used speed and angle. No source covered anti-camping; the leak is our answer. Doors, hoods and wheels pop off as health drops.
 
-## 11. Tiny Kitchen (Overcooked, teams)
+## 11. Tiny Kitchen (Overcooked, teams) — BUILT
 **Goal:** serve more orders than the other kitchen.
 - Two mirrored dollhouse kitchens. Fetch, chop, cook, plate, serve.
 - **Finish:** 120 s. Orders are worth double in the last 30 s. Tie: first plate out wins.
@@ -155,7 +155,7 @@ The user's description: the castle team has bows and shoots at the approaching z
 - **Suspense:** a final jump over a gap that can reorder everyone.
 - **Notes:** physics in track coordinates (distance along, sideways, height above) with gravity along the slope: no mesh collisions and no physics library, and stable. Rapier would be the pick if free tumbling were ever needed.
 
-## 14. Derby Day (horse race)
+## 14. Derby Day (horse race) — BUILT
 **Goal:** first past the post with whatever is left in the tank.
 - Rocking horses on a felt oval. Whip for speed, costs stamina. Hurdles, mud, hay bales.
 - **Finish:** two laps, about 70 s. The last stretch is wide, for overtaking.
@@ -166,7 +166,7 @@ The user's description: the castle team has bows and shoots at the approaching z
 - **Suspense:** the stamina bar empties 20 m from the post.
 - **Notes:** Umamusume's published mechanics give the structure: front-runners and closers, stamina as a pool, and a final kick worked out from what is left. The AI does the same sum, and dials skew its optimism.
 
-## 15. Volcano Run
+## 15. Volcano Run — BUILT
 **Goal:** climb highest before the lava or the meteors get you.
 - Peg people run up a spiral cardboard volcano. Shadows mark meteor landings. Shoving allowed.
 - **Finish:** lava rises, always faster. The summit has one flag. 75-100 s.

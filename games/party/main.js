@@ -11,7 +11,7 @@ import { makeToy, BODIES } from "./kit/toys.js";
 import { wood, cork } from "./kit/materials.js";
 import { cyl, box } from "./kit/shapes.js";
 import * as sound from "./kit/sound.js";
-import { hostRoom, compile, stayAwake } from "./net.js";
+import { hostRoom, compile, report, stayAwake } from "./net.js";
 
 const VIEWS = {}; const viewOf = async (id) => (VIEWS[id] ??= (await import(`./games/${id}.view.js`)).createView);
 const Q = new URLSearchParams(location.search), FAST = Q.has("fast"), $ = (s) => document.querySelector(s);
@@ -47,8 +47,8 @@ const room = hostRoom({
     if (d.k === "me" && state.phase === "lobby") { dress(p, d); changed(); }
     if (d.k === "vote" && state.phase === "vote" && state.options.includes(d.game)) { p.vote = d.game; changed(); }
     if (d.k === "draft" && state.phase === "coach" && !p.locked) { p.text = String(d.text || "").slice(0, 400); if (isClass(p, d.cls)) p.cls = d.cls; }
-    if (d.k === "lock" && state.phase === "coach" && !p.locked) { p.text = String(d.text || "").slice(0, 400); if (isClass(p, d.cls)) p.cls = d.cls; lock(p); changed(); }
-    if (d.k === "unlock" && state.phase === "coach") { p.locked = false; p.build = null; p.spec = null; changed(); }
+    if (d.k === "lock" && state.phase === "coach" && !p.locked) { p.text = String(d.text || "").slice(0, 400); if (isClass(p, d.cls)) p.cls = d.cls; p.lockedAt = (Date.now() - state.coachFrom) / 1000; lock(p); changed(); }
+    if (d.k === "unlock" && state.phase === "coach") { p.locked = false; p.lockedAt = null; p.build = null; p.spec = null; changed(); }
   },
   down() {}, replaced() { hud.replaceChildren(el("div", "sheet center", el("h2", "", "This party moved to another tab"))); },
 });
@@ -69,7 +69,7 @@ let onChange = null; function changed() { for (const p of state.players) push(p)
 function lock(p) {
   p.locked = true; sound.play("pop"); const man = manOf(p), text = (p.text || "").trim(), build = (p.build = {});
   const done = (spec) => { if (p.build !== build) return; p.spec = spec; push(p); };
-  build.promise = p.cpu || !text ? Promise.resolve(done(readInstructions(man, text))) : compile(room, { game: man.id, class: p.cls, color: p.color, text }).then((raw) => done(raw ? validateSpec(man, raw) : readInstructions(man, text)));
+  build.source = p.cpu ? "cpu" : text ? "claude" : "blank"; build.promise = p.cpu || !text ? Promise.resolve(done(readInstructions(man, text))) : compile(room, { game: man.id, class: p.cls, color: p.color, text }).then((raw) => { if (!raw) build.source = "offline"; done(raw ? validateSpec(man, raw) : readInstructions(man, text)); });
 }
 
 // ---------------------------------------------------------------- timing
@@ -124,13 +124,14 @@ async function vote() {
   const n = active().length; let ids = suits(n).filter((id) => id !== state.game); if (!ids.length) ids = suits(n);
   state.options = Q.get("game") ? [Q.get("game")] : shuffle(ids).slice(0, 3);
   for (const p of active()) p.vote = p.cpu ? state.options[(Math.random() * state.options.length) | 0] : null;
-  state.game = null; if (state.options.length === 1) return state.options[0];
+  state.ballot = {}; state.game = null; if (state.options.length === 1) return state.options[0];
   const cards = state.options.map((id) => { const m = GAMES[id].manifest, tally = el("div", "tally"); return { id, tally, e: el("article", "gamecard", el("h3", "", m.name), el("p", "", m.goal), el("small", "", m.sides ? `Two sides: ${m.sides[0].name} against ${m.sides[1].name}` : m.teams ? "Teams" : "Everyone for themselves"), tally) }; });
   live = lineup(active()); stage.inset = { left: 0, right: 0, top: stage.h * 0.4, bottom: 0 };
   setPhase("vote", [el("section", "sheet top", el("p", "eyebrow", `Game ${state.round} of ${state.rounds}${state.double ? ", worth double" : ""}`), el("h2", "", "Vote for the next game"), el("div", "cards", ...cards.map((c) => c.e)), el("span", "count", "")), skipBtn("Skip")]);
   hud.querySelector(".count").id = "count";
   onChange = () => { for (const c of cards) c.tally.replaceChildren(...active().filter((p) => p.vote === c.id).map((p) => chip(p))); };
   await until(SECS.vote, () => active().every((p) => p.vote || gone(p)));
+  state.ballot = Object.fromEntries(state.options.map((id) => [id, active().filter((p) => !p.cpu && p.vote === id).length]));
   const votes = (id) => active().filter((p) => p.vote === id).length, top = Math.max(...state.options.map(votes)); return shuffle(state.options.filter((id) => votes(id) === top))[0];
 }
 
@@ -146,7 +147,7 @@ async function demoReel(id, onCaption, loop) {
 /** Teams are drawn before the demo, so in a one-sided game everyone watches knowing which side they'll coach. */
 function deal() {
   const m = GAMES[state.game].manifest, ps = active();
-  for (const p of ps) { p.locked = false; p.text = ""; p.spec = null; p.build = null; p.team = undefined; }
+  for (const p of ps) { p.locked = false; p.lockedAt = null; p.text = ""; p.spec = null; p.build = null; p.team = undefined; }
   if (m.teams) shuffle([...ps]).forEach((p, i) => (p.team = i % 2));
   for (const p of ps) { const c = manOf(p).classes; p.cls = c[(Math.random() * c.length) | 0].id; }
 }
@@ -165,7 +166,7 @@ async function coach() {
   onChange = () => { const row = (p) => { const c = chip(p, p.locked ? "in" : "out"); c.append(el("small", "", p.locked ? "ready" : p.online || p.cpu ? "writing" : "reconnecting")); return c; }; who.replaceChildren(...(m.teams ? [0, 1].map((t) => el("div", "team", el("h4", "", teamName(m, t)), m.sides && el("p", "job", m.sides[t].job), ...ps.filter((p) => p.team === t).map(row))) : ps.map(row))); };
   const reel = await demoReel(state.game, (t) => (cap.textContent = t), true);
   for (const p of ps) if (p.cpu) { const { ideas } = manOf(p); p.text = ideas[(Math.random() * ideas.length) | 0]; lock(p); }
-  await until(SECS.coach, () => ps.every((p) => p.locked || gone(p)));
+  state.coachFrom = Date.now(); await until(SECS.coach, () => ps.every((p) => p.locked || gone(p)));
   for (const p of ps) if (!p.locked) lock(p);          // time's up: whatever they had typed counts
   state.deadline = 0; changed(); const side = hud.querySelector(".side"); side.replaceChildren(el("h2", "", "Winding up the toys"), el("p", "", "Pens down. Here we go."));
   await Promise.all(ps.map((p) => p.build.promise)); reel.stop();
@@ -188,15 +189,20 @@ async function play() {
   big.textContent = "Go!"; sound.play("go"); go = true; setTimeout(() => big.remove(), 700);
   await done; await new Promise((r) => setTimeout(r, FAST ? 200 : 900)); live = null; return sim;
 }
-/** Tournament points. Individual games: 10 down to 1 by place, ties share. Teams: 8 / 5 / 3, plus 2 for each side's best. */
+/** Tournament points. Individual games: 10 down to 1 by place, ties share. Teams: 8 win, 5 draw, 3 lose, the same for everyone on a side. How well a toy played never counts, only where it finished. */
 function award(sim) {
   const ps = active(), by = (id) => ps.find((p) => p.id === id), k = state.double ? 2 : 1, order = sim.ranking();
-  if (sim.result) { const r = sim.result(); for (const t of r.teams) { const won = r.winner < 0 ? 5 : r.teams[r.winner] === t ? 8 : 3, best = order.find((id) => t.ids.includes(id)); for (const id of t.ids) { by(id).gained = (won + (id === best ? 2 : 0)) * k; by(id).place = r.winner < 0 ? 1 : r.teams[r.winner] === t ? 1 : 2; } } }
+  if (sim.result) { const r = sim.result(); for (const t of r.teams) { const won = r.winner < 0 ? 5 : r.teams[r.winner] === t ? 8 : 3; for (const id of t.ids) { by(id).gained = won * k; by(id).place = r.winner < 0 ? 1 : r.teams[r.winner] === t ? 1 : 2; } } }
   else { let place = 0; order.forEach((id, i) => { const a = sim.players.find((p) => p.id === id), prev = i && sim.players.find((p) => p.id === order[i - 1]); if (i && !sim.tied(a, prev)) place = i; by(id).gained = placePoints(ps.length, place) * k; by(id).place = place + 1; }); }
   for (const p of ps) p.score += p.gained; const s = [...ps].sort((a, b) => b.score - a.score); s.forEach((p, i) => (p.rank = i && s[i - 1].score === p.score ? s[i - 1].rank : i + 1)); return { order: order.map(by), table: s };
 }
+/** One finished game for the stats page: classes, plans and places. No names. Test runs (?game, ?auto, ?fast) stay out unless ?log is there. */
+function record(sim) {
+  if (["game", "auto", "fast"].some((k) => Q.has(k)) && !Q.has("log")) return; const m = GAMES[state.game].manifest;
+  report(room, { party: state.party, game: state.game, round: state.round, rounds: state.rounds, seconds: sim.t, votes: state.ballot, toys: active().map((p) => { const s = sim.status(sim.players.find((q) => q.id === p.id)); return { cpu: !!p.cpu, class: p.cls, side: m.sides?.[p.team].key || "", team: m.teams ? p.team : -1, place: p.place, result: `${s.value} ${s.unit}`.trim(), prompt: (p.text || "").trim(), source: p.build.source, summary: p.spec?.summary || "", spec: p.spec, lock: p.cpu ? null : p.lockedAt }; }) });
+}
 async function results(sim) {
-  const { table } = award(sim), m = GAMES[state.game].manifest, r = sim.result?.(), head = r ? (r.headline ? r.headline : r.winner < 0 ? "It's a draw" : `${r.teams[r.winner].name} win ${Math.max(...sim.score)} to ${Math.min(...sim.score)}`) : `${active().filter((p) => p.place === 1).map((p) => p.name).join(" and ")} won ${m.name}`;
+  const { table } = award(sim); record(sim); const m = GAMES[state.game].manifest, r = sim.result?.(), head = r ? (r.headline ? r.headline : r.winner < 0 ? "It's a draw" : `${r.teams[r.winner].name} win ${Math.max(...sim.score)} to ${Math.min(...sim.score)}`) : `${active().filter((p) => p.place === 1).map((p) => p.name).join(" and ")} won ${m.name}`;
   state.phase = "results"; live = lineup(table, { heights: true }); stage.inset = { left: 0, right: Math.min(460, stage.w * 0.36), top: 40, bottom: 40 };
   setPhase("results", [el("section", "side", el("h2", "", head), el("p", "", state.round < state.rounds ? `${state.rounds - state.round} to go. The last one is worth double.` : "That was the last game."), el("ol", "table", ...table.map((p) => el("li", "", el("i", "", String(p.rank)), chip(p), el("small", "", `+${p.gained}`), el("b", "", String(p.score)))))), skipBtn("Next")]); changed(); sound.play("win");
   await until(SECS.results);
@@ -214,7 +220,7 @@ addEventListener("beforeunload", (e) => { if (!["lobby", "podium"].includes(stat
 async function main() {
   for (let i = 0; i < +(Q.get("cpus") || 0); i++) addCpu();
   for (;;) {
-    state.round = 0; state.game = null; state.deadline = 0; for (const p of state.players) Object.assign(p, { score: 0, playing: true, rank: 1, gained: 0, locked: false, spec: null });
+    state.party = Math.random().toString(36).slice(2, 14); state.round = 0; state.game = null; state.deadline = 0; for (const p of state.players) Object.assign(p, { score: 0, playing: true, rank: 1, gained: 0, locked: false, spec: null });
     lobby(); if (!Q.has("auto")) await new Promise((ok) => (skip = () => { if (state.players.length >= 2) { skip = null; ok(); } }));
     for (state.round = 1; state.round <= state.rounds; state.round++) {
       state.double = state.round === state.rounds; for (const p of state.players) p.playing = true;
