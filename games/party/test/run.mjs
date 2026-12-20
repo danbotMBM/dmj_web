@@ -5,7 +5,7 @@ const N = +(process.argv[3] || 60), COL = ["red", "orange", "yellow", "green", "
 let bad = 0;
 for (const id of ids) {
   const G = await import(`../games/${id}.js`), C = G.manifest.classes, cls = {}, cn = {};
-  const play = (players, seed) => { const g = G.create({ players, seed }); let k = 0; while (!g.over && k++ < 60 * 300) { g.step(); g.events.length = 0; }
+  const play = (players, seed) => { const g = G.create({ players, seed }); let k = 0; if (typeof g.then === "function") { bad++; console.log("  a sim must not have a then(): async code would treat it as a promise", id); } while (!g.over && k++ < 60 * 300) { g.step(); g.events.length = 0; }
     if (!g.over) { bad++; console.log("  DID NOT END", id, players.length, seed); }
     for (const p of g.players) if (!Number.isFinite(p.x ?? 0)) { bad++; console.log("  NaN", id, seed); } return g; };
   console.log(`\n${id}`);

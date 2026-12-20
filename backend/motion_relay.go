@@ -37,6 +37,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -50,7 +51,7 @@ import (
 
 const (
 	motionAlphabet   = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	motionMaxPads    = 8
+	motionMaxPads    = 12 // the party game seats 10, plus room for a phone that is reconnecting
 	motionMaxRooms   = 2000
 	motionMaxMsg     = 16 * 1024
 	motionRatePerSec = 400 // per connection; motion is ~60-200/s
@@ -147,12 +148,17 @@ func motionNewCode() string {
 }
 
 func motionWS(w http.ResponseWriter, r *http.Request) {
-	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		OriginPatterns: []string{
-			"danbotlab.com", "*.danbotlab.com",
-			"danbotlab", "*.danbotlab", "localhost", "localhost:*",
-		},
-	})
+	origins := []string{
+		"danbotlab.com", "*.danbotlab.com",
+		"danbotlab", "*.danbotlab", "localhost", "localhost:*",
+	}
+	// Pages the API already accepts (CORS_ORIGIN) may open the socket too, for LAN testing.
+	for _, o := range strings.Split(corsOrigin, ",") {
+		if u, err := url.Parse(strings.TrimSpace(o)); err == nil && u.Host != "" {
+			origins = append(origins, u.Host)
+		}
+	}
+	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: origins})
 	if err != nil {
 		return
 	}
@@ -408,6 +414,14 @@ func motionHealth(w http.ResponseWriter, r *http.Request) {
 	motion.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"ok": true, "rooms": n})
+}
+
+// motionOwnsRoom reports whether key is the host key of a live room.
+func motionOwnsRoom(room, key string) bool {
+	motion.Lock()
+	defer motion.Unlock()
+	r := motion.rooms[strings.ToUpper(room)]
+	return r != nil && key != "" && r.key == key
 }
 
 // ---- recordings ------------------------------------------------------------

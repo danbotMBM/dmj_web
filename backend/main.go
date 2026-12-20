@@ -101,6 +101,7 @@ func main() {
 	registerScoreRoutes()
 	registerHoldemAnalyticsRoutes()
 	registerTankTacticsRoutes()
+	registerPartyRoutes()
 	registerMetroRoutes()
 	registerAccountRoutes()
 	registerFeedbackRoutes()

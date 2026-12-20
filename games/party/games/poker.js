@@ -26,7 +26,7 @@ export const manifest = {
     shove: { label: "go all in", desc: "bet every chip", dials: { aggression: 0.5, caution: -1 }, words: ["all in", "all-in", "shove", "everything"] },
   },
   readings: {
-    hand_strength: { desc: "my chance of beating one random hand, 0-100", lo: 0, hi: 100, mid: 65, high: true, words: ["pair", "good hand", "good tiles", "strong hand", "high tile", "bad hand", "bad tiles", "weak hand", "nothing"], lowWords: ["bad", "weak", "nothing"] },
+    hand_strength: { desc: "my chance of beating one random hand, 0-100; any pair is 82 or more, three of a kind 99, anything below 82 is no pair", lo: 0, hi: 100, mid: 80, high: true, words: ["pair", "good hand", "good tiles", "strong hand", "high tile", "bad hand", "bad tiles", "weak hand", "nothing"], lowWords: ["bad", "weak", "nothing"] },
     my_chips: { desc: "chips I have", lo: 0, hi: 300, mid: 12, words: ["low on chips", "few chips", "running out", "short", "lots of chips", "rich"], highWords: ["lots", "rich"] },
     chips_rank: { desc: "my place by chips, 1 = leading", lo: 1, hi: 10, mid: 1, words: ["winning", "ahead", "in the lead", "losing", "behind", "last place"], highWords: ["losing", "behind", "last place"] },
     players_in_hand: { desc: "players still in this hand, me included", lo: 2, hi: 10, mid: 2, words: ["one on one", "heads up", "only one", "few players", "many players", "everyone is in"], highWords: ["many", "everyone"] },
@@ -70,7 +70,7 @@ class Poker {
   }
   emit(type, o = {}) { this.events.push({ type, ...o }); }
   step() { if (this.over) return; this.t += DT; if ((this.wait -= DT) <= 0) { const f = this.next; this.next = null; f(); } }
-  then(secs, f) { this.wait = secs; this.next = f; }
+  after(secs, f) { this.wait = secs; this.next = f; }
   live() { return this.table.filter((p) => !p.out && !p.folded); }
   get last() { return this.hand >= this.hands; }
   ante() { return [2, 2, 3, 4, 5, 6][Math.min(5, this.hand - 1)]; }
@@ -87,22 +87,22 @@ class Poker {
     }
     for (const p of this.live()) if (p.cls === "lookout") { const o = this.live().filter((q) => q !== p); if (o.length) { const q = p.rng.pick(o); p.glimpse = { q, tile: p.rng.pick(q.tiles) }; } }
     this.dealer = (this.dealer + 1) % this.n;
-    this.then(this.last ? 2.2 : 1.6, () => this.bettingRound());
+    this.after(this.last ? 2.2 : 1.6, () => this.bettingRound());
   }
   bettingRound() { for (const p of this.table) p.bet = 0; this.toCall = 0; this.raisesThisRound = 0; this.queue = this.order().filter((p) => p.chips > 0); if (this.queue.length < 2 && !this.last) this.queue = []; this.turn(); }
   order() { return this.table.map((_, k) => this.table[(this.dealer + k) % this.n]).filter((p) => !p.out && !p.folded); }
   turn() {
     this.acting = null;
-    if (this.live().length <= 1) return this.then(0.5, () => this.showdown());
+    if (this.live().length <= 1) return this.after(0.5, () => this.showdown());
     const p = this.queue.shift();
-    if (!p) return this.then(0.5, () => (this.stage === 0 ? this.reveal() : this.showdown()));
+    if (!p) return this.after(0.5, () => (this.stage === 0 ? this.reveal() : this.showdown()));
     if (p.folded || p.chips <= 0) return this.turn();
     this.acting = p; this.emit("turn", { id: p.id });
-    this.then(this.pace, () => { this.act(p); this.then(0.12, () => this.turn()); });
+    this.after(this.pace, () => { this.act(p); this.after(0.12, () => this.turn()); });
   }
   reveal() {
     this.stage = 1; this.shared = this.rig?.shared ?? this.deck.pop(); this.emit("shared", { tile: this.shared });
-    this.then(1.3, () => (this.last || this.live().filter((p) => p.chips > 0).length < 2 ? this.showdown() : this.bettingRound()));
+    this.after(1.3, () => (this.last || this.live().filter((p) => p.chips > 0).length < 2 ? this.showdown() : this.bettingRound()));
   }
   /** One decision: how good are my tiles really, given who is betting and what it costs? */
   act(p) {
@@ -153,7 +153,7 @@ class Poker {
     this.pot = 0; this.winner = main;
     this.emit("win", { id: main.id, show: inn.length > 1, text: inn.length > 1 ? `${main.name} wins with ${describeHand(main.tiles, this.shared)}` : `${main.name} takes it unseen` });
     const bust = this.table.filter((p) => !p.out && p.chips <= 0);
-    this.then(inn.length > 1 ? 3 : 1.9, () => {
+    this.after(inn.length > 1 ? 3 : 1.9, () => {
       for (const p of bust) { p.out = true; this.emit("out", { id: p.id, text: `${p.name} is out of chips` }); }
       if (bust.length) this.bustOrder.push(bust);
       if (this.last || this.table.filter((p) => !p.out).length < 2) { this.over = true; this.emit("over"); } else this.deal();
@@ -170,6 +170,6 @@ const i0 = (p) => p.i;
 const P = (i, cls, force) => ({ id: "d" + i, name: ["Red", "Blue", "Yellow"][i], color: ["red", "blue", "yellow"][i], hat: ["cowboy", "tophat", "fez"][i], cls, force: typeof force === "string" ? () => force : force });
 export const demo = [
   { caption: "Two secret tiles each, one shared tile. Best three win the pot", secs: 7.5, players: [P(0, "miser", "call"), P(1, "miser", "call")], prep: (s) => { s.rig = { d0: [9, 4], d1: [11, 6], shared: 9 }; s.pace = 0.5; } },
-  { caption: "Bet big and the others may fold, even when you have nothing", secs: 6.5, players: [P(0, "miser", "raise"), P(1, "miser", "fold"), P(2, "miser", "fold")], prep: (s) => { s.rig = { d0: [2, 5], d1: [8, 7], d2: [10, 3], shared: 12 }; s.pace = 0.7; s.dealer = s.table.findIndex((p) => p.id === "d0") - 1; if (s.dealer < 0) s.dealer = 2; } },
+  { caption: "Bet big and they may fold, even if you have nothing", secs: 6.5, players: [P(0, "miser", "raise"), P(1, "miser", "fold"), P(2, "miser", "fold")], prep: (s) => { s.rig = { d0: [2, 5], d1: [8, 7], d2: [10, 3], shared: 12 }; s.pace = 0.7; s.dealer = s.table.findIndex((p) => p.id === "d0") - 1; if (s.dealer < 0) s.dealer = 2; } },
   { caption: "On the last hand it's all in or fold", secs: 7, players: [P(0, "miser", "shove"), P(1, "miser", "shove")], prep: (s) => { s.hand = s.hands = 5; s.hands = 6; s.rig = { d0: [12, 8], d1: [7, 7], shared: 8 }; s.pace = 0.6; } },
 ];

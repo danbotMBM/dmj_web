@@ -1,0 +1,21 @@
+---
+title: Toybox asset kit · danbot lab
+description: "Every hat, body and prop in the Toybox party game."
+noindex: true
+permalink: /games/party/kit/index.html
+extraCss:
+  - /games/party/party.css
+---
+{% extends "layouts/base.njk" %}
+{% block head %}
+<script type="importmap">{ "imports": { "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js" } }</script>
+{% endblock %}
+{% block header %}{% endblock %}
+{% block content %}
+<main class="party kitview">
+  <canvas id="stage" aria-label="Asset kit"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+  <nav class="kitnav" id="nav"></nav>
+</main>
+<script type="module" src="/games/party/kit/viewer.js"></script>
+{% endblock %}

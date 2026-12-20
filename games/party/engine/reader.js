@@ -11,6 +11,8 @@ export function readInstructions(man, text) {
   const raw = emptySpec(man);
   const t = String(text || "").toLowerCase().replace(/[’‘]/g, "'");
   const clauses = t.split(/[.;!\n]|,| and then | then | but /).map((c) => c.trim()).filter(Boolean);
+  // "if we're losing, tackle everyone": a condition with no action of its own belongs to what follows
+  for (let i = clauses.length - 2; i >= 0; i--) if (/^(if|when|whenever|once|while|until|after)\b/.test(clauses[i]) && !Object.values(man.actions).some((a) => has(clauses[i], a.words))) clauses.splice(i, 2, clauses[i] + " " + clauses[i + 1]);
   const noted = new Set();
   for (const c of clauses) {
     const neg = NEG.test(c), k = STRONG.test(c) ? 3 : 2;
@@ -22,7 +24,7 @@ export function readInstructions(man, text) {
       if (!new RegExp(`\\b${col}\\b`).test(c)) continue;
       if (FRIEND.test(c)) raw.ally = col; else raw.rival = col;
     }
-    if (/\b(leader|winning|first place|in the lead|richest)\b/.test(c)) raw.target = "leader";
+    if (/\b(leader|(?<!(when|if|while|we're|we are|i'm|i am) )winning|first place|in the lead|richest)\b/.test(c)) raw.target = "leader";
     else if (/\b(weak\w*|hurt|damaged|smallest|easy)\b/.test(c)) raw.target = "weakest";
     else if (/\b(strong\w*|biggest|toughest)\b/.test(c)) raw.target = "strongest";
     else if (/\b(nearest|closest|whoever is (near|close))\b/.test(c)) raw.target = "nearest";
@@ -33,7 +35,7 @@ export function readInstructions(man, text) {
     if (reading && acts.length) {
       const [id, r] = reading, num = c.match(/\d+(\.\d+)?/);
       const high = has(c, r.highWords) ? true : has(c, r.lowWords) ? false : !!r.high;
-      raw.orders.push({ reading: id, op: high ? "above" : "below", value: num ? +num[0] : r.mid, action: acts[acts.length - 1], strength: k });
+      raw.orders.push({ reading: id, op: high ? "at_least" : "at_most", value: num ? +num[0] : r.mid, action: acts[acts.length - 1], strength: k });
     } else if (/\b(start|first|begin|early|right away|opening)\b/.test(c) && acts.length && !neg) raw.opening = acts[0];
     else for (const a of acts) { (neg ? raw.avoid : raw.favor).push(a); noted.add(a); }
   }

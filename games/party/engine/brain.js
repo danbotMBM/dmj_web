@@ -10,7 +10,7 @@
 //   rival, ally: color id or null
 //   favor, avoid: [action]
 //   opening: action or null            favored for the first seconds
-//   orders:  [{ reading, op: above|below, value, action, strength 1..3 }]
+//   orders:  [{ reading, op: at_least|at_most, value, action, strength 1..3 }]
 //   summary: one line shown back to the player
 // }
 import { clamp } from "./core.js";
@@ -43,7 +43,8 @@ export function validateSpec(man, raw) {
     const reading = man.readings[r?.reading];
     const value = Number(r?.value);
     if (!reading || !acts.includes(r.action) || !Number.isFinite(value)) continue;
-    s.orders.push({ reading: r.reading, op: r.op === "below" ? "below" : "above", value: clamp(value, reading.lo, reading.hi),
+    if (r.op === "at_most" ? value >= reading.hi : value <= reading.lo) continue; // always true, so not a condition
+    s.orders.push({ reading: r.reading, op: r.op === "at_most" ? "at_most" : "at_least", value: clamp(value, reading.lo, reading.hi),
       action: r.action, strength: clamp(Math.round(Number(r.strength) || 2), 1, 3) });
   }
   if (typeof o.summary === "string" && o.summary.trim()) s.summary = o.summary.trim().slice(0, 140);
@@ -79,7 +80,7 @@ export class Brain {
       for (const o of this.spec.orders) {
         if (o.action !== id) continue;
         const v = read(o.reading);
-        if (o.op === "above" ? v >= o.value : v <= o.value) s = Math.max(s, 0.35) * (1 + 0.9 * o.strength);
+        if (o.op === "at_least" ? v >= o.value : v <= o.value) s = Math.max(s, 0.35) * (1 + 0.9 * o.strength);
       }
       if (s > top) { top = s; best = id; }
     }
@@ -118,8 +119,8 @@ export function specSchema(man) {
     target: str(TARGETS), rival: str(["none", ...COLORS]), ally: str(["none", ...COLORS]),
     favor: { type: "array", items: str(acts) }, avoid: { type: "array", items: str(acts) },
     opening: str(["none", ...acts]),
-    orders: { type: "array", items: obj({ reading: str(Object.keys(man.readings)), op: str(["above", "below"]),
-      value: { type: "number" }, action: str(acts), strength: { type: "integer" } }) },
+    orders: { type: "array", items: obj({ reading: str(Object.keys(man.readings)), op: str(["at_least", "at_most"]),
+      value: { type: "number" }, action: str(acts), strength: { type: "integer", enum: [1, 2, 3] } }) },
     summary: { type: "string" },
   });
 }

@@ -29,10 +29,11 @@ export const manifest = {
     defend_goal: { label: "defend the goal", desc: "stand between the ball and our goal", dials: { attack: -1 }, words: ["defend", "guard", "protect", "stay back", "goalie", "block"] },
   },
   readings: {
+    goals_behind: { desc: "how many goals we are losing by, 0 when level or winning", lo: 0, hi: 6, mid: 1, high: true, words: ["losing", "behind", "down by"] },
+    goals_ahead: { desc: "how many goals we are winning by, 0 when level or losing", lo: 0, hi: 6, mid: 1, high: true, words: ["winning", "ahead", "in the lead", "up by"] },
     ball_distance: { desc: "tiles to the ball", lo: 0, hi: 22, mid: 3, words: ["ball is near", "ball is close", "near the ball", "ball is far"], highWords: ["far"] },
     goal_distance: { desc: "tiles to the goal we attack", lo: 0, hi: 22, mid: 6, words: ["near the goal", "near their goal", "close to the goal", "in front of goal", "close to goal"] },
     our_goal_danger: { desc: "tiles from the ball to our own goal", lo: 0, hi: 22, mid: 6, words: ["near our goal", "our goal"] },
-    score_lead: { desc: "our goals minus theirs", lo: -6, hi: 6, mid: 1, high: true, words: ["winning", "ahead", "losing", "behind", "lead"], highWords: ["winning", "ahead", "lead"], lowWords: ["losing", "behind"] },
     time_left: { desc: "seconds left", lo: 0, hi: 90, mid: 20, words: ["seconds", "end", "last", "double", "late"], lowWords: ["last", "end", "double", "left"] },
     has_ball_pressure: { desc: "opponents within 2 tiles of me", lo: 0, hi: 5, mid: 1, high: true, words: ["pressure", "surrounded", "crowded"] },
   },
@@ -213,7 +214,7 @@ class Soccer {
       const back = mates.filter((q) => q.intent === "defend_goal").length;
       scores.defend_goal = (ours ? 0.18 : 0.3 + 0.3 * ramp(danger, 9, 4)) / (1 + back * 1.2);
     }
-    const read = (k) => ({ ball_distance: dBall, goal_distance: dg, our_goal_danger: danger, score_lead: this.score[p.team] - this.score[1 - p.team], time_left: Math.max(0, this.left), has_ball_pressure: press })[k];
+    const read = (k) => ({ ball_distance: dBall, goal_distance: dg, our_goal_danger: danger, goals_behind: Math.max(0, this.score[1 - p.team] - this.score[p.team]), goals_ahead: Math.max(0, this.score[p.team] - this.score[1 - p.team]), time_left: Math.max(0, this.left), has_ball_pressure: press })[k];
     const act = p.force !== undefined ? (typeof p.force === "function" ? p.force(this.t) : p.force) : B.choose(scores, read, this.t);
     p.intent = act; p.target = t;
     const go = (c, arrive = 0.4) => { const x = c.x - p.x, y = c.y - p.y, l = Math.hypot(x, y), k = Math.min(1, l / arrive); if (l > 0.08) { p.mx = (x / l) * k; p.my = (y / l) * k; } };
