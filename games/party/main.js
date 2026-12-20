@@ -104,7 +104,7 @@ function lobby() {
   const join = state.room ? new URL("/games/party/pad.html#" + state.room, location.href).href : "", qr = el("div", "qr"), list = el("div", "crew"), go = button("Start the party", "big", () => skip?.()), rounds = el("div", "rounds");
   if (join) { const q = qrcode(0, "M"); q.addData(join); q.make(); qr.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); qr.firstChild.setAttribute("aria-label", "QR code to join"); }
   for (const n of [3, 5, 7]) { const b = button(`${n} games`, "pick", () => { state.rounds = n; lobby(); }); b.setAttribute("aria-pressed", String(state.rounds === n)); rounds.append(b); }
-  setPhase("lobby", [el("section", "join", el("h1", "", "Toybox"), el("p", "lead", "You coach. Your toy plays."), qr, el("p", "", "Scan to join, or enter ", el("b", "code", state.room || "...."), el("br"), `at ${location.host}/games/party/pad.html`), rounds, el("div", "row", button("Add a CPU toy", "quiet", addCpu), go)), list]);
+  setPhase("lobby", [el("section", "join", el("h1", "", "Toy Party"), el("p", "lead", "You coach. Your toy plays."), qr, el("p", "", "Scan to join, or enter ", el("b", "code", state.room || "...."), el("br"), `at ${location.host}/games/party/pad.html`), rounds, el("div", "row", button("Add a CPU toy", "quiet", addCpu), go)), list]);
   onChange = () => {
     const ps = state.players; go.disabled = ps.length < 2; list.replaceChildren(ps.length ? el("p", "crewcount", `${ps.length} of ${MAX} in`) : el("p", "crewcount", "Waiting for players. 2 to 10 can play."), ...ps.filter((p) => p.cpu).map((p) => { const b = button(`Remove ${p.name}`, "tiny", () => { state.players = state.players.filter((x) => x !== p); changed(); }); return b; }));
     const sig = JSON.stringify(ps.map((p) => [p.name, p.color, p.hat])); if (sig !== lobbySig || !live) { lobbySig = sig; live = ps.length ? lineup(ps) : lineup(ATTRACT); }
@@ -212,5 +212,5 @@ async function main() {
   }
 }
 // For poking at from the console and for tests: ff(20) plays 20 seconds of the current game without drawing them.
-globalThis.toybox = { state, stage, get live() { return live; }, skip: () => skip?.(), ff(secs) { for (let t = 0; t < secs && live; t += 1 / 30) live.frame(1 / 30); stage.look.copy(stage.goal.c); stage.dist = stage.goal.d; stage.pitchNow = stage.pitch; } };
+globalThis.toyparty = { state, stage, get live() { return live; }, skip: () => skip?.(), ff(secs) { for (let t = 0; t < secs && live; t += 1 / 30) live.frame(1 / 30); stage.look.copy(stage.goal.c); stage.dist = stage.goal.d; stage.pitchNow = stage.pitch; } };
 document.fonts.load("600 20px Jost").finally(main);

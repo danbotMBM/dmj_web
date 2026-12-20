@@ -1,4 +1,4 @@
-/* Toybox: painted wooden signs over a 3D craft table. Shared by the host screen, the kit viewer and the phone. */
+/* Toy Party: painted wooden signs over a 3D craft table. Shared by the host screen, the kit viewer and the phone. */
 @font-face { font-family: Jost; font-weight: 600; font-display: swap; src: url(/games/holdem/fonts/jost-600.woff2) format("woff2"); }
 :root { --ink: #17233a; --paint: #fffdf6; --sun: #ffc22e; --sun-d: #c98a06; --mat: #176a6b; --edge: #d5cdb8; }
 html, body { margin: 0; height: 100%; background: var(--mat); }

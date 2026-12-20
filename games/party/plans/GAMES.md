@@ -62,7 +62,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** being encircled while the border closes.
 - **Notes:** from Battlesnake bots: flood fill for reachable space, treat tails as passable because they move, Voronoi area for control, and only enter a head-to-head when longer. Flood fill is a *mask* on actions, so even "be reckless" snakes don't turn into walls.
 
-## 6. Light Bikes
+## 6. Light Bikes — NEXT
 **Goal:** outlast everyone. Your ribbon is a wall.
 - Toy motorbikes trailing colored plastic ribbon. Best of 3 rounds.
 - **Finish:** ribbons never fade, so space always runs out. Speed rises every 10 s. Typical round 25-40 s.
@@ -95,7 +95,7 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** the audience sees every tile, like televised poker. Nobody can act on it, because instructions are already locked.
 - **Notes:** modelled on Leduc hold'em (tiny deck, one shared card). In solved small poker the best play mixes bluffs and slow plays at random, so bluffing is a probability, never a fixed rule. Strength is exact enumeration against random hands, then shaded by how loosely each opponent has bet so far.
 
-## 9. Stock Pit (group trading)
+## 9. Stock Pit (group trading) — NEXT
 **Goal:** be the richest when the bell rings.
 - Three toy companies, 10 trading bells of about 10 s. Everyone secretly buys, holds or sells at the same time, then prices jump together.
 - **Finish:** fixed bells, double-sized moves in the last three, forced sale at the end.
@@ -128,18 +128,22 @@ Status: **BUILT** = playable on this branch.
 - **Suspense:** a fire while the last order is on the counter.
 - **Notes:** research splits it into picking subtasks and not bumping into each other. "Too Many Cooks" infers what partners are doing; we can read it directly, so tasks are auctioned: each chef bids time-to-finish, adjusted by dials. Hallways are never one tile wide. Interaction between teams needs the tomato, otherwise it is two solo games.
 
-## 12. Castle Night (zombies vs castle, team)
-**Goal:** keep the heart alive until sunrise. Everyone wins or loses together; best defender ranks first.
-- A wooden-block castle, three gates, felt zombies. Day 10 s to build, night to fight, three nights.
-- **Finish:** waves grow on a clock. Sunrise at 150 s, or the heart breaks.
-- **Scale:** zombies per wave about 6 + 4 per player; gates 2 to 4.
-- **Classes:** Archer, Knight (holds a gate), Builder (repairs blocks), Alchemist (slow puddles).
-- **Actions:** hold gate, shoot, repair, rescue a teammate, sortie, guard heart, collect coins. **Dials:** bravery, teamwork, greed (coins are points), caution.
-- **Demo:** zombies chew a gate; repair; down and rescue; sunrise.
-- **Suspense:** the last wave has a giant.
-- **Notes:** the research did not turn up the exact Minecraft mode meant. Built from the general shape; **question for review**. Zombies follow one shared flow field, so hundreds are cheap. Personal points keep it competitive inside the team.
+## 12. Castle Night (zombies vs castle, two teams) — NEXT
+The user's description: the castle team has bows and shoots at the approaching zombie team, who dodge arrows and find their way through the castle entrance. Defenders can also set off traps, for example with a lever.
 
-## 13. Marble Run
+**Goal:** zombies get inside the castle; defenders stop them. Then the sides swap.
+- A felt field with cover leads to a cardboard and wooden-block castle. Defenders stand on the wall; zombies cross the field, then pick a way through the entrance (main gate, side door, broken wall).
+- **Two halves** of about 55 s with sides swapped, so the uneven roles are fair. A zombie that gets in scores and starts again from the far edge; a zombie that is shot also starts again after a short wait. More break-ins wins.
+- **Traps on levers:** falling portcullis, rolling log, trapdoor, sticky glue. A defender has to leave their shooting spot and walk to the lever; each trap then resets slowly. Zombies can see which traps are ready.
+- **Finish:** fixed clock. Extra entrances break open as each half runs on, so defending gets harder.
+- **Scale:** 1v1 to 5v5. Odd numbers and small games are evened out with plain felt zombies (no player color) on the attacking side, the same number in both halves. Field width and the number of levers grow with players.
+- **Classes:** one pick covers both roles, and the phone shows both lines. To settle while building; starting point: Quick (runs fast / fast weak arrows), Tough (takes two arrows / slow heavy arrows), Sneaky (harder to spot / resets traps faster), Jumper (hops low walls / shoots over cover).
+- **Actions:** zombie: rush the gate, dodge, use cover, take the side way, follow the pack, bait a trap. Defender: shoot nearest, shoot leader, lead the target, pull a lever, guard the entrance, change spot. Plans can say different things for each half.
+- **Dials:** bravery, patience, teamwork, trap use, dodging.
+- **Demo:** arrows and dodges; a lever drops the gate; a zombie gets in; sides swap.
+- **Suspense:** the last 10 s of each half count double and the gate stays broken.
+
+## 13. Marble Run — NEXT
 **Goal:** first marble to the cup.
 - A wooden track with banks, gaps, forks and spinners. Marbles roll by themselves; steer a little, jump, bump.
 - **Finish:** gravity. 60 s after the first finisher's midpoint the track tips steeper. Hard end at 100 s by distance.
@@ -206,10 +210,11 @@ Status: **BUILT** = playable on this branch.
 - **Notes:** Buckland's *Simple Soccer* contributed scored support spots, pass-safety checks and kick noise (perfect kicks look robotic). One nearest chaser per team prevents the beehive. Choosing "chase" gets less attractive when a teammate is closer, so five ball-hogs still spread out.
 
 ---
-## Questions to settle at review
-1. Castle Night: which Minecraft game did you have in mind?
-2. Should intent labels ("going for Blue") show on the big screen? They help spectators but reveal plans once play starts.
-3. Names: "Toybox" and all the game titles are placeholders.
+## Settled at the first review
+- The party is called **Toy Party**. Individual game titles are still placeholders.
+- Intent labels ("flank Blue") stay on the big screen.
+- Castle Night is zombies against archers, with traps (see game 12).
+- Second batch of four, chosen for variety since the user left the pick open: Castle Night (uneven teams), Marble Run (race), Light Bikes (arena), Stock Pit (no arena at all).
 
 ## Sources
 [Game AI Pro: utility considerations](https://www.oreilly.com/library/view/game-ai-pro/9781351647748/xhtml/25_Chapter13.xhtml),

@@ -3,7 +3,7 @@ import { joinRoom } from "./net.js";
 import { GAMES } from "./engine/registry.js";
 import { PALETTE, COLOR_IDS, inkOn } from "./kit/palette.js";
 const app = document.querySelector("#app"), room = location.hash.slice(1).toUpperCase();
-const store = { get: (k) => { try { return localStorage.getItem("toybox-" + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem("toybox-" + k, v); } catch {} } };
+const store = { get: (k) => { try { return localStorage.getItem("toyparty-" + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem("toyparty-" + k, v); } catch {} } };
 const el = (tag, o = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(o)) k === "style" ? Object.entries(v).forEach(([a, b]) => e.style.setProperty(a, b)) : k in e ? (e[k] = v) : e.setAttribute(k, v); e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false)); return e; };
 const btn = (o, ...k) => el("button", { type: "button", ...o }, ...k), paint = (c) => ({ "--s": PALETTE[c], "--t": inkOn(c) });
 let pid = store.get("pid"); if (!pid) store.set("pid", (pid = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("")));

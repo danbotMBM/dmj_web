@@ -1,4 +1,4 @@
-# Toybox: the shared plan
+# Toy Party: the shared plan
 
 Working title. A party game where 2-10 people in one room each coach a toy. Phones are
 private notebooks, the big screen is the show. The per-game plans are in [GAMES.md](GAMES.md).

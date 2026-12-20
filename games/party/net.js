@@ -1,7 +1,7 @@
 // Phones <-> host over the site's existing relay (backend/motion_relay.go).
 // Nothing here is time-critical, so unlike games/motion/link.js there is no peer-to-peer path.
 import { API_BASE } from "/utils.js";
-const STORE = "toybox-room";
+const STORE = "toyparty-room";
 
 class Socket {
   constructor(hello, onMessage, onDown) { Object.assign(this, { hello, onMessage, onDown, delay: 400, closed: false }); this.open(); }
