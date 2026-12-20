@@ -50,7 +50,7 @@ export function describe(man, s) {
   for (const [d, v] of Object.entries(s.dials)) if (Math.abs(v) >= 1) bits.push(`${v > 0 ? (v > 2 ? "very high" : "high") : v < -2 ? "very low" : "low"} ${d.replace(/_/g, " ")}`);
   if (s.favor.length) bits.push("likes to " + s.favor.map((a) => man.actions[a].label).join(", "));
   if (s.avoid.length) bits.push("avoids: " + s.avoid.map((a) => man.actions[a].label).join(", "));
-  if (s.rival) bits.push(`out to get ${s.rival}`);
+  if (s.rival) bits.push(`${s.favor?.includes("copy") ? "copying" : "out to get"} ${s.rival}`);
   if (s.ally) bits.push(`goes easy on ${s.ally}`);
   if (s.target !== "any") bits.push(`goes for the ${s.target}`);
   if (s.orders.length) bits.push(`${s.orders.length} special order${s.orders.length > 1 ? "s" : ""}`);

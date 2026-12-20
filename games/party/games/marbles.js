@@ -24,7 +24,7 @@ export const manifest = {
     shortcut: { label: "take the risk", desc: "fast lane with holes and no rail, boost pads by the open edge, always jump", dials: { risk: 1 }, words: ["shortcut", "risk", "fast lane", "jump", "leap"] },
     bump: { label: "bump", desc: "steer into the target and shove it sideways", dials: { aggression: 1 }, words: ["bump", "ram", "knock", "shove", "push", "hit", "attack"] },
     block: { label: "block", desc: "stay in front of whoever is right behind", dials: { defense: 1 }, words: ["block", "in front of them", "don't let"] },
-    draft: { label: "draft", desc: "tuck in behind the marble ahead for extra speed", dials: { patience: 1, aggression: -0.2 }, words: ["draft", "follow", "behind", "slipstream", "tuck"] },
+    draft: { label: "draft", desc: "tuck in behind the marble ahead for extra speed. To draft behind one player, set `rival` to their color", dials: { patience: 1, aggression: -0.2 }, words: ["draft", "follow", "behind", "slipstream", "tuck"] },
     hop: { label: "hop over", desc: "jump over marbles and obstacles in the way", dials: { risk: 0.4, patience: -0.3 }, words: ["hop", "jump over", "over them"] },
   },
   readings: {
