@@ -336,21 +336,13 @@ func (s *ttServer) validate(ctx context.Context, raw string) (*ttValidation, err
 	return &v, nil
 }
 
-// Notes the validator always adds that aren't worth a repair round.
+// Any validator note means something the model wrote was dropped or defaulted.
 func ttWorthRepair(v *ttValidation) bool {
-	if !v.OK {
-		return true
-	}
-	for _, n := range v.Notes {
-		if !strings.HasPrefix(n, "added a fallback rule") {
-			return true
-		}
-	}
-	return false
+	return !v.OK || len(v.Notes) > 0
 }
 
-// compile turns instructions into a validated Tactics. Returns the Tactics
-// JSON as the model wrote it (the page validates it again itself) and the
+// compile turns instructions into a validated spec. Returns the spec as the
+// validator normalised it (the page validates it again itself) and the
 // validator's readable view, which is all the tagger gets to see.
 func (s *ttServer) compile(ctx context.Context, instructions string) (string, *ttValidation, error) {
 	msgs := []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(
@@ -373,19 +365,20 @@ func (s *ttServer) compile(ctx context.Context, instructions string) (string, *t
 		if attempt < ttRepairRounds {
 			report, _ := json.Marshal(map[string][]string{"errors": v.Errors, "notes": v.Notes})
 			msgs = append(msgs, msg.ToParam(), anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(
-				"The validator reported these problems with that Tactics:\n"+string(report)+
-					"\nFix them and reply with the complete corrected Tactics in one ```json code block, and nothing else.")))
+				"The validator reported these problems with that spec:\n"+string(report)+
+					"\nFix them and reply with the complete corrected spec in one ```json code block, and nothing else.")))
 		}
 	}
 	if !v.OK {
-		return "", nil, fmt.Errorf("compiled Tactics failed validation: %s", strings.Join(v.Errors, "; "))
+		return "", nil, fmt.Errorf("compiled spec failed validation: %s", strings.Join(v.Errors, "; "))
 	}
-	return raw, v, nil
+	_ = raw
+	return string(v.Tactics), v, nil
 }
 
-const ttTaggerSystem = `You label AI tanks in Tank Tactics, a top-down 1v1 tank game. Each tank is driven by a rule list: ten times a second the first rule whose conditions all hold runs.
+const ttTaggerSystem = `You label AI tanks in Tank Tactics, a top-down 1v1 tank game. Each tank is driven by a spec: personality traits, the stances it holds (the highest-ranked one that applies wins), and quick habits.
 
-You'll get one tank's rules, in plain English and as JSON. Pick the 3 tags from the allowed list that best describe how this tank will actually play, judging by what the rules make it do most of the time. Prefer tags that set this tank apart over generic ones, and don't pick two tags that say the same thing.`
+You'll get one tank's spec, in plain English and as JSON. Pick the 3 tags from the allowed list that best describe how this tank will actually play, judging by its traits and the stances it will hold most of the time. Prefer tags that set this tank apart over generic ones, and don't pick two tags that say the same thing.`
 
 func (s *ttServer) tag(ctx context.Context, v *ttValidation) ([]string, error) {
 	compact, _ := json.Marshal(json.RawMessage(v.Tactics))

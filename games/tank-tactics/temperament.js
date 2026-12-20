@@ -50,7 +50,7 @@ export const READINGS = {
   threat_soon: "seconds until a shell hits me (999 if none)",
   shells_ready: "my shells ready to fire",
   my_shells_out: "my shells in the air",
-  enemy_shells_out: "their shells in the air",
+  enemy_shells_out: "their shells in the air (3+ means they have just emptied their gun)",
   enemy_approach: "how fast they're closing on me (tiles/s)",
   enemy_speed: "how fast they're moving (tiles/s)",
   time_left: "seconds left in the round",
@@ -119,11 +119,11 @@ export function validateSpec(input) {
     if (!HABIT_RESPONSES[ch] || !HABIT_RESPONSES[ch].includes(h.response) || !READINGS[h.trigger?.reading]) { notes.push("habit dropped"); continue; }
     habits.push({
       trigger: { reading: h.trigger.reading, op: h.trigger.op === "gt" ? "gt" : "lt", value: num(h.trigger.value, -1000, 1000, 0) },
-      channel: ch, response: h.response, duration: num(h.duration_s, 0.2, 3, 1), priority: Math.round(num(h.priority, 1, 3, 2)),
+      channel: ch, response: h.response, duration: num(h.duration_s ?? h.duration, 0.2, 3, 1), priority: Math.round(num(h.priority, 1, 3, 2)),
       label: String(h.label || `${h.response.replace(/_/g, " ")}`).slice(0, 40),
     });
   }
-  const bp = o.breaking_point;
+  const bp = o.breaking_point ?? o.breaking; // a spec that was already validated says "breaking"
   const breaking = bp && BREAKING.includes(bp.trigger) && kinds.includes(bp.becomes)
     ? { trigger: bp.trigger, param: num(bp.param, 0, 90, 0), becomes: bp.becomes } : null;
   return {
@@ -618,3 +618,18 @@ export function makeAI(program, me, seed) {
   return new TacticsAI(t, me, seed);
 }
 export const isSpec = (p) => !!p && p.spec_version === SPEC_VERSION;
+
+// A stored program (spec or old rule list) made ready to run, or null if it's broken.
+export function checkProgram(p) {
+  if (isSpec(p)) return validateSpec(p).spec;
+  return validateRules(p).tactics || null;
+}
+
+// Every part of a spec in plain lines: traits, stances, habits.
+export function describeFull(sp) {
+  return [
+    ...describeSpec(sp),
+    ...sp.stances.map((st) => `Stance ${st.kind} (rank ${st.rank}, weight ${st.weight}): "${st.label}"${st.when.length ? " when " + st.when.map(considerationEn).join(" and ") : " always"}`),
+    ...sp.habits.map((h) => `Habit "${h.label}": ${habitEn(h)}`),
+  ];
+}

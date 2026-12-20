@@ -2,7 +2,7 @@
 
 import { createMatch, step, startRound, bulletsOut, minesOut, shellsReady, angleDiff, T, TPS, MAPS, SIM_VERSION } from "./sim.js";
 import { AI_LIMITS } from "./ai.js";
-import { makeAI, isSpec, validateSpec } from "./temperament.js";
+import { makeAI, isSpec, validateSpec, checkProgram, describeFull } from "./temperament.js";
 import { SPECS } from "./specs.js";
 import { validate, readable, readableSetup } from "./tactics.js";
 import { Renderer } from "./render.js";
@@ -160,7 +160,7 @@ async function build(e) {
   const timer = setInterval(() => { wait.querySelector("[data-s]").textContent = `${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
   try {
     const r = await api("/build", { method: "POST", body: { instructions: text } });
-    if (!validate(r.tactics).tactics) throw new Error("Your tank came back broken. Try building it again.");
+    if (!checkProgram(r.tactics)) throw new Error("Your tank came back broken. Try building it again.");
     wait.remove();
     const pending = { id: r.id, tags: r.tags };
     localStorage.setItem(LS_PENDING, JSON.stringify(pending));
@@ -328,8 +328,9 @@ function openSettings() {
   $("settings-record").textContent = me ? `${recordText(me.record)} · best streak ${me.bestStreak} · runs won ${me.runsWon}` : "";
   $("dev-rules").hidden = !(DEV && me?.active);
   if (DEV && me?.active) {
-    const t = validate(me.active.tactics).tactics;
-    $("dev-rules-list").innerHTML = t ? [...readableSetup(t), ...readable(t)].map((l) => `<li>${esc(l)}</li>`).join("") : "";
+    const t = checkProgram(me.active.tactics);
+    const lines = !t ? [] : isSpec(t) ? describeFull(t) : [...readableSetup(t), ...readable(t)];
+    $("dev-rules-list").innerHTML = lines.map((l) => `<li>${esc(l)}</li>`).join("");
   }
 }
 $("name-form").addEventListener("submit", async (e) => {
@@ -396,7 +397,7 @@ async function findOpponent(challenge = null) {
     const q = challenge ? `?opp=${encodeURIComponent(challenge)}` : game.opp ? `?not=${encodeURIComponent(game.opp.opp)}` : "";
     const o = await api(`/opponent${q}`);
     // House tanks are temperament specs; player builds are still rule lists until the compiler moves over.
-    o.t = o.preset ? SPECS[o.preset] : validate(o.tactics).tactics;
+    o.t = o.preset ? SPECS[o.preset] : checkProgram(o.tactics);
     if (!o.t) throw new Error("That opponent's tank is broken. Try again.");
     game.opp = o;
     showVersus();
@@ -605,8 +606,8 @@ async function watchReplay(id) {
   try { g = await api(`/games/${id}`); } catch (e) { alertIn($("games-list"), e.message); return; }
   if (g.simVersion !== SIM_VERSION) { alertIn($("games-list"), "This battle was played on an older version of the game and can't be replayed."); return; }
   const oppP = g.oppTactics ?? SPECS[g.opp.replace(/^p:/, "")];
-  const oppT = isSpec(oppP) ? oppP : validate(oppP).tactics;
-  const myT = g.mode === "tactics" ? validate(g.myTactics).tactics : null;
+  const oppT = checkProgram(oppP);
+  const myT = g.mode === "tactics" ? checkProgram(g.myTactics) : null;
   if (!oppT || (g.mode === "tactics" && !myT) || (g.mode === "pilot" && !g.inputs)) { alertIn($("games-list"), "This battle can't be replayed."); return; }
   await enterBattleScreen();
   game.mode = "replay";
