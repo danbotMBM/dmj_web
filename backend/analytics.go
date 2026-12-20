@@ -630,6 +630,10 @@ const geoWarmCooldown = time.Hour
 var (
 	geoWarmMu sync.Mutex
 	geoWarmAt = map[string]time.Time{}
+
+	// geoWarming counts background lookups still running, so tests can wait for
+	// them before closing the database.
+	geoWarming sync.WaitGroup
 )
 
 // warmGeoCache resolves any of the given IPs that aren't cached yet, in the background.
@@ -668,7 +672,7 @@ func warmGeoCache(ips []string) {
 	geoWarmMu.Unlock()
 
 	if len(pending) > 0 {
-		go resolveGeoIPs(pending)
+		geoWarming.Go(func() { resolveGeoIPs(pending) })
 	}
 }
 

@@ -208,7 +208,7 @@ func handleTriviaResults(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	go warmGeoCache(ips)
+	geoWarming.Go(func() { warmGeoCache(ips) })
 
 	var total int
 	analyticsDB.QueryRow(`SELECT COUNT(*) FROM trivia_scores WHERE trivia_date=?`, date).Scan(&total)
@@ -326,7 +326,7 @@ func handleTriviaScoreboard(w http.ResponseWriter, r *http.Request) {
 			"me":    mine[i],
 		}
 	}
-	go warmGeoCache(ips)
+	geoWarming.Go(func() { warmGeoCache(ips) })
 
 	resp := map[string]interface{}{
 		"date":          date,

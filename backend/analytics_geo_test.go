@@ -39,6 +39,7 @@ func openLegacyDB(t *testing.T) {
 		t.Fatal("initAnalyticsDB left analyticsDB nil")
 	}
 	t.Cleanup(func() {
+		geoWarming.Wait()
 		analyticsDB.Close()
 		analyticsDB = nil
 	})
