@@ -93,6 +93,9 @@ else
         --exclude='backend/tank_tactics.db' \
         --exclude='backend/tank_tactics.db-wal' \
         --exclude='backend/tank_tactics.db-shm' \
+        --exclude='backend/party.db' \
+        --exclude='backend/party.db-wal' \
+        --exclude='backend/party.db-shm' \
         "$SRC_DIR/" "$DEST_DIR/"
 
     # Copy backend binary

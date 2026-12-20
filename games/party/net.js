@@ -59,3 +59,8 @@ export function stayAwake() {
 export async function compile(room, body) {
   try { const r = await fetch(API_BASE + "/party/compile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ room: room.room, key: room.key, ...body }), signal: AbortSignal.timeout(12000) }); if (!r.ok) return null; return (await r.json()).spec || null; } catch { return null; }
 }
+/** Saves a finished game for the stats. The party never waits for it, and it doesn't matter if it fails. */
+export async function report(room, game) {
+  const body = JSON.stringify({ room: room.room, key: room.key, ...game });
+  for (let i = 0; i < 3; i++) { try { const r = await fetch(API_BASE + "/party/results", { method: "POST", headers: { "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(10000) }); if (r.ok || r.status === 400) return; } catch {} await new Promise((ok) => setTimeout(ok, 5000)); }
+}

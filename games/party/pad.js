@@ -55,7 +55,7 @@ function dress() {
   const canvas = el("canvas", { "aria-label": "Your toy" }), hatLine = el("p", {}, ""), step = (n) => { if (!hats) return; const i = hats.HATS.indexOf(me.hat); me.hat = hats.HATS[(i + n + hats.HATS.length) % hats.HATS.length]; send(); };
   startPreview(canvas, hatLine);
   return [card("Make your toy", name, el("div", { className: "swatches" }, ...COLOR_IDS.map((c) => btn({ style: paint(c), disabled: S.taken.includes(c), "aria-pressed": String(c === me.color), onclick: () => { me.color = c; send(); } }, c))), el("div", { className: "hat" }, btn({ onclick: () => step(-1) }, "Prev hat"), canvas, btn({ onclick: () => step(1) }, "Next hat"), hatLine)),
-    btn({ className: "go", onclick: () => { if (!me.name.trim()) return name.focus(); ready = true; send(); draw(); } }, "I'm ready")];
+    btn({ className: "go", onclick: () => { if (!me.name.trim()) return name.focus(); ready = true; send(); draw(); } }, "I'm ready"), el("p", { className: "fine" }, "Plans are saved without your name, to help balance the games.")];
 }
 const waiting = () => [card("You're in the box", "Watch the big screen. The host starts the party."), btn({ className: "soft", onclick: () => { ready = false; draw(); } }, "Change my toy")];
 const voteScreen = () => [card("What next?", ...S.options.map((id) => { const m = GAMES[id].manifest; return btn({ className: "opt", "aria-pressed": String(S.me.vote === id), onclick: () => tell({ k: "vote", game: id }) }, el("b", {}, m.name), el("span", {}, m.goal)); }))];
