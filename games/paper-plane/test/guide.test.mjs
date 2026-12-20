@@ -20,7 +20,7 @@ assert.ok(upFromLevel(0, 30, flat)[0] < -0.4, 'right edge down');
 assert.ok(upFromLevel(30, 0, flat)[2] < -0.4, 'top edge up');
 
 // 4. Full stick on both axes is still in range; upright and face down are not.
-const tip = (b, g) => tipAngle(upFromLevel(b, g, flat));
+const tip = (b, g) => upFromLevel(b, g, flat);
 assert.ok(!outOfRange(tip(TILT.full, TILT.full), false), 'both axes full');
 assert.ok(outOfRange(tip(90, 0), false) && outOfRange(tip(180, 0), false) && outOfRange(tip(0, 80), false), 'way out');
 
@@ -28,7 +28,11 @@ assert.ok(outOfRange(tip(90, 0), false) && outOfRange(tip(180, 0), false) && out
 const a = upFromLevel(90, 3, flat), b = upFromLevel(90, -3, flat);
 near(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), 0, 0.12, 'steady upright');
 
-// 6. No flicker at the edge.
-const mid = TILT.full + (GUIDE.outBy + GUIDE.backBy) / 2;
-assert.equal(outOfRange(mid, false), false); assert.equal(outOfRange(mid, true), true);
+// 6. No flicker at the edge, and banking gets more room than pitching.
+const mid = TILT.full + (GUIDE.outBy + GUIDE.backBy) / 2, edge = TILT.full + GUIDE.outBy;
+for (const [b, g] of [[mid, 0], [-mid, 0], [0, mid + GUIDE.rollExtra], [0, -mid - GUIDE.rollExtra]]) {
+  assert.equal(outOfRange(tip(b, g), false), false); assert.equal(outOfRange(tip(b, g), true), true);
+}
+assert.ok(outOfRange(tip(edge + 5, 0), false), 'pitch past its edge');
+assert.ok(!outOfRange(tip(0, edge + 5), false) && !outOfRange(tip(0, -edge - 5), false), 'the same bank is still fine');
 console.log('guide: ok');

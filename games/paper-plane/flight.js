@@ -277,6 +277,7 @@ export class TiltStick {
 
 export const GUIDE = {
   outBy: 20,   // deg past full stick before the guide calls the phone out of range (both axes full is ~13 past)
+  rollExtra: 15, // deg more than that when the tip is side to side: banking gets more room than pitching
   backBy: 10,  // deg past full stick at which it is back in range (the gap stops flicker)
 };
 
@@ -298,4 +299,7 @@ export function upFromLevel(beta, gamma, neutral) {
 export const tipAngle = up => Math.acos(clamp(up[1] / Math.hypot(...up), -1, 1)) / D;
 
 /** Is the phone way out of the steering range? `was` = the last answer. */
-export const outOfRange = (tip, was, tilt = TILT, cfg = GUIDE) => tip > tilt.full + (was ? cfg.backBy : cfg.outBy);
+export function outOfRange(up, was, tilt = TILT, cfg = GUIDE) {
+  const side = up[0] ** 2 / Math.max(up[0] ** 2 + up[2] ** 2, 1e-9);   // 1 = tipped purely sideways, 0 = purely fore and aft
+  return tipAngle(up) > tilt.full + (was ? cfg.backBy : cfg.outBy) + cfg.rollExtra * side;
+}
