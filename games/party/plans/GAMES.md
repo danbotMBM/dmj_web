@@ -242,3 +242,18 @@ The user's description: the castle team has bows and shoots at the approaching z
 [game color accessibility](https://gameaccessibilityguidelines.com/?p=91),
 [structured output limits](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules).
 Most were read as search extracts, not in full.
+
+## December 2026 playtest changes
+- Points: first place gets one point per toy in the game, then one fewer per place (5 toys: 5, 4, 3, 2, 1). Team games: winners share first, losers share the place after the last winner.
+- Phones can write and lock their plan from the moment the game is picked, through the demo.
+- Talk is at most 2 lines, compiled from the plan.
+- Pocket Smash: one life; grabs and throws (a grab gets through a shield); no damage for hiding, but 15 seconds with no hit makes bombs fall until someone is hit.
+- Bumper Marbles: no hop or brace; bumps get harder as a round goes on and the last ring never falls, so somebody always goes over; places are never shared. 5+ players get a table with a hole in the middle and three more on the way in.
+- Derby Day: every horse has good and bad patches and a lane of its own, so the field spreads out and changes order; a bigger gallop.
+- Volcano Run: ends as soon as one toy or none is still climbing; no peak model; shoves chase their target, ladders are spotted earlier, dodging is less automatic, caution hugs the wall.
+- Marble Run: rolling physics. Gravity down the slope against drag, a sideways lean as the only control, and a jump. Playing safe takes off right at a gap's lip and hops spinners.
+- King of the Hill: charged shoves (slower walk, harder and wider the longer the charge) that throw toys in an arc, off the table for 3 seconds; a well-timed jump makes a shove miss; bigger top.
+- Micro Strike: best of three; one team attacks every round, so it is a two-sided game and phones say which side you are; sight cones stop at furniture and smoke.
+- Tiny Tanks: slower tanks and shells, two hits (three with two or three tanks).
+- Bead Snakes: no folding edge, no respawn; last snake moving wins, else the longest at the bell.
+- Ribbon Riders: no closing edge, no boost.

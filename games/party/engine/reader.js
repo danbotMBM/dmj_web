@@ -9,7 +9,7 @@ const has = (text, words) => (words || []).some((w) => new RegExp(`\\b${w}`, "i"
 
 export function readInstructions(man, text) {
   const raw = emptySpec(man);
-  const t = String(text || "").toLowerCase().replace(/[’‘]/g, "'");
+  const t = String(text || "").replace(/["\u201c][^"\u201d]{1,40}["\u201d]|(^|\s)['\u2018][^'\u2019]{1,40}['\u2019](?=\W|$)/g, " ").toLowerCase().replace(/[’‘]/g, "'"); // a line to say isn't part of the strategy
   const clauses = t.split(/[.;!\n]|,| and then | then | but /).map((c) => c.trim()).filter(Boolean);
   // "if we're losing, tackle everyone": a condition with no action of its own belongs to what follows
   for (let i = clauses.length - 2; i >= 0; i--) if (/^(if|when|whenever|once|while|until|after)\b/.test(clauses[i]) && !Object.values(man.actions).some((a) => has(clauses[i], a.words))) clauses.splice(i, 2, clauses[i] + " " + clauses[i + 1]);
@@ -40,6 +40,12 @@ export function readInstructions(man, text) {
     } else if (/\b(start|first|begin|early|right away|opening)\b/.test(c) && acts.length && !neg) raw.opening = acts[0];
     else for (const a of acts) { (neg ? raw.avoid : raw.favor).push(a); noted.add(a); }
   }
+  // things to say: a quoted line, said at the moment the same sentence names
+  for (const m of String(text || "").matchAll(/(^|[.!?\n])([^.!?\n]*?)(?:["\u201c]([^"\u201d]{1,40})["\u201d]|(?<=\s)['\u2018]([^'\u2019]{1,40})['\u2019](?=\W|$))/g)) {
+    const c = m[2].toLowerCase(), when = /\b(win|won|victory)\b/.test(c) ? "win" : /\b(lose|lost)\b/.test(c) ? "lose" : /\b(get|gets|got|am|i'm|is) (hit|tagged|knocked|shoved|out|eliminated)|\bhit by|\b(fall|fell|die|dies)\b/.test(c) ? "hurt"
+      : /\b(behind|passed|overtaken)\b/.test(c) ? "behind" : /\b(lead|first|ahead|score|scores)\b/.test(c) ? "lead" : /\b(start|begin)/.test(c) ? "start" : "hit";
+    raw.talk.push({ when, line: m[3] ?? m[4] });
+  }
   const spec = validateSpec(man, raw);
   spec.summary = describe(man, spec);
   return spec;
@@ -54,6 +60,7 @@ export function describe(man, s) {
   if (s.rival) bits.push(`${s.favor?.includes("copy") ? "copying" : "out to get"} ${s.rival}`);
   if (s.ally) bits.push(`goes easy on ${s.ally}`);
   if (s.target !== "any") bits.push(`goes for the ${s.target}`);
+  if (s.talk?.length) bits.push(`says ${s.talk.map((t) => `"${t.line}"`).join(", ")}`);
   if (s.orders.length) bits.push(`${s.orders.length} special order${s.orders.length > 1 ? "s" : ""}`);
   return bits.length ? (bits.join("; ") + ".").replace(/^./, (c) => c.toUpperCase()) : "Plays it straight.";
 }

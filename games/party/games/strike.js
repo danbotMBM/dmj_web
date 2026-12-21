@@ -1,12 +1,12 @@
 // Micro Strike: a dollhouse floor plan, foam darts, one life a round. Attackers plant a bomb at A or B; defenders stop them.
-// Four rounds and the sides swap at half time. Fights go to whoever sees first, plus a reaction delay.
+// Best of three. Team 0 attacks every round and team 1 defends, so everyone writes for one side. Fights go to whoever sees first, plus a reaction delay.
 import { DT, TAU, clamp, dist, ramp, angDiff } from "../engine/core.js";
 import { TeamSim, actor, teamUp } from "../engine/arena.js";
 
 export const manifest = {
   id: "strike", name: "Micro Strike", teams: true, min: 2, max: 10,
-  goal: "Win more rounds: plant the bomb and let it blow, or stop it.",
-  rules: ["Four rounds: your team attacks twice and defends twice.", "One dart and you're out until the next round.", "Attackers plant at A or B. The bomb blows 12 seconds later unless it's defused.", "Nobody planting after 20 seconds? Everyone can see the attackers."],
+  goal: "Best of three rounds. Attackers plant the bomb and let it blow. Defenders stop them.",
+  rules: ["One team attacks, the other defends, every round. Your phone says which you are.", "Best of three rounds.", "One dart and you're out until the next round.", "Attackers plant at A or B. The bomb blows 12 seconds later unless it's defused.", "Nobody planting after 20 seconds? Everyone can see the attackers."],
   classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 2.6, range: 7.5, acc: 0.62, react: 0.3, cd: 0.65, kit: true }],
   dials: {
     aggression: { desc: "goes looking for fights instead of waiting for them", up: ["aggress", "attack", "push", "fight", "hunt", "rush", "kill"], down: ["passive", "careful", "hide", "avoid fights"] },
@@ -30,11 +30,20 @@ export const manifest = {
     time_left: { desc: "seconds left in the round", lo: 0, hi: 30, mid: 10, words: ["seconds", "end", "late", "last"], lowWords: ["end", "late", "last"] },
     fuse: { desc: "seconds before the bomb blows, 99 if it isn't planted", lo: 0, hi: 12, mid: 6, words: ["fuse", "planted", "blow", "explode"] },
     enemies_seen: { desc: "enemies I can see", lo: 0, hi: 5, mid: 1, high: true, words: ["see", "spotted", "in sight"] },
-    attacking: { desc: "1 when my team attacks this round, 0 when it defends", lo: 0, hi: 1, mid: 0.5, high: true, words: ["attack", "attacking", "on attack", "defend", "defending", "on defense"], lowWords: ["defend", "defending", "on defense"] },
     score_gap: { desc: "rounds my team is ahead or behind by", lo: 0, hi: 3, mid: 1, high: true, words: ["behind", "ahead", "losing", "winning"] },
   },
-  ideas: ["Rush A every round.", "Hold an angle and let them come to me.", "Stick with my team and cover whoever plants.", "Sneak round to B while they watch A.", "On defense, defuse the bomb no matter what."],
+  ideas: ["Rush A every round.", "Hold an angle and let them come to me.", "Stick with my team and cover whoever plants.", "Sneak round to B while they watch A.", "Defuse the bomb no matter what."],
 };
+// The two sides share the toy and the floor plan; each gets only the moves that make sense for it.
+const pick = (keys, relabel = {}) => Object.fromEntries(keys.map((k) => [k, { ...manifest.actions[k], ...relabel[k] }]));
+manifest.sides = [
+  { key: "attack", classes: manifest.classes, dials: manifest.dials, name: "Attackers", color: "#ff9a7a", noun: "an attacker", role: "You're ATTACKING", job: "Plant the bomb at A or B and keep it safe until it blows.", goal: "Plant the bomb at A or B and let it blow, or tag every defender.",
+    actions: pick(["rusha", "rushb", "hold", "peek", "rotate", "plant", "cover", "save"], { rusha: { label: "go A", desc: "storm site A" }, rushb: { label: "go B", desc: "storm site B" }, rotate: { desc: "switch to the other site" }, hold: { desc: "stand still and watch a doorway; after the plant, guard the bomb" } }),
+    ideas: ["Rush A every round.", "Sneak round to B while they watch A.", "Stick with my team and cover whoever plants.", "Hold an angle by the bomb once it's planted.", "Go after Red first."] },
+  { key: "defend", classes: manifest.classes, dials: manifest.dials, name: "Defenders", color: "#8fc4ff", noun: "a defender", role: "You're DEFENDING", job: "Stop the bomb: tag the attackers, or defuse it.", goal: "Stop the attackers: tag them all, run out their clock, or defuse the bomb.",
+    actions: pick(["rusha", "rushb", "hold", "peek", "rotate", "defuse", "cover", "save"], { rusha: { label: "guard A", desc: "guard site A" }, rushb: { label: "guard B", desc: "guard site B" }, rotate: { desc: "go help at the other site" } }),
+    ideas: ["Guard A and hold an angle.", "Hunt them down before they reach a site.", "Defuse the bomb no matter what.", "Stick with my team and cover whoever defuses.", "Guard B, then rotate if they go A."] },
+];
 
 export const ROUND = 30, FUSE = 12, PLANT = 2.5, DEFUSE = 5, PAUSE = 2.8, R = 0.3;
 // The floor plan, in units at scale 1: walls are [x0, y0, x1, y1]. Attackers start on the left, defenders on the right.
@@ -56,7 +65,7 @@ class Strike extends TeamSim {
     const k = (this.k = per >= 4 ? 1.22 : 1), s = (v) => v * k; this.W = s(PLAN.W); this.D = s(PLAN.D); this.walls = PLAN.walls.map(([a, b, c, d]) => ({ x0: s(a), y0: s(b), x1: s(c), y1: s(d) })); this.sites = PLAN.sites.map((q, i) => ({ i, x: s(q.x), y: s(q.y), r: s(q.r) }));
     this.guard = PLAN.guard.map((g) => g.map((q) => q.map(s))); this.lanes = PLAN.lanes.map((q) => q.map(s)); this.hide = PLAN.hide.map((q) => q.map(s)); this.spawn = [PLAN.atk.map(s), PLAN.def.map(s)];
     this.gw = Math.ceil((2 * this.W) / CELL); this.gh = Math.ceil((2 * this.D) / CELL); this.free = new Uint8Array(this.gw * this.gh); for (let j = 0; j < this.gh; j++) for (let i = 0; i < this.gw; i++) { const x = -this.W + (i + 0.5) * CELL, y = -this.D + (j + 0.5) * CELL; this.free[j * this.gw + i] = Math.abs(x) < this.W - R && Math.abs(y) < this.D - R && !this.walls.some((w) => x > w.x0 - R && x < w.x1 + R && y > w.y0 - R && y < w.y1 + R) ? 1 : 0; }
-    this.flows = new Map(); this.round = 0; this.atk = this.rng.next() < 0.5 ? 0 : 1; this.first = this.atk; this.smokes = []; this.flashes = []; this.bomb = null; this.intel = [new Map(), new Map()]; this.pause = 0;
+    this.flows = new Map(); this.round = 0; this.atk = 0; /* team 0 attacks every round */ this.smokes = []; this.flashes = []; this.bomb = null; this.intel = [new Map(), new Map()]; this.pause = 0;
     for (const p of this.all) Object.assign(p, { tags: 0, plants: 0, defuses: 0, lived: 0 }); this.newRound();
   }
   worth(p) { return p.tags * 2 + p.plants * 2 + p.defuses * 3 + p.lived * 0.5; }
@@ -81,17 +90,17 @@ class Strike extends TeamSim {
   // ----- rounds -----
   side(p) { return p.team === this.atk ? "atk" : "def"; }
   newRound() {
-    this.round++; if (this.round === 3) this.atk = 1 - this.first; if (this.round === 5) this.atk = this.rng.next() < 0.5 ? 0 : 1; this.left = ROUND; this.bomb = null; this.smokes = []; this.flashes = []; this.revealed = false; this.intel = [new Map(), new Map()]; this.pause = 0; this.ended = false;
+    this.round++; this.left = ROUND; this.bomb = null; this.smokes = []; this.flashes = []; this.revealed = false; this.intel = [new Map(), new Map()]; this.pause = 0; this.ended = false;
     for (const s of [0, 1]) { const q = this.rng.shuffle(this.all.filter((p) => p.team === s)), [sx, sy] = this.spawn[s === this.atk ? 0 : 1], dir = s === this.atk ? 1 : -1; q.forEach((p, k) => Object.assign(p, { out: false, x: sx + dir * (k % 2) * 0.7, y: sy + ((k + 0.5) / q.length - 0.5) * Math.min(5, q.length * 1.1) * this.k, vx: 0, vy: 0, mx: 0, my: 0, a: dir > 0 ? 0 : Math.PI, look: dir > 0 ? 0 : Math.PI, aim: null, cd: 0, blind: 0, planting: 0, defusing: 0, smoke: p.c.kit ? 1 : 0, flash: p.c.kit ? 1 : 0, kitCd: 2, hx: null, still: 0, waited: 0, target: null, intent: null })); }
     const atk = this.all.filter((p) => p.team === this.atk), def = this.all.filter((p) => p.team !== this.atk), pref = (p) => Math.log(p.brain.mult.rusha / p.brain.mult.rushb);
     this.plan = atk.reduce((v, p) => v + pref(p), 0) + this.rng.bell() * 0.3 > 0 ? 0 : 1; [...def].sort((a, b) => pref(b) - pref(a) || a.phase - b.phase).forEach((p, k, l) => (p.site = Math.abs(pref(p)) > 0.25 ? (pref(p) > 0 ? 0 : 1) : k < l.length / 2 ? 0 : 1));
-    if (!this.demo) this.emit("round", { round: this.round, atk: this.atk, text: this.round === 5 ? `Tied 2-2. One more round: ${this.teamName(this.atk)} attack` : `Round ${this.round}: ${this.teamName(this.atk)} attack` });
+    if (!this.demo) this.emit("round", { round: this.round, atk: this.atk, text: this.round === 3 ? "One round each. This one decides it" : `Round ${this.round} of 3` });
   }
   endRound(win, why) { if (this.ended) return; this.ended = true; this.score[win]++; this.pause = PAUSE; for (const p of this.all) if (!p.out) p.lived++; this.emit("roundwin", { team: win, text: `${this.teamName(win)} win the round: ${why}` }); }
   alive(s) { return this.all.filter((p) => p.team === s && !p.out); }
   step() {
     if (this.over) return; this.t += DT; this.tick++; const end = this.closing(); if (this.over) return;
-    if (this.pause > 0 && !this.demo) { if ((this.pause -= DT) <= 0) { const [a, b] = this.score; if (this.round >= 4 && (a !== b || this.round >= 5)) this.bell(); else this.newRound(); } return; } if (end) return;
+    if (this.pause > 0 && !this.demo) { if ((this.pause -= DT) <= 0) { if (Math.max(...this.score) >= 2 || this.round >= 3) this.bell(); else this.newRound(); } return; } if (end) return;
     if (!this.demo) { if (this.bomb) this.bomb.t -= DT; else this.left -= DT; }
     for (const s of this.smokes) s.t -= DT; this.smokes = this.smokes.filter((s) => s.t > -0.6); for (const f of this.flashes) if ((f.t -= DT) <= 0 && !f.done) this.pop(f); this.flashes = this.flashes.filter((f) => f.t > -0.5);
     if (!this.revealed && !this.demo && !this.bomb && ROUND - this.left >= 20 && !this.all.some((p) => p.planting > 0)) { this.revealed = true; this.emit("reveal", { text: "Nobody is planting. Everyone can see the attackers!" }); }
@@ -141,7 +150,7 @@ class Strike extends TeamSim {
       hold: b ? 0.05 : 0.5, peek: vis.length ? 0.42 : intel.length ? 0.3 : 0.08, rotate: b ? (b.site !== p.site ? 0.5 : 0) : intel.length && at(other, intel) > at(plan, intel) ? 0.42 : 0.04,
       plant: 0, defuse: b ? 0.5 + 0.4 * ramp(b.t, 8, 5.5) - 0.12 * vis.length - 0.1 * (1 - ramp(b.t, 8, 5.5)) * intel.filter((v) => Math.hypot(v.x - b.x, v.y - b.y) < 4).length : 0, cover: worker ? 0.55 : 0.1, save: b && b.t < 3.2 && near(b.x, b.y) > 5 ? 0.6 : 0.02,
     };
-    const act = this.decide(p, sc, { alive_gap: mine - theirs, time_left: Math.max(0, this.left), fuse: b ? b.t : 99, enemies_seen: vis.length, attacking: atk ? 1 : 0, score_gap: Math.abs(this.score[0] - this.score[1]) });
+    const act = this.decide(p, sc, { alive_gap: mine - theirs, time_left: Math.max(0, this.left), fuse: b ? b.t : 99, enemies_seen: vis.length, score_gap: Math.abs(this.score[0] - this.score[1]) });
     p.waited = act === "hold" ? p.waited + 0.1 : Math.max(0, p.waited - 0.05); p.watch = null; const stealthy = d.stealth > 0.5;
     const watchFrom = (g) => { p.hx = g; this.path(p, g[0], g[1]); p.watch = Math.atan2(g[3] - g[1], g[2] - g[0]); };
     const goSite = (s) => { const t = this.sites[s]; if (atk) { const lane = stealthy && p.x < -2 * this.k ? this.lanes[s ? 2 : 0] : null; if (lane && near(lane[0], lane[1]) > 1) this.path(p, lane[0], lane[1]); else this.path(p, t.x + (p.phase % 3 - 1) * 0.6, t.y + ((p.phase >> 1) % 2 ? 0.5 : -0.5)); } else watchFrom(this.guard[s][p.phase % this.guard[s].length]); };
@@ -157,9 +166,10 @@ class Strike extends TeamSim {
     }
     if (p.c.kit && p.kitCd <= 0) { const t = vis[0] || intel.find((v) => near(v.x, v.y) < 6); if (t) { const dd = near(t.x, t.y); if (p.flash && dd < 6 && dd > 1.5 && (act === "peek" || act === "rusha" || act === "rushb" || act === "defuse")) this.throwKit(p, "flash", t.x, t.y); else if (p.smoke && dd > 3) this.throwKit(p, "smoke", p.x + (t.x - p.x) * 0.55, p.y + (t.y - p.y) * 0.55); } }
   }
-  status(p) { return { out: p.out, value: String(p.tags), unit: p.tags === 1 ? "tag" : "tags", intent: p.out ? "out this round" : p.planting > 0 ? "planting" : p.defusing > 0 ? "defusing" : p.blind > 0 ? "flashed" : (this.label(p, []) || "") + (p.team === this.atk ? " (attack)" : " (defense)") }; }
+  status(p) { return { out: p.out, value: String(p.tags), unit: p.tags === 1 ? "tag" : "tags", intent: p.out ? "out this round" : p.planting > 0 ? "planting" : p.defusing > 0 ? "defusing" : p.blind > 0 ? "flashed" : manifest.sides[p.team === this.atk ? 0 : 1].actions[p.intent]?.label || "" }; }
   clock() { return this.bomb ? Math.max(0, this.bomb.t) : Math.max(0, this.left); }
-  clockLabel() { return this.bomb ? "Bomb planted" : this.pause > 0 ? `Round ${this.round} over` : `Round ${this.round}: ${this.teamName(this.atk).replace("Team ", "")} attack`; }
+  teamName(s) { return manifest.sides[s].name; }
+  clockLabel() { return this.bomb ? "Bomb planted" : this.pause > 0 ? `Round ${this.round} over` : `Round ${this.round} of 3`; }
 }
 
 const at = (p, x, y, a = 0) => Object.assign(p, { x, y, look: a, a });

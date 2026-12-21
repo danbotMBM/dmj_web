@@ -3,6 +3,7 @@ import { makeToy, makeProp } from "../kit/toys.js";
 import { wood, felt, plastic, card, canvasTex } from "../kit/materials.js";
 import { box, cyl, group, mesh } from "../kit/shapes.js";
 import { PALETTE } from "../kit/palette.js";
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 import { liveHat } from "../kit/stage.js";
 import { play } from "../kit/sound.js";
 import { STRAIGHT } from "./horses.js";
@@ -24,7 +25,9 @@ export function createView(stage, sim) {
         if (e.type === "off") play("go"); if (e.type === "jump") play("pop"); if (e.type === "bell") { play("whistle"); } if (e.type === "clip") { stage.burst(e.x, 0.6, e.y, ["#e5322d", "#ffffff"], 18, 3.5); stage.word("Clipped!", e.x, 1.9, e.y); play("knock", 1); stage.shake(0.1); } if (e.type === "bump") { stage.burst(e.x, 0.8, e.y, ["#ffffff"], 8, 2.5); play("knock", 0.6); } if (e.type === "spent") { const p = find(e.id); stage.word("Out of puff", p.x, 2, p.y, "#ffb1a3"); }
         if (e.type === "won") { const p = find(e.id); stage.burst(p.x, 1.6, p.y, Object.values(PALETTE), 100, 7); play("win"); stage.shake(0.15); }
       }
-      for (const p of sim.all) { const { t, bar } = toys.get(p.id), { rock } = t.userData.parts, c = sim.at(p.s, p.u); t.position.set(c.x, p.z + 0.05, c.y); t.rotation.y = -c.a; const g = sim.t * (4 + p.v * 2.4) + p.i, trot = Math.min(1, p.v / 2); rock.rotation.z = p.trip > 0 ? -0.5 * Math.min(1, p.trip * 3) : p.z > 0 ? p.vz * 0.11 : Math.sin(g) * 0.13 * trot; rock.position.y = Math.abs(Math.sin(g)) * 0.09 * trot; liveHat(t, dt); if (p.muddy && Math.random() < dt * 14) stage.burst(c.x, 0.2, c.y, ["#6b4526"], 2, 2, 0.1); if (p.push && p.E > 0 && Math.random() < dt * 7) stage.burst(c.x, 0.2, c.y, ["#e7c79a"], 2, 1.6, 0.1);
+      for (const p of sim.all) { const { t, bar } = toys.get(p.id), { rock } = t.userData.parts, c = sim.at(p.s, p.u); const o = toys.get(p.id); o.g = (o.g ?? p.i) + dt * (3.2 + p.v * 2.6); const g = o.g, trot = Math.min(1, p.v / 2), side = clamp((p.tu - p.u) * 0.35 + p.vu * 0.15, -0.35, 0.35); o.yaw = (o.yaw ?? 0) + (side - (o.yaw ?? 0)) * Math.min(1, dt * 6);
+        t.position.set(c.x, p.z + 0.05 + Math.max(0, Math.sin(g)) * 0.16 * trot, c.y); t.rotation.y = -c.a + o.yaw; // a gallop: a big rock and a hop each stride, turned toward the lane it wants
+        rock.rotation.z = p.trip > 0 ? -0.5 * Math.min(1, p.trip * 3) : p.z > 0 ? p.vz * 0.11 : Math.sin(g) * (p.push ? 0.32 : 0.24) * trot; rock.position.y = 0; liveHat(t, dt); if (p.muddy && Math.random() < dt * 14) stage.burst(c.x, 0.2, c.y, ["#6b4526"], 2, 2, 0.1); if (p.push && p.E > 0 && Math.random() < dt * 7) stage.burst(c.x, 0.2, c.y, ["#e7c79a"], 2, 1.6, 0.1);
         bar.position.set(c.x, 2, c.y); bar.quaternion.copy(stage.camera.quaternion); const k = Math.max(0.001, p.E / 100), f = bar.children[1]; f.scale.x = k; f.position.x = -0.39 * (1 - k); f.material = plastic(k > 0.5 ? "#5fcf6a" : k > 0.2 ? "#ffc22e" : "#f0563f"); bar.visible = p.finish === null; stage.place(stage.tag(p), c.x, 2.15, c.y); }
       if (sim.demo) { const s = sim.order()[0].s - 1.2, pts = []; for (const ds of [-3, 3]) for (const u of [0, W]) { const c = sim.at(s * 0.35 + ds, u); pts.push({ x: c.x, y: 0, z: c.y }, { x: c.x, y: 2.2, z: c.y }); } return stage.frame(pts, { pad: 0.5, pitch: 0.6, min: 9 }); }
       stage.frame([{ x: -A - out, z: 0 }, { x: A + out, z: 0 }, { x: 0, z: -out }, { x: 0, z: out }], { pad: 0.5, pitch: 0.86, min: 11 });

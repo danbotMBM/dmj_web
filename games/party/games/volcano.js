@@ -5,7 +5,7 @@ import { Sim, actor } from "../engine/arena.js";
 export const manifest = {
   id: "volcano", name: "Volcano Run", teams: false, min: 2, max: 10,
   goal: "Reach the top first, or get higher than the rest.",
-  rules: ["Lava rises, faster and faster. It ends your run.", "A shadow on the path means a meteor lands there.", "Ladders skip a long stretch, but rungs can snap.", "Get shoved over the edge and you drop to the path below."],
+  rules: ["Lava rises, faster and faster. It ends your run.", "The game ends when only one toy is still climbing.", "A shadow on the path means a meteor lands there.", "Ladders skip a long stretch, but rungs can snap.", "Get shoved over the edge and you drop to the path below."],
   classes: [{ id: "toy", name: "Toy", desc: "Every toy is the same. Only the plan differs.", speed: 1.02 }],
   dials: {
     risk: { desc: "takes ladders, runs through shadows and near the edge", up: ["risk", "ladder", "reckless", "brave", "yolo", "shortcut", "fearless"], down: ["safe", "careful", "cautious", "no ladders", "steady"] },
@@ -55,7 +55,8 @@ class Volcano extends Sim {
     if (!end) { if (!this.demo) { this.lava = -1.2 + (RISE * ROWS + 1.4) * Math.max(0, (this.t - 6) / 80) ** 1.35; this.rain(); } for (const p of list) if (!p.out && p.finish === null && this.thinks(p)) this.think(p); }
     for (const p of list) this.move(p); this.crowd(list); for (const r of this.rocks) if ((r.t -= DT) <= 0) this.land(r); this.rocks = this.rocks.filter((r) => r.t > 0); for (const p of list) this.put(p); if (this.demo || end) return;
     for (const p of list) if (!p.out && p.finish === null) { if (p.s >= this.L - 0.6 && !p.on) { p.finish = this.t - (p.s - this.L + 0.6) / 3; this.emit("summit", { id: p.id, x: p.x, y: p.y, z: p.z, text: this.done++ ? `${p.name} makes it` : `${p.name} reaches the top!` }); } else if (this.height(p) < this.lava) { p.out = true; p.lastT = this.t; p.on = null; this.emit("burn", { id: p.id, x: p.x, y: p.y, z: p.z, text: `The lava gets ${p.name}` }); } }
-    if (this.all.every((p) => p.out || p.finish !== null)) this.finish(2.6, null);
+    const up = this.all.filter((p) => !p.out && p.finish === null); // once one toy or none is still climbing, nobody's place can change: stop there
+    if (up.length <= 1 && !this.ended) { this.ended = true; this.finish(2.6, up.length && !this.done ? `${up[0].name} is the last one up` : null, up.length ? { id: up[0].id } : {}); }
   }
   rain() {
     if (this.t < this.next) return; const run = this.all.filter((p) => !p.out && p.finish === null); if (!run.length) return; const hard = ramp(this.t, 5, 60), p = this.rng.pick(run), warn = 1.6 - 0.6 * hard; this.next = this.t + this.rng.range(0.7, 1.5) / (0.8 + 0.14 * run.length + 0.5 * hard);
@@ -74,15 +75,15 @@ class Volcano extends Sim {
   think(p) {
     p.hold = false; if (p.stun > 0 || p.on || p.fall) return; const d = p.brain.dial, foes = this.all.filter((q) => q !== p && !q.out && q.finish === null), place = this.order().indexOf(p) + 1, up = p.s / this.L, gap = ((this.height(p) - this.lava) / (RISE * ROWS)) * this.L, speed = p.fast ? RUN : JOG;
     let danger = null, when = 9; for (const r of this.rocks) { const eta = (r.s - p.s) / speed; if (Math.abs(r.s - p.s - speed * r.t * 0.6) < r.r + 0.55 + 0.1 * d.caution && r.t < when && eta > -0.5) { when = r.t; danger = r; } }
-    const l = this.ladders.find((q) => q !== p.tried && q.s0 > p.s - 0.1 && q.s0 < p.s + 1.6), near = foes.filter((q) => !q.on && !q.fall && Math.abs(q.s - p.s) < 1.6), t = p.brain.pickTarget(near.map((q) => ({ p: q, d: Math.abs(q.s - p.s) + Math.abs(q.u - p.u), lead: q.s / this.L, power: (q.c.mass || 1) / 1.5 })), 1)?.p, ledge = this.ledges.find((q) => p.s > q.s0 - 1.5 && p.s < q.s1), seen = this.rocks.filter((r) => Math.abs(r.s - p.s) < 3).length; p.target = t;
+    const l = this.ladders.find((q) => q !== p.tried && q.s0 > p.s - 0.1 && q.s0 < p.s + 4), near = foes.filter((q) => !q.on && !q.fall && Math.abs(q.s - p.s) < 1.6), reach = foes.filter((q) => !q.on && !q.fall && Math.abs(q.s - p.s) < 3.5), t = p.brain.pickTarget(reach.map((q) => ({ p: q, d: Math.abs(q.s - p.s) + Math.abs(q.u - p.u), lead: q.s / this.L, power: (q.c.mass || 1) / 1.5 })), 1)?.p, ledge = this.ledges.find((q) => p.s > q.s0 - 1.5 && p.s < q.s1), seen = this.rocks.filter((r) => Math.abs(r.s - p.s) < 3).length; p.target = t;
     const act = this.decide(p, {
-      sprint: p.breath > (p.fast ? 2 : 22) ? 0.44 + 0.3 * ramp(gap, 12, 4) + 0.25 * ramp(up, 0.75, 0.9) + 0.1 * ramp(p.breath, 40, 100) : 0, jog: 0.46, dodge: danger && p.armor < 1 ? 0.62 * ramp(when, 1.7, 0.9) + 0.35 : 0, ladder: l ? 0.5 + (p.c.sure ? 0.12 : 0) - (gap < 5 ? 0.1 : 0) : 0,
-      shove: t && p.cd <= 0 ? 0.2 + 0.3 * ramp(t.u, 0.5, 1.4) * (t.u > p.u - 0.2 ? 1 : 0.3) : 0, shelter: ledge && gap > 10 ? 0.2 + 0.14 * Math.min(3, seen) : 0,
+      sprint: p.breath > (p.fast ? 2 : 22) ? 0.44 + 0.3 * ramp(gap, 12, 4) + 0.25 * ramp(up, 0.75, 0.9) + 0.1 * ramp(p.breath, 40, 100) : 0, jog: 0.46, dodge: danger && p.armor < 1 ? 0.45 * ramp(when, 1.7, 0.9) + 0.22 : 0, ladder: l ? 0.5 + (p.c.sure ? 0.12 : 0) - (gap < 5 ? 0.1 : 0) : 0,
+      shove: t && p.cd <= 0.6 ? 0.3 + 0.25 * ramp(t.u, 0.5, 1.4) * (t.u > p.u - 0.2 ? 1 : 0.4) : 0, shelter: ledge && gap > 10 ? 0.2 + 0.14 * Math.min(3, seen) : 0,
     }, { height: up * 100, lava_distance: clamp(gap, 0, 60), place, breath: p.breath, shadows_near: seen, people_near: near.length });
-    p.fast = act === "sprint" || (act === "ladder" && p.breath > 40) || (act === "dodge" && p.breath > 10); p.tu = 0.62 - 0.07 * d.caution + (p.phase % 3) * 0.22; for (const b of this.peels) if (b.by !== p && b.s > p.s && b.s < p.s + 1.6 && Math.abs(b.u - p.tu) < 0.4 && p.rng.next() < 0.7) p.tu = b.u > 0.9 ? 0.4 : 1.35;
+    p.fast = act === "sprint" || (act === "ladder" && p.breath > 40) || (act === "dodge" && p.breath > 10); p.tu = clamp(0.84 - 0.16 * d.caution + ((p.phase % 3) - 1) * 0.2, PR, this.W - 0.3); // caution hugs the rock wall for (const b of this.peels) if (b.by !== p && b.s > p.s && b.s < p.s + 1.6 && Math.abs(b.u - p.tu) < 0.4 && p.rng.next() < 0.7) p.tu = b.u > 0.9 ? 0.4 : 1.35;
     if (act === "dodge" && danger) { p.tu = danger.u > this.W / 2 ? 0.34 : this.W - 0.22; const clear = Math.abs(danger.u - p.tu) > danger.r + 0.1, ahead = danger.s - p.s; if (!clear) { if (ahead > 0.2 && (ahead + danger.r) / RUN > danger.t) p.hold = ahead < danger.r + 0.6; } }
     else if (act === "ladder" && l) { p.tu = PR; if (Math.abs(l.s0 - p.s) < 0.25 && p.u < 0.75 && !this.all.some((q) => q.on === l && q.up < 0.22)) { p.on = l; p.up = 0; p.tried = l; p.snap = p.rng.next() < (p.c.sure ? 0.16 : 0.36) ? p.rng.range(0.35, 0.85) : 0; if (p.force !== undefined) p.snap = 0; } else if (Math.abs(l.s0 - p.s) < 0.25) p.hold = true; }
-    else if (act === "shove" && t) { p.fast = p.breath > 10; p.tu = Math.max(0.35, t.u - 0.5); if (p.cd <= 0 && Math.abs(t.s - p.s) < 0.75 && Math.abs(t.u - p.u) < 0.95) { p.cd = 2.4; t.vu += (p.u <= t.u + 0.1 ? 1 : -1) * 4.8 / (t.c.mass || 1); t.stun = Math.max(t.stun, 0.5); t.byId = p.id; this.emit("shove", { id: p.id, on: t.id, x: t.x, y: t.y, z: t.z }); } }
+    else if (act === "shove" && t) { const ds = t.s - p.s; p.fast = ds > 0.3 && p.breath > 10; p.hold = ds < -0.4 && gap > 4; /* catch them up, or wait for them */ p.tu = Math.max(0.35, t.u - 0.5); if (p.cd <= 0 && Math.abs(t.s - p.s) < 0.75 && Math.abs(t.u - p.u) < 0.95) { p.cd = 2.4; t.vu += (p.u <= t.u + 0.1 ? 1 : -1) * 4.8 / (t.c.mass || 1); t.stun = Math.max(t.stun, 0.5); t.byId = p.id; this.emit("shove", { id: p.id, on: t.id, x: t.x, y: t.y, z: t.z }); } }
     else if (act === "shelter" && ledge) { p.tu = 0.5; p.hold = p.s > ledge.s0 + 0.2; }
     if (p.c.banana && p.peelCd <= 0 && near.some((q) => q.s < p.s) && this.peels.length < 12) { p.peelCd = 5.5; const b = { id: ++this.ids, s: p.s - 0.3, u: p.u, by: p }; this.peels.push(b); this.emit("peel", { id: b.id }); }
   }
